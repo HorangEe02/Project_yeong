@@ -37,7 +37,7 @@ pandas>=2.0.0
 scipy>=1.11.0
 
 # 웹 프레임워크 / HTTP
-fastapi>=0.100.0
+fastapi>=0.165.0
 uvicorn>=0.20.0
 python-multipart>=0.0.9
 email-validator>=2.0.0
