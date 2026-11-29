@@ -7,7 +7,7 @@ fastapi>=0.100.0
 uvicorn[standard]>=0.20.0
 pydantic>=2.0.0
 sse-starlette>=2.0.0
-python-multipart>=0.0.9    # FastAPI Form/File/UploadFile 의존
+python-multipart>=0.0.34    # FastAPI Form/File/UploadFile 의존
 email-validator>=2.0.0     # Pydantic EmailStr 의존
 
 # HTTP
