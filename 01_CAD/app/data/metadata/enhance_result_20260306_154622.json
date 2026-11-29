@@ -1,0 +1,17 @@
+{
+  "action": "enhance_embeddings",
+  "timestamp": "2026-03-06T15:46:22.979033",
+  "text_format": "{category_keywords} {ocr_text}",
+  "model": "intfloat/multilingual-e5-small",
+  "e5_prefix": "passage",
+  "total_processed": 61473,
+  "stats": {
+    "with_keywords": 61471,
+    "fallback": 2
+  },
+  "elapsed_seconds": 69.14,
+  "no_keyword_categories": [
+    ""
+  ],
+  "keywords_file": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-llm/data/category_keywords.json"
+}
