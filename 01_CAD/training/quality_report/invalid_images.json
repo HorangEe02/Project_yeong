@@ -1,0 +1,893 @@
+[
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0007_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 100.27MB exceeds 50MB limit",
+    "file_size_mb": 100.27,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0043_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 77.57MB exceeds 50MB limit",
+    "file_size_mb": 77.57,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0083_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 51.98MB exceeds 50MB limit",
+    "file_size_mb": 51.98,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0015_white_scan.png",
+    "status": "corrupted",
+    "error": "image file is truncated",
+    "file_size_mb": 13.38,
+    "width": 3829,
+    "height": 9672
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0026_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 160.89MB exceeds 50MB limit",
+    "file_size_mb": 160.89,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0058_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 117.94MB exceeds 50MB limit",
+    "file_size_mb": 117.94,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0009_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 86.81MB exceeds 50MB limit",
+    "file_size_mb": 86.81,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0087_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 57.91MB exceeds 50MB limit",
+    "file_size_mb": 57.91,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0092_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 76.92MB exceeds 50MB limit",
+    "file_size_mb": 76.92,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0045_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 163.27MB exceeds 50MB limit",
+    "file_size_mb": 163.27,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0050_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 126.45MB exceeds 50MB limit",
+    "file_size_mb": 126.45,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0090_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 170.25MB exceeds 50MB limit",
+    "file_size_mb": 170.25,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0035_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 99.17MB exceeds 50MB limit",
+    "file_size_mb": 99.17,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0029_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 102.37MB exceeds 50MB limit",
+    "file_size_mb": 102.37,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0065_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 124.86MB exceeds 50MB limit",
+    "file_size_mb": 124.86,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0001_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 149.63MB exceeds 50MB limit",
+    "file_size_mb": 149.63,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0057_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 226.08MB exceeds 50MB limit",
+    "file_size_mb": 226.08,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0042_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 74.7MB exceeds 50MB limit",
+    "file_size_mb": 74.7,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0015_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 123.47MB exceeds 50MB limit",
+    "file_size_mb": 123.47,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0018_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 99.06MB exceeds 50MB limit",
+    "file_size_mb": 99.06,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0033_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 172.54MB exceeds 50MB limit",
+    "file_size_mb": 172.54,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0008_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 72.77MB exceeds 50MB limit",
+    "file_size_mb": 72.77,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0077_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 182.36MB exceeds 50MB limit",
+    "file_size_mb": 182.36,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0006_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 83.5MB exceeds 50MB limit",
+    "file_size_mb": 83.5,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0013_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 67.2MB exceeds 50MB limit",
+    "file_size_mb": 67.2,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0088_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 161.85MB exceeds 50MB limit",
+    "file_size_mb": 161.85,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0068_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 150.38MB exceeds 50MB limit",
+    "file_size_mb": 150.38,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0004_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 62.48MB exceeds 50MB limit",
+    "file_size_mb": 62.48,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0039_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 55.7MB exceeds 50MB limit",
+    "file_size_mb": 55.7,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0075_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 87.73MB exceeds 50MB limit",
+    "file_size_mb": 87.73,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0003_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 121.01MB exceeds 50MB limit",
+    "file_size_mb": 121.01,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0096_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 93.59MB exceeds 50MB limit",
+    "file_size_mb": 93.59,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0016_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 89.69MB exceeds 50MB limit",
+    "file_size_mb": 89.69,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0023_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 74.25MB exceeds 50MB limit",
+    "file_size_mb": 74.25,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0098_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 78.56MB exceeds 50MB limit",
+    "file_size_mb": 78.56,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0086_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 130.52MB exceeds 50MB limit",
+    "file_size_mb": 130.52,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0067_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 80.04MB exceeds 50MB limit",
+    "file_size_mb": 80.04,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0002_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 51.43MB exceeds 50MB limit",
+    "file_size_mb": 51.43,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0017_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 70.47MB exceeds 50MB limit",
+    "file_size_mb": 70.47,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0037_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 102.82MB exceeds 50MB limit",
+    "file_size_mb": 102.82,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0022_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 164.68MB exceeds 50MB limit",
+    "file_size_mb": 164.68,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0053_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 95.69MB exceeds 50MB limit",
+    "file_size_mb": 95.69,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0046_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 111.02MB exceeds 50MB limit",
+    "file_size_mb": 111.02,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0005_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 61.69MB exceeds 50MB limit",
+    "file_size_mb": 61.69,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0049_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 53.77MB exceeds 50MB limit",
+    "file_size_mb": 53.77,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0061_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 111.71MB exceeds 50MB limit",
+    "file_size_mb": 111.71,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0000_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 105.71MB exceeds 50MB limit",
+    "file_size_mb": 105.71,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0025_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 63.12MB exceeds 50MB limit",
+    "file_size_mb": 63.12,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0030_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 92.08MB exceeds 50MB limit",
+    "file_size_mb": 92.08,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0010_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 62.94MB exceeds 50MB limit",
+    "file_size_mb": 62.94,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0073_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 211.11MB exceeds 50MB limit",
+    "file_size_mb": 211.11,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0052_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 192.92MB exceeds 50MB limit",
+    "file_size_mb": 192.92,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0099_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 121.84MB exceeds 50MB limit",
+    "file_size_mb": 121.84,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0031_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 88.18MB exceeds 50MB limit",
+    "file_size_mb": 88.18,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0097_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 219.08MB exceeds 50MB limit",
+    "file_size_mb": 219.08,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0055_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 189.38MB exceeds 50MB limit",
+    "file_size_mb": 189.38,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0048_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 112.88MB exceeds 50MB limit",
+    "file_size_mb": 112.88,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0084_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 100.64MB exceeds 50MB limit",
+    "file_size_mb": 100.64,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0021_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 70.24MB exceeds 50MB limit",
+    "file_size_mb": 70.24,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0060_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 178.21MB exceeds 50MB limit",
+    "file_size_mb": 178.21,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0085_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 178.12MB exceeds 50MB limit",
+    "file_size_mb": 178.12,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0072_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 158.74MB exceeds 50MB limit",
+    "file_size_mb": 158.74,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0011_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 136.81MB exceeds 50MB limit",
+    "file_size_mb": 136.81,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0003_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 66.98MB exceeds 50MB limit",
+    "file_size_mb": 66.98,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0001_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 110.57MB exceeds 50MB limit",
+    "file_size_mb": 110.57,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0062_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 151.37MB exceeds 50MB limit",
+    "file_size_mb": 151.37,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0002_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 109.83MB exceeds 50MB limit",
+    "file_size_mb": 109.83,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0066_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 150.79MB exceeds 50MB limit",
+    "file_size_mb": 150.79,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0012_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 70.71MB exceeds 50MB limit",
+    "file_size_mb": 70.71,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0091_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 108.12MB exceeds 50MB limit",
+    "file_size_mb": 108.12,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0051_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 93.59MB exceeds 50MB limit",
+    "file_size_mb": 93.59,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0054_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 187.26MB exceeds 50MB limit",
+    "file_size_mb": 187.26,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0063_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 150.22MB exceeds 50MB limit",
+    "file_size_mb": 150.22,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0076_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 101.56MB exceeds 50MB limit",
+    "file_size_mb": 101.56,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0089_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 111.33MB exceeds 50MB limit",
+    "file_size_mb": 111.33,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0012_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 78.13MB exceeds 50MB limit",
+    "file_size_mb": 78.13,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0094_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 63.48MB exceeds 50MB limit",
+    "file_size_mb": 63.48,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0056_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 161.75MB exceeds 50MB limit",
+    "file_size_mb": 161.75,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0032_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 102.66MB exceeds 50MB limit",
+    "file_size_mb": 102.66,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0071_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 100.13MB exceeds 50MB limit",
+    "file_size_mb": 100.13,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0059_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 66.28MB exceeds 50MB limit",
+    "file_size_mb": 66.28,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0044_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 79.69MB exceeds 50MB limit",
+    "file_size_mb": 79.69,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0008_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 108.92MB exceeds 50MB limit",
+    "file_size_mb": 108.92,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0019_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 139.57MB exceeds 50MB limit",
+    "file_size_mb": 139.57,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0020_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 151.05MB exceeds 50MB limit",
+    "file_size_mb": 151.05,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0079_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 107.09MB exceeds 50MB limit",
+    "file_size_mb": 107.09,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0009_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 89.04MB exceeds 50MB limit",
+    "file_size_mb": 89.04,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0074_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 79.48MB exceeds 50MB limit",
+    "file_size_mb": 79.48,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0078_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 70.24MB exceeds 50MB limit",
+    "file_size_mb": 70.24,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0034_white_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 152.62MB exceeds 50MB limit",
+    "file_size_mb": 152.62,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0064_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 151.07MB exceeds 50MB limit",
+    "file_size_mb": 151.07,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0070_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 70.45MB exceeds 50MB limit",
+    "file_size_mb": 70.45,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0069_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 98.86MB exceeds 50MB limit",
+    "file_size_mb": 98.86,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0014_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 171.21MB exceeds 50MB limit",
+    "file_size_mb": 171.21,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0080_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 116.99MB exceeds 50MB limit",
+    "file_size_mb": 116.99,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0095_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 106.96MB exceeds 50MB limit",
+    "file_size_mb": 106.96,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0013_draft_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 114.56MB exceeds 50MB limit",
+    "file_size_mb": 114.56,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0082_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 78.7MB exceeds 50MB limit",
+    "file_size_mb": 78.7,
+    "width": 0,
+    "height": 0
+  },
+  {
+    "source": "synthetic_enhanced",
+    "path": "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/drawing-datasets/synthetic/enhanced_drawings/flange_coupling/flange_coupling_0027_blueprint_scan.png",
+    "status": "too_large_filesize",
+    "error": "File size 221.07MB exceeds 50MB limit",
+    "file_size_mb": 221.07,
+    "width": 0,
+    "height": 0
+  }
+]
