@@ -57,7 +57,7 @@ supabase>=2.0.0
 # === 풀 모드 추가 의존성 ===
 
 # Module A — HybridSearcher (벡터 검색)
-langchain>=0.3.0
+langchain>=1.5.2
 langchain-community>=0.3.0
 langchain-chroma>=0.2.0
 langchain-text-splitters>=0.3.0
