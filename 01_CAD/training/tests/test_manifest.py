@@ -118,11 +118,21 @@ def test_validate_rejects_unknown_category(tmp_path):
 
 
 def test_validate_rejects_backslash_absolute_and_dotdot_paths(tmp_path):
-    for bad in ("images\\synth\\a.png", "../outside.png", str(tmp_path / "abs.png")):
-        row = make_row(tmp_path)
-        row = dataclasses.replace(row, path=bad)
-        with pytest.raises(ManifestError):
+    # every target file really exists, so only the path-format rule can reject these
+    for target in (tmp_path / "images/synth/a.png", tmp_path.parent / "outside.png", tmp_path / "abs.png"):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x")
+    cases = (
+        ("images\\synth\\a.png", "backslash"),
+        ("../outside.png", "'..'"),
+        ((tmp_path / "abs.png").as_posix(), "absolute"),
+    )
+    for bad, rule in cases:
+        row = dataclasses.replace(make_row(tmp_path), path=bad)
+        with pytest.raises(ManifestError) as e:
             validate_manifest([row], tmp_path, CATS)
+        assert rule in str(e.value), bad
+        assert "not found" not in str(e.value), bad
 
 
 def test_validate_checks_dxf_path(tmp_path):
