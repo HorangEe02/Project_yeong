@@ -13,7 +13,9 @@ from pathlib import Path
 
 from cadset.manifest import ALLOWED_LICENSE, ManifestError, ManifestRow, SPLITS, validate_manifest, write_manifest
 from cadset.paths import data_root
+from cadset.sources import archive_tm
 from cadset.sources.kaggle_sets import EXPECTED_LICENSE
+from cadset.synth.generate import COCO_REL
 from cadset.split import assign_splits
 from cadset.taxonomy import CATEGORIES, category_for
 
@@ -90,17 +92,24 @@ def _scan_uspto(root: Path, problems: list[str]) -> list[ManifestRow]:
 
 
 def _scan_archive_tm(root: Path, problems: list[str]) -> list[ManifestRow]:
+    items = set(archive_tm.read_items(archive_tm.ITEMS_PATH))  # 감사한 목록이 PD의 근거다
+    unlisted: set[str] = set()
     rows = []
     for p in _find_images(root, "archive_tm"):
         rel = _rel(root, p)
         parts = p.relative_to(root / "images" / "archive_tm").parts
-        m = len(parts) == 2 and re.fullmatch(re.escape(parts[0]) + r"_p(\d{4})\.png", parts[1])
+        m = len(parts) == 2 and re.fullmatch(re.escape(parts[0]) + r"_p(\d{4,})\.png", parts[1])
         if not m:
             problems.append(f"{rel}: images/archive_tm/{{identifier}}/{{identifier}}_p0000.png 꼴이 아님")
             continue
         ident = parts[0]
+        if ident not in items:
+            unlisted.add(ident)
+            continue
         rows.append(ManifestRow(rel, "archive_tm", f"{ident}#p{int(m.group(1))}", f"https://archive.org/details/{ident}",
                                 ALLOWED_LICENSE["archive_tm"], "", category_for("archive_tm", ""), "train", ident, ""))
+    for ident in sorted(unlisted):
+        problems.append(f"images/archive_tm/{ident}: {archive_tm.ITEMS_PATH.name}에 없는 identifier")
     return rows
 
 
@@ -129,9 +138,29 @@ def _scan_kaggle(root: Path, source: str, problems: list[str]) -> list[ManifestR
     return rows
 
 
+def _check_coco(root: Path, pngs: set[str], problems: list[str]) -> None:
+    """영역 라벨 파일이 합성 PNG를 빠짐없이, 그리고 그것만 나열하는지."""
+    coco = COCO_REL.as_posix()
+    try:
+        names = {im["file_name"] for im in json.loads((root / COCO_REL).read_text(encoding="utf-8"))["images"]}
+    except FileNotFoundError:
+        problems.append(f"{coco}: 합성 이미지 {len(pngs)}개가 있는데 파일이 없음")
+        return
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        problems.append(f"{coco}: 읽을 수 없음 ({e!r})")
+        return
+    for rel in sorted(pngs - names):
+        problems.append(f"{rel}: {coco}에 없음")
+    for rel in sorted(names - pngs):
+        problems.append(f"{coco}: 없는 합성 이미지를 나열함: {rel}")
+
+
 def _scan_synth(root: Path, problems: list[str]) -> list[ManifestRow]:
+    images = _find_images(root, "synth")
+    if images:
+        _check_coco(root, {_rel(root, p) for p in images}, problems)
     rows = []
-    for p in _find_images(root, "synth"):
+    for p in images:
         rel = _rel(root, p)
         parts = p.relative_to(root / "images" / "synth").parts
         if len(parts) != 2 or p.suffix != ".png":

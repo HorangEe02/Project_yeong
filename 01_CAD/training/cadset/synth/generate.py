@@ -69,7 +69,8 @@ def _render(doc, sheet: Sheet, png_path: Path, px_long_side: int) -> tuple[int, 
     ax.set_xlim(0, sheet.width)
     ax.set_ylim(0, sheet.height)
     ax.set_aspect("auto")
-    assert fig.canvas.get_width_height() == (w, h), (fig.canvas.get_width_height(), (w, h))
+    if fig.canvas.get_width_height() != (w, h):
+        raise RuntimeError(f"canvas size {fig.canvas.get_width_height()} != {(w, h)}")
     png_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(png_path, dpi=_DPI, facecolor="white")
     return w, h
@@ -157,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--root", type=Path, default=None)
     args = p.parse_args(argv)
     root = args.root or data_root()
+    # 중단된 재생성이 옛 라벨을 새 PNG 옆에 남기지 않게. 매니페스트 훑기는 라벨 파일이 없으면 멈춘다
+    (root / COCO_REL).unlink(missing_ok=True)
     samples = []
     for family in SYNTH_FAMILIES:
         for i in range(args.per_family):
