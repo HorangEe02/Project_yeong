@@ -12,6 +12,7 @@ import shutil
 import tarfile
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
@@ -125,7 +126,7 @@ def extract_patent(zip_bytes: bytes, root: Path, counts: dict[str, int], bulk_fi
             log.warning("XML 없는 ZIP을 건너뜀: %s", zip_name)
             return None
         meta = parse_grant_xml(z.read(xml_name), zip_name)
-    except zipfile.BadZipFile as e:
+    except (zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError, EOFError) as e:
         log.warning("읽을 수 없는 ZIP을 건너뜀: %s (%s)", zip_name, e)
         return None
     if meta is None or meta.patent_no in load_meta(root)[0]:
@@ -168,6 +169,25 @@ def extract_patent(zip_bytes: bytes, root: Path, counts: dict[str, int], bulk_fi
     return meta
 
 
+def _sweep_orphans(root: Path, done: set[str]) -> None:
+    """메타 줄이 없는 images/uspto/* 폴더(중단된 실행의 찌꺼기)를 지운다."""
+    img = root / "images" / "uspto"
+    dirs = [d for d in img.iterdir() if d.is_dir()] if img.is_dir() else []
+    meta_path = root / "meta" / "uspto.jsonl"
+    if dirs and not meta_path.exists():
+        raise RuntimeError(f"{meta_path} 가 없는데 {img} 에 폴더가 있어 지우지 않고 멈춤")
+    orphans = sorted((d for d in dirs if d.name not in done), key=lambda d: d.name)
+    removed = []
+    for d in orphans:
+        try:
+            shutil.rmtree(d)
+            removed.append(d.name)
+        except OSError as e:
+            log.warning("고아 폴더를 지우지 못함: %s (%s)", d, e)
+    if removed:
+        log.warning("메타 줄 없는 고아 폴더 %d개를 지움: %s", len(removed), ", ".join(removed[:5]))
+
+
 def process_tar(tar_path: Path, root: Path, counts: dict[str, int]) -> tuple[int, bool]:
     status: dict = {}
     zips = extracted = 0
@@ -190,7 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     if not tars:
         print(f"처리할 tar가 없습니다. USPTO 주간 파일(.tar)을 {raw} 에 넣어 주세요.")
         return 1
-    _, counts = load_meta(root)
+    done, counts = load_meta(root)
+    _sweep_orphans(root, done)
     truncated = []
     for tar in tars:
         _, cut = process_tar(tar, root, counts)
