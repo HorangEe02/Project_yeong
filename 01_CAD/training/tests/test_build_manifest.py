@@ -1,0 +1,264 @@
+import json
+import logging
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from cadset.build_manifest import build, main, scan
+from cadset.manifest import ManifestError, ManifestIndex
+
+LOGGER = "cadset.build_manifest"
+
+
+def png(root: Path, rel: str) -> str:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("L", (4, 4), 255).save(p, format="PNG")
+    return rel
+
+
+def touch(root: Path, rel: str, text: str = "x") -> None:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+def add_uspto(root: Path, patent: str, ipc: str = "F16C", names=("a.png",), make_files=True) -> None:
+    files = [f"images/uspto/{patent}/{n}" for n in names]
+    if make_files:
+        for f in files:
+            png(root, f)
+    rec = {
+        "patent_no": patent, "title": "t", "abstract": "a", "ipc": ipc,
+        "files": files, "source_url": f"https://example.test/{patent}", "bulk_file": "b.tar",
+    }
+    (root / "meta").mkdir(parents=True, exist_ok=True)
+    with open(root / "meta" / "uspto.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def add_synth(root: Path, family: str, sample: str, dxf: bool = True) -> None:
+    png(root, f"images/synth/{family}/{sample}.png")
+    if dxf:
+        touch(root, f"dxf/synth/{family}/{sample}.dxf")
+
+
+def add_kaggle(root: Path, source: str, rels, files=None, license_="CC0-1.0", slug="own/set") -> None:
+    for r in rels:
+        png(root, f"images/{source}/{r}")
+    touch(root, f"meta/{source}.json", json.dumps({"slug": slug, "license": license_, "files": len(rels) if files is None else files}))
+
+
+def add_manual(root: Path, ident: str, pages=(1,)) -> None:
+    for p in pages:
+        png(root, f"images/archive_tm/{ident}/{ident}_p{p:04d}.png")
+
+
+@pytest.fixture
+def root(tmp_path) -> Path:
+    return tmp_path / "data"
+
+
+def full_tree(root: Path) -> None:
+    add_uspto(root, "100", "F16C", ("a.png", "b.png"))
+    add_manual(root, "TM9-1750K", (1, 30))
+    add_kaggle(root, "kaggle_2d", ["sub/x.png"])
+    add_synth(root, "shaft", "shaft_00000")
+
+
+def test_scan_fills_source_license_label_category(root):
+    add_uspto(root, "100", "F16C", ("a.png",))
+    (row,) = scan(root)
+    assert (row.source, row.license, row.raw_label, row.category) == ("uspto", "PD", "F16C", "bearings")
+    assert (row.path, row.source_id, row.group, row.split, row.dxf_path) == (
+        "images/uspto/100/a.png", "100", "100", "train", "",
+    )
+    assert row.source_url == "https://example.test/100"
+
+
+def test_scan_links_synth_png_to_dxf(root):
+    add_synth(root, "shaft", "shaft_00000")
+    (row,) = scan(root)
+    assert row.dxf_path == "dxf/synth/shaft/shaft_00000.dxf"
+    assert (row.source_id, row.source_url, row.raw_label, row.category, row.group, row.license) == (
+        "shaft_00000", "", "shaft", "shafts", "shaft_00000", "own",
+    )
+
+
+def test_scan_rejects_unknown_source_folder(root):
+    png(root, "images/misumi/a.png")
+    with pytest.raises(ManifestError, match="misumi"):
+        scan(root)
+
+
+def test_scan_rejects_image_without_meta(root):
+    add_uspto(root, "100")
+    png(root, "images/uspto/999/x.png")
+    with pytest.raises(ManifestError, match="999"):
+        scan(root)
+
+
+def test_scan_rejects_synth_png_without_dxf(root):
+    add_synth(root, "shaft", "shaft_00000", dxf=False)
+    with pytest.raises(ManifestError, match="shaft_00000"):
+        scan(root)
+
+
+def test_scan_handles_missing_optional_sources(root):
+    add_synth(root, "shaft", "shaft_00000")
+    assert {r.source for r in scan(root)} == {"synth"}
+
+
+def test_scan_without_images_dir_is_empty(root):
+    assert scan(root) == []
+
+
+def test_build_writes_valid_manifest(root):
+    full_tree(root)
+    rows = build(root)
+    assert ManifestIndex.load(root).rows == rows
+    assert len(rows) == 6
+
+
+def test_build_is_reproducible(root):
+    full_tree(root)
+    build(root)
+    first = (root / "manifest.csv").read_bytes()
+    (root / "manifest.csv").unlink()
+    build(root)
+    assert (root / "manifest.csv").read_bytes() == first
+
+
+def test_scan_rows_sorted_by_path(root):
+    full_tree(root)
+    paths = [r.path for r in scan(root)]
+    assert paths == sorted(paths)
+
+
+def test_archive_tm_row(root):
+    add_manual(root, "TM9-1750K", (30,))
+    (row,) = scan(root)
+    assert (row.source_id, row.source_url, row.group, row.raw_label, row.category, row.license) == (
+        "TM9-1750K#p30", "https://archive.org/details/TM9-1750K", "TM9-1750K", "", "", "PD",
+    )
+
+
+def test_kaggle_row_keeps_nested_path_and_manifest_license(root):
+    add_kaggle(root, "kaggle_2d", ["a/b/c.PNG"], license_="CC0-1.0")
+    (row,) = scan(root)
+    assert row.path == "images/kaggle_2d/a/b/c.PNG"
+    assert (row.source_id, row.group) == ("own/set/a/b/c.PNG", "a/b/c.PNG")
+    assert row.source_url == "https://www.kaggle.com/datasets/own/set"
+    assert (row.license, row.category, row.raw_label) == ("CC0", "", "")
+
+
+def test_kaggle_airbag_category(root):
+    add_kaggle(root, "kaggle_airbag", ["a.jpg"], license_="CC BY 4.0")
+    (row,) = scan(root)
+    assert (row.category, row.license) == ("airbag_module", "CC-BY-4.0")
+
+
+def test_kaggle_without_meta_is_error(root):
+    png(root, "images/kaggle_2d/a.png")
+    with pytest.raises(ManifestError, match="kaggle_2d"):
+        scan(root)
+
+
+def test_kaggle_files_count_mismatch_is_error(root):
+    add_kaggle(root, "kaggle_2d", ["a.png", "b.png"], files=3)
+    with pytest.raises(ManifestError, match="kaggle_2d"):
+        scan(root)
+
+
+def test_uspto_listed_file_missing_is_error(root):
+    add_uspto(root, "100", names=("a.png", "gone.png"), make_files=False)
+    png(root, "images/uspto/100/a.png")
+    with pytest.raises(ManifestError, match="gone.png"):
+        scan(root)
+
+
+def test_uspto_unknown_ipc_is_error(root):
+    add_uspto(root, "100", ipc="Z99Z")
+    with pytest.raises(ManifestError, match="Z99Z"):
+        scan(root)
+
+
+def test_uspto_bad_json_line_names_line_number(root):
+    add_uspto(root, "100")
+    with open(root / "meta" / "uspto.jsonl", "a", encoding="utf-8") as f:
+        f.write("{not json\n")
+    with pytest.raises(ManifestError, match=r"uspto\.jsonl:2"):
+        scan(root)
+
+
+def test_uspto_duplicate_patent_no_is_error(root):
+    add_uspto(root, "100", names=("a.png",))
+    add_uspto(root, "100", names=("b.png",))
+    with pytest.raises(ManifestError, match="100"):
+        scan(root)
+
+
+def test_stray_file_under_images_is_error(root):
+    add_synth(root, "shaft", "shaft_00000")
+    touch(root, "images/readme.txt")
+    with pytest.raises(ManifestError, match="readme.txt"):
+        scan(root)
+
+
+def test_misnamed_archive_tm_file_is_error(root):
+    png(root, "images/archive_tm/TM9-1/page1.png")
+    png(root, "images/archive_tm/TM9-1/OTHER_p0001.png")
+    with pytest.raises(ManifestError) as e:
+        scan(root)
+    assert "page1.png" in str(e.value) and "OTHER_p0001.png" in str(e.value)
+
+
+def test_synth_png_in_wrong_place_is_error(root):
+    png(root, "images/synth/shaft/sub/x.png")
+    with pytest.raises(ManifestError, match="x.png"):
+        scan(root)
+
+
+def test_non_image_file_is_not_a_row_and_is_warned(root, caplog):
+    add_manual(root, "TM9-1")
+    touch(root, "images/archive_tm/TM9-1/notes.txt")
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        rows = scan(root)
+    assert len(rows) == 1
+    assert any("archive_tm" in r.getMessage() and "notes.txt" in r.getMessage() for r in caplog.records)
+
+
+def test_all_problems_are_reported_together(root):
+    png(root, "images/misumi/a.png")
+    add_synth(root, "shaft", "shaft_00000", dxf=False)
+    with pytest.raises(ManifestError) as e:
+        scan(root)
+    lines = str(e.value).splitlines()
+    assert any("misumi" in ln for ln in lines) and any("shaft_00000" in ln for ln in lines)
+
+
+def test_build_without_images_is_error(root):
+    root.mkdir()
+    with pytest.raises(ManifestError, match="no images"):
+        build(root)
+    assert not (root / "manifest.csv").exists()
+
+
+def test_main_prints_both_tables(root, monkeypatch, capsys):
+    full_tree(root)
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    assert main([]) == 0
+    out = capsys.readouterr().out
+    assert "uspto" in out and "synth" in out and "train" in out and "val" in out and "test" in out
+    assert "bearings" in out and "shafts" in out and "(라벨 없음)" in out
+    assert (root / "manifest.csv").is_file()
+
+
+def test_main_reports_problems_on_stderr(root, monkeypatch, capsys):
+    png(root, "images/misumi/a.png")
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    assert main([]) == 1
+    cap = capsys.readouterr()
+    assert "misumi" in cap.err
+    assert "Traceback" not in cap.err
