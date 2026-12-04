@@ -41,7 +41,7 @@ def _check_identifier(identifier: str) -> None:
 
 
 def is_us_gov_item(metadata: dict) -> bool:
-    for field in ("creator", "publisher", "contributor"):
+    for field in ("creator", "publisher"):  # contributor는 스캔·기증 기관이라 저작자 근거가 아니다
         value = metadata.get(field)
         for v in value if isinstance(value, list) else [value]:
             if isinstance(v, str) and _GOV_RE.search(" ".join(v.lower().split())):
@@ -96,6 +96,9 @@ def fetch_item(identifier: str, root: Path, client: httpx.Client) -> Path | None
             with part.open("wb") as f:
                 for chunk in resp.iter_bytes():
                     f.write(chunk)
+        with part.open("rb") as f:
+            if f.read(5) != b"%PDF-":  # 200 응답의 HTML 오류 페이지가 "이미 받은 PDF"로 굳지 않게
+                raise ValueError("받은 파일이 PDF가 아님")
         part.replace(pdf)
     except (httpx.HTTPError, ValueError, OSError) as e:  # 한 항목이 실패해도 다음 항목은 계속한다
         log.warning("받지 못함: %s (%s)", identifier, e)
@@ -137,15 +140,19 @@ def extract_pages(pdf_path: Path, identifier: str, root: Path) -> list[Path]:
             page = None
             try:
                 page = pdf[i]
-                _render_page(page).save(tmp, format="PNG")
-                tmp.replace(out)
+                im = _render_page(page)
             except Exception as e:  # 쪽 하나가 깨지는 방식이 너무 많다(손상된 이미지, 미지원 필터, 크기 제한)
                 log.warning("쪽을 만들지 못해 건너뜀: %s %d쪽 (%r)", identifier, i + 1, e)
-                tmp.unlink(missing_ok=True)
                 continue
             finally:
                 if page is not None:
                     page.close()
+            try:
+                im.save(tmp, format="PNG")  # 디스크 오류는 쪽 탓이 아니므로 실행을 멈춘다
+                tmp.replace(out)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
             done.append(out)
     finally:
         pdf.close()
