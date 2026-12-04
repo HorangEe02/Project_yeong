@@ -328,3 +328,37 @@ def test_unreadable_coco_file_is_error(root):
     (root / COCO_REL).write_text("{torn", encoding="utf-8")
     with pytest.raises(ManifestError, match="synth_regions.coco.json"):
         scan(root)
+
+
+def test_real_writers_feed_the_scan(root, tmp_path):
+    """Every collector's own writer into one root, then build: the file-name and meta contract."""
+    from collections import Counter
+
+    from cadset.sources.archive_tm import extract_pages
+    from cadset.sources.kaggle_sets import ingest
+    from cadset.sources.uspto import process_tar
+    from cadset.synth.generate import generate_one, write_coco
+    from tests.test_archive_tm import make_pdf
+    from tests.test_kaggle_sets import make_image
+    from tests.test_uspto import make_tar, make_zip
+
+    tar = make_tar(tmp_path / "w.tar", [("I1/UTIL/US11111111-20250107.ZIP", make_zip("11111111", sheets=(1, 2)))])
+    process_tar(tar, root, {})
+    pdf = tmp_path / "TM9-1.pdf"
+    pdf.write_bytes(make_pdf(3))
+    extract_pages(pdf, "TM9-1", root)
+    for source, slug, license_name, names in (("kaggle_2d", "own/drawings", "CC0-1.0", ("a.png", "sub/b.jpg")),
+                                              ("kaggle_airbag", "own/airbag", "CC-BY-4.0", ("c.png",))):
+        src = tmp_path / "unpacked" / source
+        for n in names:
+            make_image(src / n, fmt="JPEG" if n.endswith(".jpg") else "PNG")
+        ingest(src, source, slug, root, license_name)
+    samples = [generate_one(f"{f}_00000", f, seed=i, root=root, px_long_side=400) for i, f in enumerate(("shaft", "gear"))]
+    write_coco(samples, root / COCO_REL, root)
+
+    rows = build(root)
+    assert Counter((r.source, r.license) for r in rows) == {
+        ("uspto", "PD"): 2, ("archive_tm", "PD"): 3, ("kaggle_2d", "CC0"): 2,
+        ("kaggle_airbag", "CC-BY-4.0"): 1, ("synth", "own"): 2,
+    }
+    assert ManifestIndex.load(root).rows == rows
