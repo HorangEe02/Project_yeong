@@ -9,7 +9,14 @@ from ezdxf.enums import TextEntityAlignment
 
 from cadset.synth.sheet import LAYER_DIM, LAYER_PART, Box
 
-ASSEMBLY_FAMILIES: frozenset[str] = frozenset({"shaft_assembly", "flange_coupling", "valve_body", "bracket_mount"})
+# 조립 유형의 부품표 항목. i번째 이름이 도면의 i번 풍선이 가리키는 부품이다
+ASSEMBLY_ITEMS: dict[str, tuple[str, ...]] = {
+    "shaft_assembly": ("SHAFT", "BEARING", "GEAR", "KEY"),
+    "flange_coupling": ("FLANGE HUB", "BOLT", "NUT", "SHAFT"),
+    "valve_body": ("BODY", "BONNET", "DISC", "STEM"),
+    "bracket_mount": ("BASE BRACKET", "PIN", "ROD END", "BOLT"),
+}
+ASSEMBLY_FAMILIES: frozenset[str] = frozenset(ASSEMBLY_ITEMS)
 
 _PART = {"layer": LAYER_PART}
 _DIM_STYLE = {
@@ -144,11 +151,12 @@ def _hex(msp, c, r: float):
     return _poly(msp, _ring(c, r, 6))
 
 
-def _balloons(msp, cx: float, y: float, targets) -> list:
-    """조립도 부품 번호 1, 2, ...: 높이 y에 cx를 가운데로 14 mm 간격으로 늘어선 원과, 부품을 가리키는 지시선."""
+def _balloons(msp, family: str, cx: float, y: float, targets) -> list:
+    """조립도 부품 번호 1, 2, ...: 높이 y에 cx를 가운데로 14 mm 간격으로 늘어선 원과, 부품을 가리키는 지시선.
+    targets[i]는 ASSEMBLY_ITEMS[family][i]를 가리킨다. 개수가 다르면 ValueError."""
     dim = {"layer": LAYER_DIM}
     out = []
-    for i, to in enumerate(targets):
+    for i, (_, to) in enumerate(zip(ASSEMBLY_ITEMS[family], targets, strict=True)):
         at = (cx + 14 * (i - (len(targets) - 1) / 2), y)
         ux, uy = to[0] - at[0], to[1] - at[1]
         k = 4.5 / math.hypot(ux, uy)
@@ -409,7 +417,7 @@ def _shaft_assembly(msp, rng: random.Random) -> list[list]:
     front.append(_rect(msp, xm - bw / 2 + 3, d / 2 - 4, xm + bw / 2 - 3, d / 2))  # 키
     front.append(_line(msp, (-3, 0), (xs[-1] + 3, 0)))
     xb = xs[2] - B / 2
-    front += _balloons(msp, xm, Dg / 2 + 14, [(le / 2, de / 2), (xb, Do / 2), (xm, Dg / 2), (xm + bw / 2 - 3, d / 2 - 2)])
+    front += _balloons(msp, "shaft_assembly", xm, Dg / 2 + 14, [(le / 2, de / 2), (xb, Do / 2), (xm, Dg / 2), (xm + bw / 2 - 3, d / 2 - 2)])
     front.append(linear_dim(msp, (xs[-1] / 2, -Dg / 2 - 10), (0, -de / 2), (xs[-1], -dj / 2)))
     front.append(linear_dim(msp, (xm, -Dg / 2 - 22), (xs[2] - B / 2, -Do / 2), (xs[3] + B / 2, -Do / 2)))
 
@@ -443,7 +451,7 @@ def _flange_coupling(msp, rng: random.Random) -> list[list]:
         front.append(_rect(msp, t, y - 0.8 * hb, t + k, y + 0.8 * hb))
     front.append(_line(msp, (-xe - 3, 0), (xe + 3, 0)))
     yh = pcd / 2 + 0.8 * hb
-    front += _balloons(msp, 0, D / 2 + 14, [(-t - lh / 2, dh / 2), (-t - k / 2, yh), (t + k / 2, yh), (t + lh + ls / 2, d / 2)])
+    front += _balloons(msp, "flange_coupling", 0, D / 2 + 14, [(-t - lh / 2, dh / 2), (-t - k / 2, yh), (t + k / 2, yh), (t + lh + ls / 2, d / 2)])
     front.append(linear_dim(msp, (0, -D / 2 - 10), (-xe, -d / 2), (xe, -d / 2)))
     front.append(linear_dim(msp, (xe + 10, 0), (0, -D / 2), (0, D / 2), angle=90, text=f"%%c{D}"))
 
@@ -488,7 +496,7 @@ def _valve_body(msp, rng: random.Random) -> list[list]:
     front.append(_rect(msp, -wb / 3, Rb + hb, wb / 3, Rb + hb + 8))  # 그랜드
     front.append(_rect(msp, -3, 9, 3, yt))  # 스템
     front += [_line(msp, (-L / 2 - 3, 0), (L / 2 + 3, 0)), _line(msp, (0, -Rb - 3), (0, yt + 3))]
-    front += _balloons(msp, 0, yt + 12, [(-Rb * 0.8, Rb * 0.6), (-wb / 2, Rb + hb / 2), (so / 2, 7), (3, yt - 4)])
+    front += _balloons(msp, "valve_body", 0, yt + 12, [(-Rb * 0.8, Rb * 0.6), (-wb / 2, Rb + hb / 2), (so / 2, 7), (3, yt - 4)])
     front.append(linear_dim(msp, (0, -Df / 2 - 10), (-L / 2, -Df / 2), (L / 2, -Df / 2)))
     front.append(linear_dim(msp, (L / 2 + 10, 0), (L / 2, 0), (3, yt), angle=90))
 
@@ -530,7 +538,7 @@ def _bracket_mount(msp, rng: random.Random) -> list[list]:
         front.append(_rect(msp, x - 0.8 * hb, tp, x + 0.8 * hb, tp + 0.7 * hb))
         front += [_line(msp, (x + f * hb / 2, 0), (x + f * hb / 2, tp)) for f in (-1, 1)]
     front.append(_line(msp, (-xp - 9, He), (xp + 9, He)))
-    front += _balloons(msp, 0, ytop + 12, [(-W / 2 + 6, tp), (-xp - 3, He + 0.8 * dp), (rw / 2, ytop - 6), (xb + 0.8 * hb, tp + 0.7 * hb)])
+    front += _balloons(msp, "bracket_mount", 0, ytop + 12, [(-W / 2 + 6, tp), (-xp - 3, He + 0.8 * dp), (rw / 2, ytop - 6), (xb + 0.8 * hb, tp + 0.7 * hb)])
     front.append(linear_dim(msp, (0, -10), (-W / 2, 0), (W / 2, 0)))
     front.append(linear_dim(msp, (-W / 2 - 10, He / 2), (-W / 2, 0), (-xp - 6, He), angle=90))
 

@@ -17,7 +17,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from cadset.paths import data_root
-from cadset.synth.parts import ASSEMBLY_FAMILIES, draw_part
+from cadset.synth.parts import ASSEMBLY_FAMILIES, ASSEMBLY_ITEMS, draw_part
 from cadset.synth.sheet import (
     LAYER_DIM,
     LAYER_PART,
@@ -103,10 +103,13 @@ def generate_one(sample_id: str, family: str, seed: int, root: Path, px_long_sid
     draw_frame(msp, sheet)
     regions = [("title_block", draw_title_block(msp, sheet, fields))]
     if has_table:
-        rows = [
-            (str(i), rng.choice(ITEM_NAMES), rng.choice(MATERIALS))
-            for i in range(1, rng.randint(1, PARTS_TABLE_MAX_ROWS) + 1)
-        ]
+        if family in ASSEMBLY_ITEMS:  # 행 i = 도면의 i번 풍선. 재질만 rng로 고른다
+            rows = [(str(i), name, rng.choice(MATERIALS)) for i, name in enumerate(ASSEMBLY_ITEMS[family], 1)]
+        else:
+            rows = [
+                (str(i), rng.choice(ITEM_NAMES), rng.choice(MATERIALS))
+                for i in range(1, rng.randint(1, PARTS_TABLE_MAX_ROWS) + 1)
+            ]
         regions.append(("parts_table", draw_parts_table(msp, sheet, rows)))
     for box in draw_part(msp, family, rng, drawing_area(sheet, has_table)):
         regions.append(("dimension_area", box))
