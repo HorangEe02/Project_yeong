@@ -88,3 +88,41 @@
 | TM9-803-G-503 | 200 |
 | TM9-1826A | 135 |
 | **합계** | **4,195** |
+
+### 합성 도면 (`synth`, 2026-12-04)
+
+- 명령: `cd 01_CAD/training && ../.venv/Scripts/python -m cadset.synth.generate --per-family 200 --seed 0`
+- 13개 부품 유형 × 200 = PNG 2,600장(281 MB), DXF 2,600개(112 MB), 영역 라벨 `labels/synth_regions.coco.json`.
+
+### 매니페스트 (2026-12-04)
+
+- 명령: `cd 01_CAD/training && ../.venv/Scripts/python -m cadset.build_manifest`. 오류 없이 6,795행을 썼다(`datasets/manifest.csv`, sha256 `f03f734a…436bfe`).
+- 분할은 묶음 단위다. 매뉴얼은 identifier 30개가 24/3/3으로, 합성은 유형별로 160/20/20으로 나뉘었다. 두 분할에 걸친 묶음은 0개다.
+
+| 출처 | train | val | test | 합계 | 라이선스 |
+|---|---|---|---|---|---|
+| archive_tm | 3,308 | 493 | 394 | 4,195 | PD |
+| synth | 2,080 | 260 | 260 | 2,600 | own |
+| **합계** | **5,388** | **753** | **654** | **6,795** | |
+
+| 카테고리 | 합계 | train | val | test |
+|---|---|---|---|---|
+| brackets | 400 | 320 | 40 | 40 |
+| clutches_couplings | 200 | 160 | 20 | 20 |
+| covers | 200 | 160 | 20 | 20 |
+| flanges | 400 | 320 | 40 | 40 |
+| gears | 200 | 160 | 20 | 20 |
+| housings | 200 | 160 | 20 | 20 |
+| pulleys | 200 | 160 | 20 | 20 |
+| shafts | 400 | 320 | 40 | 40 |
+| valves | 400 | 320 | 40 | 40 |
+| (라벨 없음) | 4,195 | 3,308 | 493 | 394 |
+
+건너뛴 출처:
+
+- `uspto`: 보류. 사용자가 2026-12-04에 주간 tar를 지금은 받을 수 없다고 해서 제외하고 진행했다. 수집기는 가짜 데이터로만 검증됐고 실제 파일로는 돌려 보지 못했다. tar가 생기면 `python -m cadset.sources.uspto --tar <파일>` 뒤에 매니페스트를 다시 만든다.
+- `kaggle_2d`, `kaggle_airbag`: 보류. 이 PC에 Kaggle 인증이 없어 데이터셋 주소와 라이선스를 확인하지 못했다. Kaggle에 접속하는 두 함수는 실행해 본 적이 없다.
+
+카테고리 21개 중 이미지가 있는 것은 9개이고 전부 합성 도면이다. train이 50장 미만인 카테고리는 이 9개 중에는 없다. 나머지 12개는 0장이다: USPTO에서만 오는 11개(bearings, brakes, fasteners, pipes, pistons, powertrain, suspension, tires, vehicle_accessories, vehicle_coupling, wheels)와 Kaggle에서 오는 airbag_module.
+
+디스크 사용량: `datasets/` 전체 2.2 GB. 원본 PDF 487 MB, 매뉴얼 쪽 PNG 1.39 GB, 합성 PNG 281 MB, 합성 DXF 112 MB. USPTO tar는 없다.
