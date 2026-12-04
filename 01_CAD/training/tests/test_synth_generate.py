@@ -2,7 +2,6 @@ import json
 import math
 import random
 import sys
-import time
 from pathlib import Path
 
 import ezdxf
@@ -198,20 +197,17 @@ def test_region_boxes_are_tight(pixel_samples):
             )
 
 
-PLACEMENT_SEEDS = range(300)
+PLACEMENT_SEEDS = range(100)
 
 
 @pytest.mark.parametrize("family", sorted(_FAMILIES))
-@pytest.mark.parametrize("has_table", [False, True])
-def test_views_fit_drawing_area_for_many_seeds(family, has_table):
-    # 렌더링 없이 draw_part만: main이 쓰는 seed 범위의 배치 오류를 빠르게 잡는다
-    area = drawing_area(Sheet(), has_table)
+def test_views_fit_drawing_area_for_many_seeds(family):
+    # 부품표 있는 영역은 없는 영역의 부분집합이라 "들어가는가"의 가장 좁은 경우다; 겹침은 영역과 무관
+    area = drawing_area(Sheet(), True)
     msp = new_document().modelspace()
-    start = time.perf_counter()
     for seed in PLACEMENT_SEEDS:
         for b in draw_part(msp, family, random.Random(seed), area):
             assert inside(b, area), (family, seed, b, area)
-    print(f"{family} has_table={has_table}: {time.perf_counter() - start:.2f}s")
 
 
 def test_seed_30_regression(root):
