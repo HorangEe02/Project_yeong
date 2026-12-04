@@ -59,4 +59,5 @@ node_modules/
 
 # === CAD v6 (venv, datasets) ===
 01_CAD/.venv/
+01_CAD/.venv-yolo/
 01_CAD/datasets/
