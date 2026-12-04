@@ -367,3 +367,67 @@ def test_main_default_tars_sorted(tmp_path, monkeypatch, capsys):
     make_tar(raw / "a.tar", [("US1.ZIP", make_zip("11111111"))])
     assert main([]) == 0
     assert [m["bulk_file"] for m in meta_lines(tmp_path)] == ["a.tar", "b.tar"]
+
+
+# ---- fix round 1: corrupt compressed data, orphan directories ----
+
+def make_deflated_zip(patent_no="12345678", corrupt=None, tiffs=(1,)) -> bytes:
+    xml = make_xml(patent_no, abstract=" ".join(f"word{i * 7919 % 1000}" for i in range(400)))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"US{patent_no}.XML", xml)
+        for n in tiffs:
+            z.writestr(f"US{patent_no}-D{n:05d}.TIF", make_tiff(300, 200))
+    raw = bytearray(buf.getvalue())
+    if corrupt:
+        with zipfile.ZipFile(io.BytesIO(bytes(raw))) as z:
+            info = z.getinfo(corrupt)
+        start = info.header_offset + 30 + len(info.filename.encode()) + 20
+        raw[start:start + 20] = b"\xff" * 20
+    return bytes(raw)
+
+
+def test_extract_skips_zip_with_corrupt_deflate_xml(tmp_path, caplog):
+    z = make_deflated_zip(corrupt="US12345678.XML")
+    with caplog.at_level(logging.WARNING, logger="cadset.sources.uspto"):
+        assert extract_patent(z, tmp_path, {}, "w.tar", "a.ZIP") is None
+    assert any("a.ZIP" in r.getMessage() for r in caplog.records)
+
+
+def test_extract_skips_truncated_zip_with_intact_xml(tmp_path):
+    z = make_deflated_zip()
+    assert extract_patent(z[: len(z) - 30], tmp_path, {}, "w.tar") is None
+
+
+def test_extract_skips_corrupt_deflate_tiff_as_one_bad_sheet(tmp_path):
+    z = make_deflated_zip(corrupt="US12345678-D00002.TIF", tiffs=(1, 2))
+    meta = extract_patent(z, tmp_path, {}, "w.tar")
+    assert [Path(f).name for f in meta.files] == ["12345678-D01.png"]
+
+
+def test_main_removes_orphan_dirs(tmp_path, monkeypatch, caplog):
+    root = tmp_path / "root"
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    tar = three_patent_tar(tmp_path)
+    assert main(["--tar", str(tar)]) == 0
+    orphan = root / "images" / "uspto" / "99999999"
+    orphan.mkdir()
+    (orphan / "99999999-D01.png").write_bytes(b"x")
+    (root / "images" / "uspto" / "note.txt").write_text("keep")
+    other = make_tar(tmp_path / "o.tar", [("US1.ZIP", make_zip("44444444", ipcs=("A61B",)))])
+    with caplog.at_level(logging.WARNING, logger="cadset.sources.uspto"):
+        assert main(["--tar", str(other)]) == 0
+    assert not orphan.exists() and (root / "images" / "uspto" / "note.txt").exists()
+    assert {p.parent.name for p in pngs(root)} == {"11111111", "33333333"}
+    assert any("99999999" in r.getMessage() for r in caplog.records)
+
+
+def test_main_refuses_sweep_without_meta_file(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    d = root / "images" / "uspto" / "11111111"
+    d.mkdir(parents=True)
+    (d / "11111111-D01.png").write_bytes(b"x")
+    with pytest.raises(RuntimeError, match=r"uspto\.jsonl"):
+        main(["--tar", str(three_patent_tar(tmp_path))])
+    assert (d / "11111111-D01.png").exists()
