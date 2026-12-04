@@ -17,7 +17,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from cadset.paths import data_root
-from cadset.synth.parts import draw_part
+from cadset.synth.parts import ASSEMBLY_FAMILIES, draw_part
 from cadset.synth.sheet import (
     LAYER_DIM,
     LAYER_PART,
@@ -91,7 +91,8 @@ def generate_one(sample_id: str, family: str, seed: int, root: Path, px_long_sid
     doc = new_document()
     msp = doc.modelspace()
 
-    has_table = rng.random() < PARTS_TABLE_PROB
+    # 조립 유형은 늘 부품표를 단다. rng는 유형과 상관없이 똑같이 한 번 꺼낸다
+    has_table = rng.random() < PARTS_TABLE_PROB or family in ASSEMBLY_FAMILIES
     fields = {
         "part_name": family.replace("_", " ").upper(),
         "material": rng.choice(MATERIALS),

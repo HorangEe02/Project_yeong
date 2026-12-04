@@ -1,7 +1,5 @@
 import json
-import math
 import random
-import sys
 from pathlib import Path
 
 import ezdxf
@@ -11,17 +9,18 @@ from PIL import Image
 
 from cadset.synth.generate import REGION_CLASSES, generate_one, new_document, write_coco
 from cadset.synth.parts import _FAMILIES, draw_part
-from cadset.synth.sheet import (
-    LAYER_DIM,
-    LAYER_PART,
-    LAYER_SHEET,
-    Box,
-    Sheet,
-    drawing_area,
-    to_coco_bbox,
+from cadset.synth.sheet import LAYER_DIM, LAYER_PART, LAYER_SHEET, Sheet, drawing_area
+from tests.synth_asserts import (
+    assert_graph_nonempty,
+    assert_margin_blank,
+    assert_no_ink_outside_regions,
+    assert_region_boxes_tight,
+    assert_regions_contain_ink,
+    assert_regions_valid,
+    dark,
+    inside,
 )
 
-REPO = Path(__file__).resolve().parents[3]
 PIXEL_SEEDS = range(6)
 
 
@@ -39,41 +38,12 @@ def pixel_samples(tmp_path_factory):
     return samples
 
 
-def dark(s):
-    return np.asarray(Image.open(s.png_path).convert("L")) < 128
-
-
-def pixel_rect(box, s):
-    """Box → 픽셀 (x0, y0, x1, y1), 바깥으로 반올림."""
-    x, y, w, h = to_coco_bbox(box, Sheet(), *s.image_size)
-    return math.floor(x), math.floor(y), math.ceil(x + w), math.ceil(y + h)
-
-
-def inside(a: Box, b: Box) -> bool:
-    return b.x0 <= a.x0 < a.x1 <= b.x1 and b.y0 <= a.y0 < a.y1 <= b.y1
-
-
-def overlaps(a: Box, b: Box) -> bool:
-    return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
-
-
 def test_generate_shaft_writes_dxf_png_and_regions(root):
     s = generate_one("shaft_00000", "shaft", seed=0, root=root)
     assert s.dxf_path == root / "dxf" / "synth" / "shaft" / "shaft_00000.dxf"
     assert s.png_path == root / "images" / "synth" / "shaft" / "shaft_00000.png"
-    assert ezdxf.readfile(s.dxf_path)
-    assert max(s.image_size) == 2000 and Image.open(s.png_path).size == s.image_size
-    names = [n for n, _ in s.regions]
-    assert names.count("title_block") == 1 and names.count("dimension_area") >= 1
-    assert names.count("parts_table") in (0, 1)
-    sheet = Sheet()
-    for _, b in s.regions:
-        assert 0 <= b.x0 < b.x1 <= sheet.width and 0 <= b.y0 < b.y1 <= sheet.height
-    area = drawing_area(sheet, "parts_table" in names)
-    views = [b for n, b in s.regions if n == "dimension_area"]
-    for i, v in enumerate(views):
-        assert inside(v, area)
-        assert not any(overlaps(v, w) for w in views[i + 1 :])
+    assert max(s.image_size) == 2000
+    assert_regions_valid(s)
 
 
 def test_same_seed_same_regions(root):
@@ -106,20 +76,11 @@ def test_frame_lands_where_mapping_says(root):
 
 
 def test_regions_contain_ink(root):
-    s = generate_one("shaft_00000", "shaft", seed=0, root=root)
-    d = dark(s)
-    for name, b in s.regions:
-        x0, y0, x1, y1 = pixel_rect(b, s)
-        assert d[y0:y1, x0:x1].any(), name
+    assert_regions_contain_ink(generate_one("shaft_00000", "shaft", seed=0, root=root))
 
 
 def test_margin_outside_frame_is_blank(root):
-    s = generate_one("shaft_00000", "shaft", seed=0, root=root)
-    W, H = s.image_size
-    d = dark(s)
-    bx, by = math.floor(8 / 420 * W), math.floor(8 / 297 * H)
-    assert not d[:by].any() and not d[H - by :].any()
-    assert not d[:, :bx].any() and not d[:, W - bx :].any()
+    assert_margin_blank(generate_one("shaft_00000", "shaft", seed=0, root=root))
 
 
 def test_long_side_parameter(root):
@@ -149,11 +110,7 @@ def test_coco_has_three_categories_in_order(root):
 
 def test_dxf_builds_nonempty_graph(root):
     pytest.importorskip("torch_geometric")
-    sys.path.insert(0, str(REPO / "01_CAD" / "app"))
-    from core.gnn import DXFGraphBuilder
-
-    s = generate_one("shaft_00000", "shaft", seed=0, root=root)
-    assert DXFGraphBuilder().build_graph(str(s.dxf_path)).x.shape[0] > 0
+    assert_graph_nonempty(generate_one("shaft_00000", "shaft", seed=0, root=root))
 
 
 def test_entities_on_known_layers(root):
@@ -171,30 +128,12 @@ def test_unknown_family_raises():
 
 def test_no_ink_outside_regions(pixel_samples):
     for s in pixel_samples:
-        d = dark(s)
-        allowed = np.zeros_like(d)
-        for _, b in s.regions:
-            x0, y0, x1, y1 = pixel_rect(b, s)
-            allowed[max(y0 - 3, 0) : y1 + 3, max(x0 - 3, 0) : x1 + 3] = True
-        fx0, fy0, fx1, fy1 = pixel_rect(Box(12, 12, 408, 285), s)
-        stray = d & ~allowed
-        stray_in_frame = stray[fy0:fy1, fx0:fx1]
-        ys, xs = np.nonzero(stray_in_frame)
-        assert len(xs) == 0, f"{s.sample_id}: {len(xs)} stray dark px, e.g. {list(zip(xs + fx0, ys + fy0))[:5]}"
+        assert_no_ink_outside_regions(s)
 
 
 def test_region_boxes_are_tight(pixel_samples):
     for s in pixel_samples:
-        W, H = s.image_size
-        tol_x, tol_y = 3 / 420 * W, 3 / 297 * H
-        d = dark(s)
-        for name, b in s.regions:
-            x0, y0, x1, y1 = pixel_rect(b, s)
-            ys, xs = np.nonzero(d[y0:y1, x0:x1])
-            gaps = (xs.min(), ys.min(), (x1 - x0) - 1 - xs.max(), (y1 - y0) - 1 - ys.max())
-            assert gaps[0] <= tol_x and gaps[2] <= tol_x and gaps[1] <= tol_y and gaps[3] <= tol_y, (
-                f"{s.sample_id} {name}: gaps px (left, top, right, bottom) = {gaps}"
-            )
+        assert_region_boxes_tight(s)
 
 
 PLACEMENT_SEEDS = range(100)
