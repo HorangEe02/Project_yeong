@@ -1,0 +1,161 @@
+{
+  "_comment": "특허 제목·초록 텍스트 검색을 재는 손으로 쓴 한국어·영어 질의 모음이며, 질의에는 자기 카테고리의 이름 단어를 쓰지 않는다.",
+  "version": "3.0",
+  "queries": [
+    {"query": "자동차 차축 허브에 끼우는 둥근 금속 림", "type": "text", "lang": "ko", "relevant_categories": ["wheels"], "relevant_file_patterns": []},
+    {"query": "알루미늄을 주조해 만든 승용차용 림과 스포크", "type": "text", "lang": "ko", "relevant_categories": ["wheels"], "relevant_file_patterns": []},
+    {"query": "자전거 허브와 테두리를 잇는 가는 살 구조", "type": "text", "lang": "ko", "relevant_categories": ["wheels"], "relevant_file_patterns": []},
+    {"query": "림 한가운데 너트를 가리는 장식용 캡", "type": "text", "lang": "ko", "relevant_categories": ["wheels"], "relevant_file_patterns": []},
+
+    {"query": "빗길에서 물을 빼내도록 홈이 파인 고무 접지면", "type": "text", "lang": "ko", "relevant_categories": ["tires"], "relevant_file_patterns": []},
+    {"query": "펑크가 나도 한동안 계속 달릴 수 있는 런플랫 구조", "type": "text", "lang": "ko", "relevant_categories": ["tires"], "relevant_file_patterns": []},
+    {"query": "공기압이 떨어지면 운전자에게 알려 주는 감지 센서", "type": "text", "lang": "ko", "relevant_categories": ["tires"], "relevant_file_patterns": []},
+    {"query": "강철 벨트를 넣어 보강한 레이디얼 고무 외피", "type": "text", "lang": "ko", "relevant_categories": ["tires"], "relevant_file_patterns": []},
+
+    {"query": "트레일러를 끌려고 픽업트럭 뒤에 다는 볼 마운트", "type": "text", "lang": "ko", "relevant_categories": ["vehicle_coupling"], "relevant_file_patterns": []},
+    {"query": "세미트레일러와 트랙터를 잇는 킹핀 잠금 장치", "type": "text", "lang": "ko", "relevant_categories": ["vehicle_coupling"], "relevant_file_patterns": []},
+    {"query": "캠핑 트레일러를 승용차 뒤에 연결하는 토우바", "type": "text", "lang": "ko", "relevant_categories": ["vehicle_coupling"], "relevant_file_patterns": []},
+    {"query": "농업용 짐수레를 트랙터에 이어 주는 드로바", "type": "text", "lang": "ko", "relevant_categories": ["vehicle_coupling"], "relevant_file_patterns": []},
+
+    {"query": "노면 충격을 흡수하는 코일 스프링과 쇼크업소버", "type": "text", "lang": "ko", "relevant_categories": ["suspension"], "relevant_file_patterns": []},
+    {"query": "코너를 돌 때 차체 기울어짐을 줄이는 스태빌라이저 바", "type": "text", "lang": "ko", "relevant_categories": ["suspension"], "relevant_file_patterns": []},
+    {"query": "버스의 차고를 높였다 낮췄다 하는 공기 스프링", "type": "text", "lang": "ko", "relevant_categories": ["suspension"], "relevant_file_patterns": []},
+    {"query": "화물차 뒤 차축을 받치는 판스프링 묶음", "type": "text", "lang": "ko", "relevant_categories": ["suspension"], "relevant_file_patterns": []},
+
+    {"query": "하이브리드 차에서 엔진과 전기 모터를 배치하는 방식", "type": "text", "lang": "ko", "relevant_categories": ["powertrain"], "relevant_file_patterns": []},
+    {"query": "앞뒤 차축으로 엔진 동력을 나눠 보내는 트랜스퍼 케이스", "type": "text", "lang": "ko", "relevant_categories": ["powertrain"], "relevant_file_patterns": []},
+    {"query": "전기차 바닥 아래에 배터리 팩을 싣는 구조", "type": "text", "lang": "ko", "relevant_categories": ["powertrain"], "relevant_file_patterns": []},
+    {"query": "차체 밑에 연료 탱크를 고정해 두는 배치", "type": "text", "lang": "ko", "relevant_categories": ["powertrain"], "relevant_file_patterns": []},
+
+    {"query": "충돌 순간 운전대에서 부풀어 나오는 에어백 모듈", "type": "text", "lang": "ko", "relevant_categories": ["vehicle_accessories"], "relevant_file_patterns": []},
+    {"query": "충돌 에너지를 흡수하는 차량 앞 범퍼 빔", "type": "text", "lang": "ko", "relevant_categories": ["vehicle_accessories"], "relevant_file_patterns": []},
+    {"query": "급정거 때 안전띠를 당겨 몸을 잡아 주는 프리텐셔너", "type": "text", "lang": "ko", "relevant_categories": ["vehicle_accessories"], "relevant_file_patterns": []},
+    {"query": "후진할 때 차 뒤쪽을 비춰 주는 카메라 장착 구조", "type": "text", "lang": "ko", "relevant_categories": ["vehicle_accessories"], "relevant_file_patterns": []},
+
+    {"query": "급하게 멈출 때 미끄러지지 않게 하는 잠김 방지 제어", "type": "text", "lang": "ko", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+    {"query": "페달을 밟는 힘을 유압으로 바꾸는 마스터 실린더", "type": "text", "lang": "ko", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+    {"query": "비탈길에서 차가 굴러가지 않게 잡아 두는 주차 잠금 장치", "type": "text", "lang": "ko", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+    {"query": "모터 회생과 마찰 패드를 함께 써서 속도를 줄이는 제어", "type": "text", "lang": "ko", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+    {"query": "대형 트럭과 트레일러를 압축 공기로 멈춰 세우는 장치", "type": "text", "lang": "ko", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+
+    {"query": "진동에도 풀리지 않도록 나일론 링을 넣은 너트", "type": "text", "lang": "ko", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+    {"query": "한쪽 면에서만 작업해 얇은 판 두 장을 잇는 블라인드 리벳", "type": "text", "lang": "ko", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+    {"query": "공구 없이 패널 두 장을 끼워 고정하는 스프링 클립", "type": "text", "lang": "ko", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+    {"query": "드릴 구멍 안에서 벌어지며 단단히 박히는 앵커", "type": "text", "lang": "ko", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+    {"query": "두 부품의 위치를 정확히 맞춰 주는 맞춤 핀", "type": "text", "lang": "ko", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+
+    {"query": "안쪽 링과 바깥 링 사이에서 쇠구슬이 구르는 회전 지지 부품", "type": "text", "lang": "ko", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+    {"query": "얇은 기름막으로 회전축을 떠받치는 슬리브 부시", "type": "text", "lang": "ko", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+    {"query": "볼이 순환하면서 캐리지가 미끄러지는 직선 안내 레일", "type": "text", "lang": "ko", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+    {"query": "축 방향과 반지름 방향 하중을 함께 받는 테이퍼 롤러", "type": "text", "lang": "ko", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+    {"query": "급유 없이도 오래 돌아가는 소결 함유 부시", "type": "text", "lang": "ko", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+
+    {"query": "엔진 동력을 붙였다 끊었다 하는 마찰판 묶음", "type": "text", "lang": "ko", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+    {"query": "어긋난 두 축을 이으면서 진동을 흡수하는 탄성 이음", "type": "text", "lang": "ko", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+    {"query": "한쪽 방향으로만 회전력을 넘겨 주는 원웨이 장치", "type": "text", "lang": "ko", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+    {"query": "꺾인 각도로 만나는 두 축을 잇는 유니버설 조인트", "type": "text", "lang": "ko", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+    {"query": "전자석으로 풀리와 압축기 축을 붙였다 떼는 장치", "type": "text", "lang": "ko", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+
+    {"query": "회전 방향을 직각으로 꺾으며 속도를 줄이는 웜 감속 장치", "type": "text", "lang": "ko", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+    {"query": "태양 축과 유성 축, 바깥 링으로 이뤄진 유성 변속 장치", "type": "text", "lang": "ko", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+    {"query": "두 풀리 사이 강철 벨트로 변속비를 바꾸는 무단 변속기", "type": "text", "lang": "ko", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+    {"query": "회전 운동을 곧은 직선 운동으로 바꾸는 랙과 피니언", "type": "text", "lang": "ko", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+    {"query": "수동 변속기에서 단수를 골라 주는 시프트 포크", "type": "text", "lang": "ko", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+
+    {"query": "유압 실린더 안에서 실링 링을 달고 미끄러지는 플런저", "type": "text", "lang": "ko", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+    {"query": "연소 가스가 새지 않게 실린더 벽을 막는 압축 링", "type": "text", "lang": "ko", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+    {"query": "플랜지 이음매에서 누설을 막는 고무 개스킷", "type": "text", "lang": "ko", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+    {"query": "회전축 둘레로 기름이 새어 나오지 않게 막는 립 씰", "type": "text", "lang": "ko", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+    {"query": "왕복하는 로드를 감싸 밀봉하는 주름진 벨로즈", "type": "text", "lang": "ko", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+
+    {"query": "손잡이를 90도 돌려 물길을 여닫는 볼 타입 차단 장치", "type": "text", "lang": "ko", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+    {"query": "유체가 한 방향으로만 흐르게 하고 역류를 막는 체크 장치", "type": "text", "lang": "ko", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+    {"query": "솔레노이드로 가스 유로를 열고 닫는 장치", "type": "text", "lang": "ko", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+    {"query": "탱크 압력이 설정값을 넘으면 열려서 압을 빼는 안전 장치", "type": "text", "lang": "ko", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+    {"query": "온수와 냉수를 섞어 내보내는 수도꼭지 카트리지", "type": "text", "lang": "ko", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+
+    {"query": "공구 없이 두 관을 끼우기만 하면 잇는 원터치 이음쇠", "type": "text", "lang": "ko", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+    {"query": "유압유를 나르는 보강층이 든 유연한 고무관", "type": "text", "lang": "ko", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+    {"query": "벽에 관을 매달아 받치는 행거 클램프", "type": "text", "lang": "ko", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+    {"query": "동관 끝을 나팔 모양으로 벌려 잇는 플레어 이음", "type": "text", "lang": "ko", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+    {"query": "땅속에 묻어 뜨거운 물을 보내는 단열 이중관", "type": "text", "lang": "ko", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+
+    {"query": "round metal rim with spokes that mounts on a vehicle hub", "type": "text", "lang": "en", "relevant_categories": ["wheels"], "relevant_file_patterns": []},
+    {"query": "lightweight cast alloy rim for passenger cars", "type": "text", "lang": "en", "relevant_categories": ["wheels"], "relevant_file_patterns": []},
+    {"query": "decorative cover that snaps over the lug nuts in the middle of a rim", "type": "text", "lang": "en", "relevant_categories": ["wheels"], "relevant_file_patterns": []},
+    {"query": "spoked bicycle rim laced to a central hub", "type": "text", "lang": "en", "relevant_categories": ["wheels"], "relevant_file_patterns": []},
+
+    {"query": "rubber tread pattern with grooves that channel water away", "type": "text", "lang": "en", "relevant_categories": ["tires"], "relevant_file_patterns": []},
+    {"query": "pneumatic casing with steel belts under the tread", "type": "text", "lang": "en", "relevant_categories": ["tires"], "relevant_file_patterns": []},
+    {"query": "run-flat insert that keeps a car rolling after a puncture", "type": "text", "lang": "en", "relevant_categories": ["tires"], "relevant_file_patterns": []},
+    {"query": "sensor that warns the driver when inflation pressure drops", "type": "text", "lang": "en", "relevant_categories": ["tires"], "relevant_file_patterns": []},
+
+    {"query": "ball mount on the back of a truck for pulling a trailer", "type": "text", "lang": "en", "relevant_categories": ["vehicle_coupling"], "relevant_file_patterns": []},
+    {"query": "kingpin locking jaw that connects a semitrailer to a tractor unit", "type": "text", "lang": "en", "relevant_categories": ["vehicle_coupling"], "relevant_file_patterns": []},
+    {"query": "receiver tube at the rear of a pickup for attaching towing equipment", "type": "text", "lang": "en", "relevant_categories": ["vehicle_coupling"], "relevant_file_patterns": []},
+    {"query": "drawbar linking a farm trailer to a tractor", "type": "text", "lang": "en", "relevant_categories": ["vehicle_coupling"], "relevant_file_patterns": []},
+
+    {"query": "coil spring and damper strut that soaks up road bumps", "type": "text", "lang": "en", "relevant_categories": ["suspension"], "relevant_file_patterns": []},
+    {"query": "anti-roll stabilizer bar linking the left and right control arms", "type": "text", "lang": "en", "relevant_categories": ["suspension"], "relevant_file_patterns": []},
+    {"query": "air spring that raises and lowers the ride height of a bus", "type": "text", "lang": "en", "relevant_categories": ["suspension"], "relevant_file_patterns": []},
+    {"query": "leaf spring pack carrying the rear axle of a truck", "type": "text", "lang": "en", "relevant_categories": ["suspension"], "relevant_file_patterns": []},
+
+    {"query": "layout of an engine and electric motor in a hybrid vehicle", "type": "text", "lang": "en", "relevant_categories": ["powertrain"], "relevant_file_patterns": []},
+    {"query": "transfer case sending engine torque to both front and rear axles", "type": "text", "lang": "en", "relevant_categories": ["powertrain"], "relevant_file_patterns": []},
+    {"query": "battery pack placement for propelling an electric car", "type": "text", "lang": "en", "relevant_categories": ["powertrain"], "relevant_file_patterns": []},
+    {"query": "fuel tank mounting arrangement under the vehicle floor", "type": "text", "lang": "en", "relevant_categories": ["powertrain"], "relevant_file_patterns": []},
+
+    {"query": "inflatable cushion that deploys from the steering column in a crash", "type": "text", "lang": "en", "relevant_categories": ["vehicle_accessories"], "relevant_file_patterns": []},
+    {"query": "front bumper beam that absorbs impact energy in a collision", "type": "text", "lang": "en", "relevant_categories": ["vehicle_accessories"], "relevant_file_patterns": []},
+    {"query": "seat belt retractor with a pretensioner that locks in sudden stops", "type": "text", "lang": "en", "relevant_categories": ["vehicle_accessories"], "relevant_file_patterns": []},
+    {"query": "rear-view camera mount that shows the area behind a reversing car", "type": "text", "lang": "en", "relevant_categories": ["vehicle_accessories"], "relevant_file_patterns": []},
+
+    {"query": "anti-lock control that prevents skidding during hard stops", "type": "text", "lang": "en", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+    {"query": "master cylinder turning pedal force into hydraulic pressure to slow the car", "type": "text", "lang": "en", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+    {"query": "parking lock that holds a vehicle still on a slope", "type": "text", "lang": "en", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+    {"query": "regenerative deceleration control blending motor drag with friction pads", "type": "text", "lang": "en", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+    {"query": "compressed air system that stops a heavy truck and its trailer", "type": "text", "lang": "en", "relevant_categories": ["brakes"], "relevant_file_patterns": []},
+
+    {"query": "threaded nut with a nylon insert that resists loosening under vibration", "type": "text", "lang": "en", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+    {"query": "blind rivet that joins two sheets from one side only", "type": "text", "lang": "en", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+    {"query": "spring clip that snaps two panels together without tools", "type": "text", "lang": "en", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+    {"query": "wall anchor that expands inside a drilled hole", "type": "text", "lang": "en", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+    {"query": "dowel pin that keeps two machined parts aligned", "type": "text", "lang": "en", "relevant_categories": ["fasteners"], "relevant_file_patterns": []},
+
+    {"query": "rolling balls held in a cage between an inner and outer race", "type": "text", "lang": "en", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+    {"query": "sleeve bushing that supports a rotating shaft on a thin oil film", "type": "text", "lang": "en", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+    {"query": "linear guide rail with recirculating balls for a sliding carriage", "type": "text", "lang": "en", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+    {"query": "tapered rollers taking both radial and thrust loads on an axle", "type": "text", "lang": "en", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+    {"query": "oil-impregnated sintered bushing for a slowly turning spindle", "type": "text", "lang": "en", "relevant_categories": ["bearings"], "relevant_file_patterns": []},
+
+    {"query": "friction disc pack that engages and releases engine torque", "type": "text", "lang": "en", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+    {"query": "flexible jaw element joining two shafts while absorbing misalignment", "type": "text", "lang": "en", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+    {"query": "overrunning mechanism that transmits torque in one rotational direction only", "type": "text", "lang": "en", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+    {"query": "universal joint connecting two shafts that meet at an angle", "type": "text", "lang": "en", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+    {"query": "electromagnetic device that connects a pulley to a compressor shaft on demand", "type": "text", "lang": "en", "relevant_categories": ["clutches_couplings"], "relevant_file_patterns": []},
+
+    {"query": "worm drive that reduces motor speed at a right angle", "type": "text", "lang": "en", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+    {"query": "planetary set with a sun, planets and ring for an automatic transmission", "type": "text", "lang": "en", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+    {"query": "continuously variable transmission using a steel belt between two pulleys", "type": "text", "lang": "en", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+    {"query": "rack and pinion converting rotation into straight-line motion", "type": "text", "lang": "en", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+    {"query": "shift fork mechanism that selects ratios in a manual transmission", "type": "text", "lang": "en", "relevant_categories": ["gears"], "relevant_file_patterns": []},
+
+    {"query": "sliding plunger with sealing rings inside a hydraulic cylinder", "type": "text", "lang": "en", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+    {"query": "compression ring set that seals combustion gas in the cylinder bore", "type": "text", "lang": "en", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+    {"query": "rubber gasket that seals a flange joint against leaks", "type": "text", "lang": "en", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+    {"query": "lip seal around a rotating shaft that keeps oil in the housing", "type": "text", "lang": "en", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+    {"query": "metal bellows sealing a rod that strokes back and forth", "type": "text", "lang": "en", "relevant_categories": ["pistons"], "relevant_file_patterns": []},
+
+    {"query": "quarter-turn ball shutoff with a lever handle for water lines", "type": "text", "lang": "en", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+    {"query": "check device that lets fluid flow one way and blocks backflow", "type": "text", "lang": "en", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+    {"query": "solenoid-operated element that opens and closes a gas line", "type": "text", "lang": "en", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+    {"query": "pressure relief device that vents a tank above a set pressure", "type": "text", "lang": "en", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+    {"query": "faucet cartridge that mixes hot and cold water", "type": "text", "lang": "en", "relevant_categories": ["valves"], "relevant_file_patterns": []},
+
+    {"query": "push-in quick connector that joins two tubes without tools", "type": "text", "lang": "en", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+    {"query": "flexible reinforced rubber line carrying hydraulic fluid", "type": "text", "lang": "en", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+    {"query": "hanger clamp that supports a run of tubing along a wall", "type": "text", "lang": "en", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+    {"query": "flared compression fitting for copper tubing", "type": "text", "lang": "en", "relevant_categories": ["pipes"], "relevant_file_patterns": []},
+    {"query": "insulated double-wall conduit buried underground for hot water", "type": "text", "lang": "en", "relevant_categories": ["pipes"], "relevant_file_patterns": []}
+  ]
+}
