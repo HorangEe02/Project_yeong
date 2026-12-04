@@ -70,8 +70,9 @@ def test_is_us_gov_item_accepts_listed_phrases(value):
     assert is_us_gov_item({"publisher": value}) is True
 
 
-def test_is_us_gov_item_checks_contributor_and_ignores_other_fields():
-    assert is_us_gov_item({"contributor": ["x", "Department of Defense"]}) is True
+def test_is_us_gov_item_ignores_contributor_and_other_fields():
+    # contributor names the scanning or donating library, not the author
+    assert is_us_gov_item({"contributor": ["x", "Department of Defense"]}) is False
     assert is_us_gov_item({"creator": "John", "title": "War Department manual"}) is False
     assert is_us_gov_item({}) is False
 
@@ -317,10 +318,35 @@ def test_main_collects_items_and_reports(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(archive_tm.httpx, "Client", fake_client)
     assert main([]) == 1  # tm9-2 produced nothing
-    out = capsys.readouterr().out
-    assert "tm9-1" in out and "3" in out and "tm9-2" in out
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[:3] == ["tm9-1: 3", "tm9-2: 0", "합계: 3"]
     assert len(png_names(tmp_path / "root", "tm9-1")) == 3
     assert len(clients) == 1 and clients[0].headers["User-Agent"] == "cadset-collector/0.1"
     assert clients[0].follow_redirects is True
     items.write_text("tm9-1\n", encoding="utf-8")
     assert main([]) == 0
+
+
+# ---- final fix wave ----
+
+def test_fetch_refuses_body_that_is_not_a_pdf(tmp_path, caplog):
+    requests: list[httpx.Request] = []
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        with mock_client(pdf_handler(requests, pdf=b"<html>rate limited</html>")) as c:
+            assert fetch_item("tm9-1", tmp_path, c) is None
+    folder = tmp_path / "raw" / "archive_tm"
+    assert list(folder.iterdir()) == []
+    assert any("tm9-1" in r.getMessage() for r in caplog.records)
+
+
+def test_extract_disk_error_while_saving_stops_the_run(tmp_path, monkeypatch):
+    pdf = tmp_path / "tm.pdf"
+    pdf.write_bytes(make_pdf(2))
+
+    def full(self, *a, **k):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Image.Image, "save", full)
+    with pytest.raises(OSError, match="No space"):
+        extract_pages(pdf, "tm9-1", tmp_path)
+    assert list((tmp_path / "images" / "archive_tm" / "tm9-1").iterdir()) == []
