@@ -1,0 +1,59 @@
+# YOLO 기준선
+
+이 폴더는 YOLO 기준선을 한 번 측정하려는 용도로만 둔다. Ultralytics는 AGPL-3.0 라이선스이므로 앱과 배포물은 이 폴더의 어떤 것도 import하지 않고, 배포물에 넣지 않는다. 라이브러리는 별도 환경(`01_CAD/.venv-yolo`)에만 설치하고 주 환경에는 설치하지 않는다. `evalkit/`과 `cadset/`은 이 폴더를 import하지 않는다.
+
+표기: `<루트>`는 데이터 루트, `<저장소>`는 저장소 루트다.
+
+## 실행 순서
+
+1. 환경을 만들고 설치한다.
+
+```bash
+py -3.12 -m venv "<저장소>/01_CAD/.venv-yolo"
+uv pip install --python <저장소>/01_CAD/.venv-yolo/Scripts/python.exe torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
+uv pip install --python <저장소>/01_CAD/.venv-yolo/Scripts/python.exe -r <저장소>/01_CAD/training/baseline/requirements.txt
+```
+
+2. 데이터를 내보낸다. 작업 폴더는 `<저장소>/01_CAD/training`이다.
+
+```bash
+../.venv/Scripts/python -m evalkit.export_yolo --task cls --out "<루트>/derived/yolo_cls"
+../.venv/Scripts/python -m evalkit.export_yolo --task det --out "<루트>/derived/yolo_det"
+```
+
+3. 학습한다. 학습과 예측의 작업 폴더는 `<루트>/derived/yolo_runs`이고, 모든 명령에 `YOLO_CONFIG_DIR="<루트>/derived/yolo_runs/config"`를 붙인다. 내려받는 가중치와 라이브러리 설정 파일이 저장소 밖에 남게 하려는 것이다. 학습은 앱의 두 스크립트를 기본값 그대로 쓴다.
+
+```bash
+cd "<루트>/derived/yolo_runs"
+<저장소>/01_CAD/.venv-yolo/Scripts/python <저장소>/01_CAD/app/scripts/train_yolo_cls.py --data "<루트>/derived/yolo_cls" --project "<루트>/derived/yolo_runs/classify" --name baseline
+<저장소>/01_CAD/.venv-yolo/Scripts/python <저장소>/01_CAD/app/scripts/train_yolo_det.py --data "<루트>/derived/yolo_det" --project "<루트>/derived/yolo_runs/detect" --name baseline
+```
+
+4. 예측한다. 작업 폴더와 `YOLO_CONFIG_DIR`은 3단계와 같다. 출력 파일이 이미 있으면 멈춘다.
+
+```bash
+<.venv-yolo python> <저장소>/01_CAD/training/baseline/predict_yolo.py cls --weights classify/baseline/weights/best.pt --data "<루트>/derived/yolo_cls" --out cls_test_preds.jsonl
+<.venv-yolo python> <저장소>/01_CAD/training/baseline/predict_yolo.py det --weights detect/baseline/weights/best.pt --data "<루트>/derived/yolo_det" --out det_test_preds.json
+```
+
+5. 평가한다. 작업 폴더는 `<저장소>/01_CAD/training`이다.
+
+```bash
+../.venv/Scripts/python -m evalkit.classification --pred "<루트>/derived/yolo_runs/cls_test_preds.jsonl" --source synth --name yolov8s-cls__synth --model "YOLOv8s-cls (Ultralytics, 기준선 전용)" --notes "..."
+../.venv/Scripts/python -m evalkit.detection --pred "<루트>/derived/yolo_runs/det_test_preds.json" --source synth --name yolov8s-det__synth --model "YOLOv8s (Ultralytics, 기준선 전용)" --notes "..."
+```
+
+## 값의 출처
+
+학습 값은 앱 스크립트의 기본값이며 바꾸지 않는다.
+
+| | 분류 | 탐지 |
+|---|---|---|
+| 시작 가중치 | `yolov8s-cls.pt` | `yolov8s.pt` |
+| epochs / patience | 50 / 10 | 100 / 15 |
+| imgsz / batch | 224 / 64 | 640 / 16 |
+| lr0, optimizer, cos_lr | 0.01, auto, True | 0.01, auto, True |
+| seed, workers | 42, 8 | 42, 8 |
+| 증강 | scale 0.3, translate 0.1, hsv_v 0.2, erasing 0.1, 뒤집기·색상 0 | mosaic 0, scale 0.2, translate 0.1, hsv_v 0.2, 뒤집기·회전·색상 0 |
+
+예측 스크립트는 `<데이터>/files.json`으로 내보낸 파일 이름을 매니페스트 path로 바꿔 쓴다. 분류는 `test/*/*`, 탐지는 `images/test/*`를 이름순으로 예측한다. 탐지 상자는 원본 이미지 픽셀의 `[x, y, w, h]`(왼쪽 위 기준)다.
