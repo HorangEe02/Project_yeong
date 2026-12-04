@@ -39,7 +39,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="OpenCLIP 이미지 기준선 임베딩")
     ap.add_argument("--source", required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args(argv)
+    if args.out.exists() and not args.overwrite:
+        print(f"{args.out}: 이미 있음 (--overwrite로 덮어쓴다)", file=sys.stderr)
+        return 1
     index = ManifestIndex.load()
     rows = sorted(index.select(source=args.source, labeled=True), key=lambda r: r.path)
     if not rows:

@@ -5,6 +5,7 @@ import pytest
 
 from cadset.manifest import ManifestRow
 from evalkit.runs import (
+    RUNS_DIR,
     RunRecord,
     compare_runs,
     load_run,
@@ -126,3 +127,31 @@ def test_main_prints_table(tmp_path, capsys):
 def test_runrecord_is_frozen():
     with pytest.raises(dataclasses.FrozenInstanceError):
         _run().name = "x"
+
+
+@pytest.mark.parametrize("change, err", [({"config": {"x": object()}}, TypeError),
+                                         ({"summary": {"P@5": [float("nan"), 0.0, 1.0]}}, ValueError)])
+def test_failed_save_writes_nothing(tmp_path, change, err):
+    with pytest.raises(err):
+        save_run(_run(**change), tmp_path)
+    assert list(tmp_path.iterdir()) == []
+    save_run(_run(), tmp_path)
+    before = (tmp_path / "r1.json").read_bytes()
+    with pytest.raises(err):
+        save_run(_run(**change), tmp_path, overwrite=True)
+    assert (tmp_path / "r1.json").read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["r1.json"]
+
+
+def test_committed_records_resave_byte_identical(tmp_path):
+    paths = sorted(RUNS_DIR.glob("*.json"))
+    assert paths
+    for p in paths:
+        # 작업 사본은 git 설정에 따라 CRLF일 수 있다. 저장소에는 LF로 들어 있다
+        assert save_run(load_run(p), tmp_path).read_bytes() == p.read_bytes().replace(b"\r\n", b"\n")
+
+
+def test_compare_refuses_detection():
+    a, b = _run(name="a", task="detection", per_item={}), _run(name="b", task="detection", per_item={})
+    with pytest.raises(ValueError, match="detection has no paired comparison"):
+        compare_runs(a, b, "map50")

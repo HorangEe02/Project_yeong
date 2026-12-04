@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from dataclasses import asdict, dataclass
@@ -44,11 +45,19 @@ def subset_digest(rows: list[ManifestRow]) -> str:
 
 
 def save_run(run: RunRecord, out_dir: Path = RUNS_DIR, overwrite: bool = False) -> Path:
+    # 직렬화가 먼저: 실패해도 새 파일이 생기거나 기존 기록이 잘리지 않는다
+    text = json.dumps(asdict(run), ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{run.name}.json"
-    with open(path, "w" if overwrite else "x", encoding="utf-8", newline="\n") as f:
-        json.dump(asdict(run), f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    if path.exists() and not overwrite:
+        raise FileExistsError(f"run record exists: {path}")
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 
@@ -57,6 +66,8 @@ def load_run(path: Path) -> RunRecord:
 
 
 def compare_runs(a: RunRecord, b: RunRecord, metric: str) -> tuple[float, float, float]:
+    if "detection" in (a.task, b.task):
+        raise ValueError("detection has no paired comparison; compare the two runs' own intervals")
     for field in ("task", "source"):
         if getattr(a, field) != getattr(b, field):
             raise ValueError(f"{field} differs: {getattr(a, field)!r} vs {getattr(b, field)!r}")

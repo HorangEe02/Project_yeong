@@ -43,6 +43,12 @@ def chunks(items: list[Path], size: int):
         yield items[i:i + size]
 
 
+def check_count(results, chunk: list[Path]) -> None:
+    # 결과 수가 다르면 뒤 이미지의 매니페스트 path가 한 칸씩 밀린다
+    if len(results) != len(chunk):
+        raise RuntimeError(f"predict가 이미지 {len(chunk)}장에 결과 {len(results)}개를 돌려줌, 묶음 첫 이미지: {chunk[0]}")
+
+
 def predict_cls(args) -> int:
     from ultralytics import YOLO
 
@@ -56,6 +62,7 @@ def predict_cls(args) -> int:
     with open(out, "w", encoding="utf-8") as f:
         for chunk in chunks(images, args.batch):
             results = model.predict([str(p) for p in chunk], imgsz=args.imgsz, verbose=False)
+            check_count(results, chunk)
             for result in results:
                 top = [[model.names[int(i)], float(c)]
                        for i, c in zip(result.probs.top5, result.probs.top5conf.tolist())]
@@ -78,6 +85,7 @@ def predict_det(args) -> int:
     for chunk in chunks(images, args.batch):
         results = model.predict([str(p) for p in chunk], imgsz=args.imgsz, conf=args.conf, iou=args.iou,
                                 max_det=args.max_det, verbose=False)
+        check_count(results, chunk)
         for result in results:
             b = result.boxes
             for xyxy, score, cls in zip(b.xyxy.tolist(), b.conf.tolist(), b.cls.tolist()):
