@@ -76,10 +76,7 @@ def _read_tar(tar_path: Path, status: dict) -> Iterator[tuple[str, bytes]]:
             for m in tf:
                 if not (m.isreg() and m.name.lower().endswith(".zip")):
                     continue
-                data = tf.extractfile(m).read()
-                if len(data) != m.size:
-                    return  # 이 ZIP은 중간에 잘렸다
-                yield m.name, data
+                yield m.name, tf.extractfile(m).read()  # 잘린 ZIP이면 read가 ReadError를 낸다
             # tarfile은 헤더 경계에서 잘려도 조용히 끝난다. 끝 표지(0 블록 둘)가 있어야 온전한 tar다.
             tf.fileobj.seek(tf.offset)
             status["truncated"] = tf.fileobj.read(1024) != bytes(1024)
@@ -109,11 +106,11 @@ def load_meta(root: Path) -> tuple[set[str], dict[str, int]]:
     return done, counts
 
 
-def _save_png(data: bytes, out: Path) -> None:
-    with Image.open(io.BytesIO(data)) as im:
+def _decode_sheet(data: bytes) -> Image.Image:
+    with Image.open(io.BytesIO(data), formats=("TIFF",)) as im:
         im = im.convert("L")
     im.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)  # 줄이기만 하고 키우지 않는다
-    im.save(out, format="PNG")
+    return im
 
 
 def extract_patent(zip_bytes: bytes, root: Path, counts: dict[str, int], bulk_file: str,
@@ -143,17 +140,22 @@ def extract_patent(zip_bytes: bytes, root: Path, counts: dict[str, int], bulk_fi
     if not chosen:
         return None
     out_dir = root / "images" / "uspto" / meta.patent_no
-    shutil.rmtree(out_dir, ignore_errors=True)  # 줄 없이 남은 이전 실행의 PNG
+    if out_dir.exists():
+        try:
+            shutil.rmtree(out_dir)  # 줄 없이 남은 이전 실행의 PNG
+        except OSError as e:
+            log.warning("이전 폴더를 지우지 못해 특허를 건너뜀: %s (%r)", out_dir, e)
+            return None
     out_dir.mkdir(parents=True)
     files: list[str] = []
     for num in chosen:
         out = out_dir / f"{meta.patent_no}-D{num:02d}.png"
         try:
-            _save_png(z.read(sheets[num]), out)
+            im = _decode_sheet(z.read(sheets[num]))
         except Exception as e:  # TIFF 하나가 깨지는 방식이 너무 많다(잘림, 미지원 압축, Pillow 크기 제한)
             log.warning("도면을 읽지 못해 건너뜀: %s / %s (%r)", zip_name or meta.patent_no, sheets[num], e)
-            out.unlink(missing_ok=True)
             continue
+        im.save(out, format="PNG")  # 디스크 오류는 도면 탓이 아니므로 실행을 멈춘다
         files.append(out.relative_to(root).as_posix())
     if not files:
         out_dir.rmdir()
@@ -203,6 +205,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="USPTO 주간 tar에서 특허 도면을 수집한다")
     ap.add_argument("--tar", action="append", type=Path, default=[], help="여러 번 줄 수 있다")
     args = ap.parse_args(argv)
+    for tar in args.tar:
+        if not tar.is_file():
+            ap.error(f"--tar 파일이 없음: {tar}")
     logging.basicConfig(level=logging.INFO)
     root = data_root()
     raw = root / "raw" / "uspto"

@@ -346,8 +346,8 @@ def test_main_runs_over_fixture_tar(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CAD_DATA_ROOT", str(tmp_path / "root"))
     tar = three_patent_tar(tmp_path)
     assert main(["--tar", str(tar)]) == 0
-    out = capsys.readouterr().out
-    assert "F16C" in out and "B60B" in out and "4" in out
+    lines = capsys.readouterr().out.splitlines()
+    assert "F16C: 4" in lines and "B60B: 0" in lines and "합계: 4" in lines
     assert len(meta_lines(tmp_path / "root")) == 2
 
 
@@ -431,3 +431,71 @@ def test_main_refuses_sweep_without_meta_file(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match=r"uspto\.jsonl"):
         main(["--tar", str(three_patent_tar(tmp_path))])
     assert (d / "11111111-D01.png").exists()
+
+
+# ---- final fix wave ----
+
+def png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("L", (100, 80), 255).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_extract_opens_sheets_as_tiff_only(tmp_path, caplog):
+    with caplog.at_level(logging.WARNING, logger="cadset.sources.uspto"):
+        meta = extract_patent(make_zip(sheets={1: png_bytes(), 2: make_tiff()}), tmp_path, {}, "w.tar")
+    assert [Path(f).name for f in meta.files] == ["12345678-D02.png"]
+    assert any("D00001" in r.getMessage() for r in caplog.records)
+
+
+def test_extract_skips_patent_whose_old_folder_cannot_be_removed(tmp_path, monkeypatch, caplog):
+    stuck = tmp_path / "root" / "images" / "uspto" / "11111111"
+    stuck.mkdir(parents=True)
+    (stuck / "11111111-D01.png").write_bytes(b"locked")
+    real_rmtree = uspto.shutil.rmtree
+
+    def rmtree(path, *a, **k):
+        if Path(path) == stuck:
+            raise PermissionError(13, "in use", str(path))
+        return real_rmtree(path, *a, **k)
+
+    monkeypatch.setattr(uspto.shutil, "rmtree", rmtree)
+    with caplog.at_level(logging.WARNING, logger="cadset.sources.uspto"):
+        assert process_tar(three_patent_tar(tmp_path), tmp_path / "root", {}) == (1, False)
+    assert [m["patent_no"] for m in meta_lines(tmp_path / "root")] == ["33333333"]
+    assert any("11111111" in r.getMessage() and "PermissionError" in r.getMessage() for r in caplog.records)
+
+
+def test_extract_disk_error_while_saving_stops_the_run(tmp_path, monkeypatch):
+    z = make_zip(sheets=(1, 2))  # built before save is patched: make_tiff saves too
+
+    def full(self, *a, **k):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Image.Image, "save", full)
+    with pytest.raises(OSError, match="No space"):
+        extract_patent(z, tmp_path, {}, "w.tar")
+    assert meta_lines(tmp_path) == []
+
+
+def test_main_rejects_tar_path_that_is_not_a_file(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("CAD_DATA_ROOT", str(tmp_path / "root"))
+    for bad in (tmp_path / "missing.tar", tmp_path):
+        with pytest.raises(SystemExit) as e:
+            main(["--tar", str(bad)])
+        assert e.value.code == 2
+        err = capsys.readouterr().err
+        assert str(bad) in err and "Traceback" not in err
+    assert not (tmp_path / "root").exists()
+
+
+def test_process_tar_truncated_inside_target_zip_keeps_one_line(tmp_path):
+    full = three_patent_tar(tmp_path)
+    with tarfile.open(full) as tf:
+        last = tf.getmembers()[-1]  # the second F16C patent
+    cut = tmp_path / "cut.tar"
+    cut.write_bytes(full.read_bytes()[: last.offset_data + last.size // 2])
+    root = tmp_path / "root"
+    assert process_tar(cut, root, {}) == (1, True)
+    assert [m["patent_no"] for m in meta_lines(root)] == ["11111111"]
+    assert {p.parent.name for p in pngs(root)} == {"11111111"}
