@@ -145,3 +145,26 @@ def test_main_writes_run(tmp_path, monkeypatch, capsys):
     assert "Top-1 1.000 Top-5 1.000" in capsys.readouterr().out
     rec = load_run(runs / "c1.json")
     assert rec.config["predictions"] == "pred.jsonl" and rec.config["n_test"] == 4
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), 1.5, -0.1])
+def test_bad_probability_is_error(tmp_path, bad):
+    index = _setup(tmp_path)
+    rows = _perfect(index)
+    rows[0] = (rows[0][0], [[rows[0][1][0][0], bad]])
+    rows[1] = (rows[1][0], [[rows[1][1][0][0], 0.9], [rows[1][1][0][0], bad]])
+    with pytest.raises(ValueError, match="bad probability 2"):
+        _eval(index, _write(tmp_path, rows))
+
+
+def test_two_spellings_of_one_path_are_duplicate(tmp_path):
+    index = _setup(tmp_path)
+    rows = _perfect(index)
+    with pytest.raises(ValueError, match="duplicate 1"):
+        _eval(index, _write(tmp_path, rows + [(rows[0][0].replace("/", "\\"), rows[0][1])]))
+
+
+def test_source_without_labeled_test_rows_is_error(tmp_path):
+    index = _setup(tmp_path)
+    with pytest.raises(ValueError, match="'synht'.*no labeled test rows"):
+        _eval(index, _write(tmp_path, _perfect(index)), source="synht")

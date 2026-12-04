@@ -119,8 +119,11 @@ def build_corpus(index: ManifestIndex) -> list[TextDoc]:
     return sorted(docs, key=lambda d: d.doc_id)
 
 
-def _unit(m: np.ndarray) -> np.ndarray:
+def _unit(m: np.ndarray, kind: str, ids: list[str]) -> np.ndarray:
     m = np.asarray(m, dtype=np.float32)
+    bad = [i for i, ok in zip(ids, np.isfinite(m).all(axis=1)) if not ok]
+    if bad:
+        raise ValueError(f"{len(bad)} {kind} embeddings are not finite, first: {bad[:5]}")
     norm = np.linalg.norm(m, axis=1, keepdims=True)
     if (norm == 0).any():
         raise ValueError("zero vector in embeddings")
@@ -139,20 +142,24 @@ def evaluate_text(gold: list[GoldQuery], corpus: list[TextDoc],
     kept = [(n, g) for n, g in enumerate(gold) if np.isin(doc_cat, g.relevant_categories).any()]
     if not kept:
         raise ValueError("no query has a relevant document in the corpus")
-    cos = _unit(embed_queries([g.query for _, g in kept])) @ _unit(embed_passages([d.text for d in corpus])).T
+    q_ids = [f"{g.lang}:{n:03d}" for n, g in kept]
+    cos = (_unit(embed_queries([g.query for _, g in kept]), "query", q_ids)
+           @ _unit(embed_passages([d.text for d in corpus]), "document", [d.doc_id for d in corpus]).T)
 
     ids: list[str] = []
     per: dict[str, list[float]] = {"p_at_5": [], "ndcg_at_10": [], "rr_at_10": []}
-    for (n, g), s in zip(kept, cos):
+    for (n, g), qid, s in zip(kept, q_ids, cos):
         order = np.argsort(-s, kind="stable")
         if rerank is not None:
             top = order[:RERANK_CANDIDATES]
             r = np.asarray(rerank(g.query, [corpus[i].text for i in top]), dtype=np.float64)
+            if not np.isfinite(r).all():
+                raise ValueError(f"{int((~np.isfinite(r)).sum())} rerank scores are not finite for query {qid}")
             blended = RERANK_WEIGHT * r + (1 - RERANK_WEIGHT) * s[top].astype(np.float64)
             order = np.concatenate([top[np.argsort(-blended, kind="stable")], order[RERANK_CANDIDATES:]])
         is_rel = np.isin(doc_cat, g.relevant_categories)
         rel = is_rel[order].astype(float)
-        ids.append(f"{g.lang}:{n:03d}")
+        ids.append(qid)
         per["p_at_5"].append(precision_at_k(rel, 5))
         per["ndcg_at_10"].append(ndcg_at_k(rel, int(is_rel.sum()), 10))
         per["rr_at_10"].append(reciprocal_rank_at_k(rel, 10))

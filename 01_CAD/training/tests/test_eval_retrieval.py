@@ -159,3 +159,13 @@ def test_main_writes_run(tmp_path, monkeypatch, capsys):
     assert "P@5 1.000" in out and "mAP@10 1.000" in out
     rec = load_run(runs / "x1.json")
     assert rec.config["embeddings"] == "e.npz" and rec.config["dim"] == 3
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_non_finite_embedding_is_error(tmp_path, bad):
+    index = make_index(tmp_path, _specs(6, 6))
+    e = _emb(index)
+    m = e.emb.copy()
+    m[[1, 3], 0] = bad
+    with pytest.raises(ValueError, match=r"2 rows .*not finite.*" + e.paths[1]):
+        _run(index, Embeddings(e.paths, m))

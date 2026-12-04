@@ -287,3 +287,22 @@ def test_text_digest_changes_with_gold_or_rows(tmp_path):
     assert text_digest(c, gold) != base
     gold.write_bytes(GOLD_PATH.read_bytes().replace(b'"3.0"', b'"3.1"'))
     assert text_digest(a, gold) != base
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf])
+def test_non_finite_embeddings_are_error(bad):
+    corpus = [TextDoc("uspto:a", "gears", "a"), TextDoc("uspto:b", "valves", "b"), TextDoc("uspto:c", "gears", "c")]
+    gold = [GoldQuery("q0", "en", ("gears",)), GoldQuery("q1", "en", ("valves",)), GoldQuery("q2", "en", ("gears",))]
+    vectors = {"a": [1.0, 0.0], "b": [0.0, 1.0], "c": [1.0, 0.0], "q0": [1.0, 0.0], "q1": [0.0, 1.0], "q2": [1.0, 0.0]}
+    with pytest.raises(ValueError, match=r"1 query embeddings are not finite.*en:001"):
+        _run(gold, corpus, vectors | {"q1": [bad, 0.0]})
+    with pytest.raises(ValueError, match=r"2 document embeddings are not finite.*uspto:a.*uspto:c"):
+        _run(gold, corpus, vectors | {"a": [0.0, bad], "c": [bad, bad]})
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf])
+def test_non_finite_rerank_scores_are_error(bad):
+    corpus = [TextDoc("uspto:a", "gears", "A"), TextDoc("uspto:b", "valves", "B")]
+    vectors = {"A": _vec(0.9), "B": _vec(0.5), "q": [1.0, 0.0]}
+    with pytest.raises(ValueError, match=r"1 rerank scores are not finite for query en:000"):
+        _run([GoldQuery("q", "en", ("valves",))], corpus, vectors, rerank=lambda q, docs: np.array([0.5, bad]))
