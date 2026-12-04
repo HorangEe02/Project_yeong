@@ -33,6 +33,9 @@ def evaluate_retrieval(index: ManifestIndex, source: str, emb: Embeddings, *,
     by_path = {index.require(p).path: i for i, p in enumerate(emb.paths)}
     if len(by_path) != len(emb.paths):
         raise ValueError("duplicate paths in embeddings")
+    bad = [p for p, ok in zip(emb.paths, np.isfinite(emb.emb).all(axis=1)) if not ok]
+    if bad:  # NaN 질의는 색인 순서 그대로 순위가 매겨져 그럴듯한 점수가 나온다
+        raise ValueError(f"{len(bad)} rows of embeddings are not finite, first: {bad[:5]}")
     missing = sorted(r.path for r in rows if r.path not in by_path)
     if missing:
         raise ValueError(f"{len(missing)} target rows have no embedding, first: {missing[:5]}")

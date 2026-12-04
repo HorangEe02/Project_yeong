@@ -2,6 +2,7 @@
 import argparse
 import datetime
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -98,6 +99,7 @@ def evaluate_detection(index: ManifestIndex, source: str, regions: RegionIndex, 
     targets = sorted(r.path for r in index.select(source=source, split="test") if r.path in regions)
     if not targets:
         raise ValueError(f"no test images with region labels for source {source!r}")
+    target_set = set(targets)
     classes = regions.class_names()
     problems: dict[str, list[str]] = {k: [] for k in ("unexpected", "unknown class", "bad box", "bad score")}
     norm: list[Box] = []
@@ -106,13 +108,13 @@ def evaluate_detection(index: ManifestIndex, source: str, regions: RegionIndex, 
             key = index.require(p.file_name).path
         except ManifestError:
             key = p.file_name
-        if key not in targets:
+        if key not in target_set:
             problems["unexpected"].append(p.file_name)
         if p.category not in classes:
             problems["unknown class"].append(p.category)
-        if not (p.bbox[2] > 0 and p.bbox[3] > 0):
+        if not (all(map(math.isfinite, p.bbox)) and p.bbox[2] > 0 and p.bbox[3] > 0):
             problems["bad box"].append(f"{p.file_name} {list(p.bbox)}")
-        if not 0 <= p.score <= 1:
+        if not (math.isfinite(p.score) and 0 <= p.score <= 1):
             problems["bad score"].append(f"{p.file_name} {p.score}")
         norm.append(Box(key, p.category, p.bbox, p.score))
     found = {k: v for k, v in problems.items() if v}
@@ -122,6 +124,8 @@ def evaluate_detection(index: ManifestIndex, source: str, regions: RegionIndex, 
 
     gt = [Box(t, n, b) for t in targets for n, b in regions.boxes(t)]
     present = [c for c in classes if any(g.category == c for g in gt)]
+    if not present:
+        raise ValueError(f"no ground-truth boxes in the {len(targets)} test images of source {source!r}")
     # 이미지·클래스별 (정답 수, [(점수, file_name, TP)])를 한 번만 계산하고, 표본 추출은 이어 붙여 정렬만 한다.
     stats = {c: _by_image(gt, norm, c) for c in present}
     empty = (0, [])

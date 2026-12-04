@@ -41,9 +41,11 @@ def evaluate_classification(index: ManifestIndex, source: str, preds: dict[str, 
                             name: str, model: str, config: dict, notes: str, date: str) -> RunRecord:
     labeled = index.select(source=source, labeled=True)
     targets = {r.path: r for r in labeled if r.split == "test"}
+    if not targets:
+        raise ValueError(f"source {source!r} has no labeled test rows (unknown or empty source)")
     other_test = {r.path for r in index.select(labeled=True) if r.split == "test"} - targets.keys()
     problems: dict[str, list[str]] = {k: [] for k in (
-        "missing", "unexpected", "duplicate", "unknown category", "unsorted", "bad candidate count")}
+        "missing", "unexpected", "duplicate", "unknown category", "unsorted", "bad candidate count", "bad probability")}
     problems["duplicate"] += getattr(preds, "duplicates", [])
     by_path: dict[str, list[tuple[str, float]]] = {}  # 매니페스트 path로 정규화한 대상 예측
     for p, top in preds.items():
@@ -56,6 +58,9 @@ def evaluate_classification(index: ManifestIndex, source: str, preds: dict[str, 
         if key not in targets:
             problems["unexpected"].append(p)
             continue
+        if key in by_path:  # 같은 파일을 다른 표기(역슬래시 등)로 또 적은 줄
+            problems["duplicate"].append(p)
+            continue
         by_path[key] = top
         if not 1 <= len(top) <= 5:
             problems["bad candidate count"].append(p)
@@ -63,6 +68,8 @@ def evaluate_classification(index: ManifestIndex, source: str, preds: dict[str, 
             problems["unknown category"].append(p)
         if any(a < b for (_, a), (_, b) in zip(top, top[1:])):
             problems["unsorted"].append(p)
+        if not all(0 <= q <= 1 for _, q in top):  # NaN은 비교가 모두 거짓이라 여기서 걸린다
+            problems["bad probability"].append(p)
     problems["missing"] = sorted(targets.keys() - by_path.keys())
     found = {k: v for k, v in problems.items() if v}
     if found:

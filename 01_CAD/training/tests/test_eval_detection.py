@@ -149,3 +149,24 @@ def test_main_writes_run(tmp_path, monkeypatch, capsys):
     assert "mAP50 1.000" in capsys.readouterr().out
     rec = load_run(runs / "d1.json")
     assert rec.task == "detection" and rec.config["predictions"] == "pred.json" and rec.config["n_images"] == 3
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_non_finite_box_or_score_is_error(tmp_path, bad):
+    index, regions = _setup(tmp_path)
+    p = index.select(source="synth", split="test")[0].path
+    preds = _perfect(index, regions) + [Box(p, "title_block", (0, 0, bad, 5), 0.5),
+                                        Box(p, "title_block", (bad, 0, 5, 5), 0.5),
+                                        Box(p, "title_block", _UNIT, bad)]
+    with pytest.raises(ValueError) as e:
+        _run(index, regions, preds)
+    msg = str(e.value)
+    assert "bad box 2" in msg and "bad score 1" in msg
+
+
+def test_no_ground_truth_is_error(tmp_path):
+    index, real = _setup(tmp_path)
+    paths = [r.path for r in index.select(source="synth")]
+    regions = RegionIndex({p: real.size(p) for p in paths}, {p: [] for p in paths}, real.class_names())
+    with pytest.raises(ValueError, match="no ground-truth boxes"):
+        _run(index, regions, [])
