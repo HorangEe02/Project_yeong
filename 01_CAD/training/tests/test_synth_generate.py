@@ -1,6 +1,8 @@
 import json
 import math
+import random
 import sys
+import time
 from pathlib import Path
 
 import ezdxf
@@ -8,8 +10,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from cadset.synth.generate import REGION_CLASSES, generate_one, write_coco
-from cadset.synth.parts import draw_part
+from cadset.synth.generate import REGION_CLASSES, generate_one, new_document, write_coco
+from cadset.synth.parts import _FAMILIES, draw_part
 from cadset.synth.sheet import (
     LAYER_DIM,
     LAYER_PART,
@@ -164,10 +166,8 @@ def test_entities_on_known_layers(root):
 
 
 def test_unknown_family_raises():
-    import random
-
     with pytest.raises(ValueError):
-        draw_part(ezdxf.new().modelspace(), "bolt", random.Random(0), drawing_area(Sheet(), False))
+        draw_part(new_document().modelspace(), "bolt", random.Random(0), drawing_area(Sheet(), False))
 
 
 def test_no_ink_outside_regions(pixel_samples):
@@ -196,3 +196,26 @@ def test_region_boxes_are_tight(pixel_samples):
             assert gaps[0] <= tol_x and gaps[2] <= tol_x and gaps[1] <= tol_y and gaps[3] <= tol_y, (
                 f"{s.sample_id} {name}: gaps px (left, top, right, bottom) = {gaps}"
             )
+
+
+PLACEMENT_SEEDS = range(300)
+
+
+@pytest.mark.parametrize("family", sorted(_FAMILIES))
+@pytest.mark.parametrize("has_table", [False, True])
+def test_views_fit_drawing_area_for_many_seeds(family, has_table):
+    # 렌더링 없이 draw_part만: main이 쓰는 seed 범위의 배치 오류를 빠르게 잡는다
+    area = drawing_area(Sheet(), has_table)
+    msp = new_document().modelspace()
+    start = time.perf_counter()
+    for seed in PLACEMENT_SEEDS:
+        for b in draw_part(msp, family, random.Random(seed), area):
+            assert inside(b, area), (family, seed, b, area)
+    print(f"{family} has_table={has_table}: {time.perf_counter() - start:.2f}s")
+
+
+def test_seed_30_regression(root):
+    # 중심선 3 mm 돌출이 배치 여유에 빠져 seed 30에서 도면 영역을 넘던 버그
+    s = generate_one("shaft_00030", "shaft", 30, root)
+    area = drawing_area(Sheet(), any(n == "parts_table" for n, _ in s.regions))
+    assert all(inside(b, area) for n, b in s.regions if n == "dimension_area")

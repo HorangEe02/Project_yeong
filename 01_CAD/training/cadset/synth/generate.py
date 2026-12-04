@@ -75,14 +75,20 @@ def _render(doc, sheet: Sheet, png_path: Path, px_long_side: int) -> tuple[int, 
     return w, h
 
 
+def new_document():
+    """세 레이어와, 렌더링·상자 계산이 같은 글꼴(DejaVuSans)을 쓰는 Standard 문자 스타일을 갖춘 DXF 문서."""
+    doc = ezdxf.new("R2010")
+    doc.styles.get("Standard").dxf.font = "DejaVuSans.ttf"
+    for name in (LAYER_SHEET, LAYER_PART, LAYER_DIM):
+        doc.layers.add(name, color=7)
+    return doc
+
+
 def generate_one(sample_id: str, family: str, seed: int, root: Path, px_long_side: int = 2000) -> SynthSample:
     """dxf/synth/{family}/{sample_id}.dxf, images/synth/{family}/{sample_id}.png"""
     rng = random.Random(seed)
     sheet = Sheet()
-    doc = ezdxf.new("R2010")
-    doc.styles.get("Standard").dxf.font = "DejaVuSans.ttf"  # 렌더링과 상자 계산이 같은 글꼴을 쓴다
-    for name in (LAYER_SHEET, LAYER_PART, LAYER_DIM):
-        doc.layers.add(name, color=7)
+    doc = new_document()
     msp = doc.modelspace()
 
     has_table = rng.random() < PARTS_TABLE_PROB
