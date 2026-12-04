@@ -3,6 +3,7 @@ from dataclasses import astuple, dataclass, fields
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from cadset.paths import data_root
+from cadset.taxonomy import CATEGORIES
 
 ALLOWED_LICENSE: dict[str, str] = {
     "uspto": "PD",
@@ -38,16 +39,35 @@ class ManifestError(ValueError):
 def write_manifest(rows: list[ManifestRow], root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     out = root / MANIFEST_NAME
-    with open(out, "w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f, lineterminator="\n")
-        w.writerow([c.name for c in fields(ManifestRow)])
-        w.writerows(astuple(r) for r in rows)
+    tmp = out.with_name(out.name + ".tmp")  # 중단된 쓰기가 잘린 매니페스트를 남기지 않게
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow([c.name for c in fields(ManifestRow)])
+            w.writerows(astuple(r) for r in rows)
+        tmp.replace(out)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return out
 
 
 def read_manifest(root: Path) -> list[ManifestRow]:
-    with open(root / MANIFEST_NAME, encoding="utf-8", newline="") as f:
-        return [ManifestRow(**d) for d in csv.DictReader(f)]
+    path = root / MANIFEST_NAME
+    names = [c.name for c in fields(ManifestRow)]
+    with open(path, encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        header = next(reader, None)
+        if header is None:
+            raise ManifestError(f"{path}: empty file")
+        if header != names:
+            raise ManifestError(f"{path}: header {header!r} != {names!r}")
+        rows = []
+        for cells in reader:
+            if len(cells) != len(names):
+                raise ManifestError(f"{path}:{reader.line_num}: {len(cells)} cells, expected {len(names)}")
+            rows.append(ManifestRow(*cells))
+    return rows
 
 
 def _bad_relpath(p: str) -> str | None:
@@ -56,6 +76,8 @@ def _bad_relpath(p: str) -> str | None:
         return "backslash in path"
     if PurePosixPath(p).is_absolute() or PureWindowsPath(p).is_absolute():
         return "absolute path"
+    if PureWindowsPath(p).drive:
+        return "drive in path"
     if ".." in PurePosixPath(p).parts:
         return "'..' segment in path"
     return None
@@ -76,10 +98,13 @@ def validate_manifest(rows: list[ManifestRow], root: Path, categories: frozenset
     for r in rows:
         if r.source not in ALLOWED_LICENSE:
             problems.append(f"{r.path}: unknown source {r.source!r}")
-        elif r.license != ALLOWED_LICENSE[r.source]:
-            problems.append(
-                f"{r.path}: license {r.license!r} != {ALLOWED_LICENSE[r.source]!r} for source {r.source!r}"
-            )
+        else:
+            if r.license != ALLOWED_LICENSE[r.source]:
+                problems.append(
+                    f"{r.path}: license {r.license!r} != {ALLOWED_LICENSE[r.source]!r} for source {r.source!r}"
+                )
+            if not r.path.startswith(f"images/{r.source}/"):
+                problems.append(f"{r.path}: not under images/{r.source}/")
         for field, value in (("path", r.path), ("source_url", r.source_url)):
             low = value.lower()
             for m in BANNED_MARKERS:
@@ -115,7 +140,9 @@ class ManifestIndex:
     @classmethod
     def load(cls, root: Path | None = None) -> "ManifestIndex":
         root = data_root() if root is None else Path(root)
-        return cls(root, read_manifest(root))
+        rows = read_manifest(root)
+        validate_manifest(rows, root, CATEGORIES)
+        return cls(root, rows)
 
     def select(
         self, source: str | None = None, split: str | None = None, labeled: bool | None = None
