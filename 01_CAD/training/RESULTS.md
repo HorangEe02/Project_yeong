@@ -146,3 +146,81 @@
 - Kaggle 인증이 생기면 메타데이터 원문을 먼저 출력해 라이선스 표기와 크기를 확인한다(내려받기 전에 사용자 확인). 출처 하나에 데이터셋 주소는 하나다. 받은 파일의 이미지 모드를 보고, 투명색이 있는 팔레트 PNG가 있으면 축소 전 변환을 RGBA로 바꾼다. `kaggle_airbag`은 CC-BY-4.0이라 결과를 공개하는 곳에 출처 표기를 넣는다(계획 7).
 - 계획 7: ezdxf를 올리면 `pytest.ini`의 경고 필터를 지운다. 앱의 `ezdxf>=0.19.0,<1.0.0` 고정에 맞는 릴리스가 없다. 이 PC에서는 Smart App Control이 grpcio를 막아 chromadb를 import할 수 없다(사용자 결정 필요).
 - 매니페스트를 다시 만들려면 데이터 패키지(ezdxf, matplotlib, httpx, pypdfium2)가 설치된 환경이어야 한다. 읽기만 하는 쪽(`cadset.manifest`)은 필요 없다.
+
+## 측정값 (모델 선택용)
+
+날짜: 2026-12-04~05. 위치: `01_CAD/training`. 아래 표는 `../.venv/Scripts/python -m evalkit.runs`의 출력 그대로이고, 기록 파일은 `results/runs/`에 있다. 지표 열의 값은 `점추정 [95% 구간 하한, 상한]`이다.
+
+| 날짜 | 과제 | 출처 | 모델 | 지표 | n | 비고 | 기록 |
+|---|---|---|---|---|---|---|---|
+| 2026-12-05 | classification | synth | YOLOv8s-cls (Ultralytics, 기준선 전용) | top1 1.000 [1.000, 1.000]; top5 1.000 [1.000, 1.000] | 260 | 합성 데이터만, 표제란·부품표 가림. ultralytics 8.4.226, 앱 학습 스크립트 기본값, 12 에폭에서 조기 종료(patience 10, 최고 2 에폭), workers 8. 천장값: 검증 Top-1이 2 에폭부터 1.000이라 모델 간 비교에는 쓸 수 없다 | yolov8s-cls__synth |
+| 2026-12-05 | detection | synth | YOLOv8s (Ultralytics, 기준선 전용) | map50 1.000 [1.000, 1.000]; ap50_title_block 1.000 [1.000, 1.000]; ap50_dimension_area 1.000 [1.000, 1.000]; ap50_parts_table 1.000 [1.000, 1.000] | 260 | 합성 데이터만. ultralytics 8.4.226, 앱 학습 스크립트 기본값, 50 에폭에서 조기 종료(patience 15, 최고 35 에폭), workers 8. 예측은 conf 0.001, NMS IoU 0.5, max_det 300. 천장값: 표제란·부품표·치수 영역이 틀마다 같은 자리에 있어 모델 간 비교에는 쓸 수 없다 | yolov8s-det__synth |
+| 2026-12-04 | retrieval | synth | OpenCLIP ViT-L-14 (datacomp_xl_s13b_b90k) | p_at_5 1.000 [1.000, 1.000]; ap_at_10 1.000 [1.000, 1.000] | 260 | 합성 데이터만, 표제란·부품표 가림. 천장값: 유형 13개가 형상만으로 갈려 유형 단위 P@10도 1.000(행을 섞은 대조는 P@5 0.125). 모델 간 비교에는 쓸 수 없다 | openclip-vit-l-14__synth |
+
+### 이 수치를 읽는 법
+
+세 수치는 모두 천장값이다. 전부 합성 도면만으로 쟀고, 합성 도면은 부품 유형 13개가 치수만 바뀌는 틀 13개다. 그래서 이 표로는 모델을 가릴 수 없다. 계획 3·4에서 후보 모델을 이 표와 비교해도 차이가 나오지 않는다.
+
+- 옛 수치(v5.6 문서의 Recall, P@5)와 비교하지 않는다. 지표 정의와 데이터가 다르다.
+- 합성 수치는 실제 도면보다 쉽게 나온다. 카테고리도 21개 중 9개뿐이다.
+- 검색이 1.000인 것이 누출이나 평가기 오류가 아닌지 확인했다.
+  - 가린 test 도면 3장(shaft, flange_coupling, valve_body)을 열어 봤다. 표제란과 부품표가 흰색이고 유형 이름이 남은 글자는 없다. 남는 글자는 치수와 풍선 번호다.
+  - 같은 임베딩의 행을 섞으면 P@5가 0.125 [0.108, 0.144]로 무작위 수준(약 0.12)이 된다.
+  - 유형 단위로 채점해도 P@5와 P@10이 1.000이다. 코사인 평균은 같은 유형 0.943, 같은 카테고리의 다른 유형 0.858, 다른 카테고리 0.809다. 질의별 여유(10번째 같은 유형과 가장 가까운 다른 카테고리의 차)는 최소 0.003, 중앙값 0.065다.
+- 기어 도면에는 "m 4  z 20" 같은 주기가 그려진다. 표제란도 부품표도 아니어서 가리지 않는다.
+- 탐지가 1.000인 것은 영역 배치 때문이다. 라이브러리가 val 분할로 낸 값도 mAP50 1.0, mAP50-95 1.0이었다. 평가기는 가짜 예측으로 따로 확인했다: 정답과 같은 상자 1.000, 예측 없음 0.000, 절반을 옆으로 민 상자 0.253 [0.225, 0.295].
+- 지금 데이터 안에도 포화되지 않는 분할이 있다. 유형이 둘인 카테고리 넷(brackets, flanges, shafts, valves)에서 질의와 같은 유형을 인덱스에서 빼면 OpenCLIP의 P@5는 0.480이다(질의 160, 무작위 약 0.083). 유형별로는 valve 1.00, adapter 0.88, flange 0.87, valve_body 0.62, shaft 0.44, shaft_assembly 0.03, bracket 0.00, bracket_mount 0.00. 기록 파일로 남기지 않은 참고 계산이고, 이 분할을 평가기에 넣을지는 정하지 않았다.
+
+### 지표 정의
+
+- 검색의 질의는 한 출처의 test 행이고, 인덱스는 같은 출처의 나머지(train·val) 라벨 있는 행이다. 같은 카테고리면 관련 있다고 본다. 관련 행이 하나도 없는 질의는 빼고 그 수를 기록한다.
+- 순위는 코사인 유사도 내림차순이고, 동점은 인덱스 순서(path 오름차순)다.
+- P@5 = 상위 5건 중 관련 건수 ÷ 5. AP@10 = Σ(k≤10) P@k·rel_k ÷ min(R, 10)이고 mAP@10은 질의 평균이다. nDCG@10은 관련 여부만 쓰고, RR@10은 상위 10건 안 첫 관련 순위의 역수다.
+- 분류의 Top-1, Top-5는 test 이미지마다 0 또는 1이다.
+- 탐지의 AP50: 이미지와 클래스별로 예측을 점수 내림차순으로 보면서, 아직 짝이 없는 정답 중 IoU가 가장 큰 것과 IoU 0.5 이상이면 맞은 것으로 센다. 정답 하나에는 예측 하나만 붙는다. 정밀도-재현율 곡선은 전 구간 보간으로 넓이를 구한다. mAP50은 정답이 있는 클래스의 평균이다.
+- 구간은 부트스트랩 백분위 2.5~97.5다. 질의나 이미지를 2,000번 다시 뽑고(탐지는 이미지 1,000번) seed는 0이다.
+- 두 기록의 비교(`evalkit.runs.compare_runs`)는 부분집합 다이제스트와 id가 같을 때만 된다. 탐지에는 짝 비교가 없다.
+
+### 고정값
+
+- 매니페스트 sha256 `f03f734a6335e01f883f708ae9ba3ecf761acc96a15678c358a028895d436bfe` (6,795행).
+- 합성 부분집합 다이제스트 `8dfb75bd75de118c…` (라벨 있는 synth 행 2,600개, 세 기록 공통).
+- test는 260장(유형마다 20장), 검색 인덱스는 2,340장이다.
+- `training` 테스트는 493개가 통과한다(`../.venv/Scripts/python -m pytest`, 경고 없음, 2026-12-05).
+
+### 보류
+
+- 텍스트 기준선(multilingual-e5-small, 그리고 ms-marco-MiniLM-L-6-v2 리랭커를 더한 것): USPTO 행이 없어 재지 않았다. `python -m evalkit.textgold --name e5-small__uspto`는 "보류: uspto 행이 없다"를 출력하고 2로 끝난다. 두 모델은 내려받지 않았다.
+- USPTO와 Kaggle 출처의 검색·분류 측정: 데이터가 없다.
+- YOLO 분류 기준선은 합성 9개 카테고리로만 학습했다. USPTO가 들어오면 합친 데이터로 다시 학습해 다른 이름(예: `yolov8s-cls-all__synth`)으로 기록한다.
+
+### 텍스트 정답셋
+
+- `evalkit/data/ground_truth_v6.json`에 질의 128개가 있다. 의도 64개를 한국어와 영어로 한 번씩 썼고, 카테고리 14개에 언어마다 4~5개씩이다.
+- 질의는 부품을 기능·형상·쓰임으로 설명하고, 자기 카테고리의 이름 단어는 쓰지 않는다(대소문자를 무시한 부분 문자열 검사).
+- 손으로 썼고 IPC 분류 범위를 보고 라벨을 붙였다. 실제 특허 제목·초록과 대조한 적은 없다. USPTO 데이터가 들어오면 질의마다 관련 문서가 실제로 있는지부터 본다.
+- 두 언어가 같은 의도의 짝이라 `_ko`와 `_en` 수치의 차이를 바로 읽을 수 있다. 대신 전체 질의의 구간은 짝을 독립으로 취급해 조금 좁게 나온다. 짝은 의도 기준이고 파일 안 위치가 정확히 64칸씩 맞지는 않는다.
+
+### 쓴 패키지와 가중치
+
+- 주 환경(`01_CAD/.venv`): open-clip-torch 2.32.0, sentence-transformers 2.7.0(모델은 쓰지 않음), PyYAML 6.0.4, torch 2.5.1+cu124, numpy 1.26.4. 계획 2는 open-clip-torch와 sentence-transformers를 새로 설치할 것으로 적었지만, 둘 다 계획 1의 환경 구성 때 이미 들어와 있어서 설치한 것이 없다.
+- OpenCLIP 가중치: `ViT-L-14` / `datacomp_xl_s13b_b90k`. Hugging Face에서 받았고 사용자 캐시에 있다(약 1.6 GB).
+- 기준선 환경(`01_CAD/.venv-yolo`, 4.8 GB, git 무시): torch 2.5.1+cu124, torchvision 0.20.1+cu124, numpy 2.5.4, ultralytics 8.4.226, opencv-python 5.1.0.95. ultralytics의 의존성으로 polars 2.2.0, matplotlib 3.11.2, ultralytics-platform 0.1.132, ultralytics-thop 2.2.5, requests, httpx 등 26개가 함께 들어왔다.
+- YOLO 시작 가중치: `yolov8s-cls.pt`(12.9 MB), `yolov8s.pt`(22.6 MB). Ultralytics의 GitHub 릴리스(v8.4.0)에서 받았다. 글꼴 `Arial.ttf`(0.8 MB)도 받았다. AMP 확인용 가중치는 받지 않았다.
+- YOLO 학습: 앱의 `scripts/train_yolo_cls.py`와 `train_yolo_det.py`를 고치지 않고 기본값으로 돌렸다. 분류는 12 에폭(조기 종료, 최고 2 에폭), 탐지는 50 에폭(조기 종료, 최고 35 에폭)이고 둘 다 `--workers` 8이다. 걸린 시간은 분류 5분, 탐지 16분이다(RTX 4090 Laptop).
+- ultralytics는 주 환경에 없고, 앱 코드는 그대로다.
+
+### 다음 계획으로 넘기는 것 (계획 2, 2026-12-05)
+
+- 새 모델은 임베딩 npz나 예측 파일만 내면 같은 명령으로 잰다.
+  - 검색: `evalkit.retrieval.save_embeddings`로 쓴 npz → `python -m evalkit.retrieval --emb FILE --source synth --name <모델>__synth --model "<이름>"`
+  - 분류: 한 줄에 `{"path", "top": [[카테고리, 확률], …]}`인 JSONL → `python -m evalkit.classification --pred FILE --source synth --name … --model …`
+  - 탐지: `{"file_name", "category", "bbox": [x, y, w, h], "score"}` 목록 JSON(원본 이미지 픽셀) → `python -m evalkit.detection --pred FILE --source synth --name … --model …`
+  - 텍스트: `python -m evalkit.textgold --name … [--rerank]`. 다른 임베더는 `evaluate_text`에 질의·문서 임베딩 함수를 넘긴다.
+  - 공통 옵션은 `--notes`, `--overwrite`, `--runs-dir`다. 기록 이름은 `<모델>__<출처>`로 쓴다.
+- 채택은 `evalkit.runs.compare_runs(a, b, 지표)`가 내는 차이의 구간으로 판단한다. 탐지는 짝 비교가 없으니 두 탐지기 각자의 구간을 본다.
+- 분류와 검색에 쓰는 이미지는 `evalkit.regions.load_eval_image`로 읽는다. 합성 도면은 표제란과 부품표가 가려져 나온다. 학습 데이터를 만들 때도 같다(`evalkit.export_yolo`가 그렇게 한다).
+- 계획 3을 시작하기 전에 정할 것: 지금의 합성 벤치마크는 기준선이 이미 1.000이라 모델을 고르는 데 쓸 수 없다. 길은 셋이다. USPTO나 Kaggle 데이터를 기다린다. 위에 적은 "유형을 뺀 분할"을 검색 평가기에 넣는다. 합성 생성기를 어렵게 만든다(유형 안 변형을 늘리거나 같은 카테고리의 유형을 늘린다).
+- 기준선 환경과 산출물의 위치: `01_CAD/.venv-yolo`, 그리고 데이터 루트 아래 `derived/yolo_cls`(166 MB), `derived/yolo_det`(291 MB), `derived/yolo_runs`(104 MB, 가중치·로그·예측 파일), `eval/emb/openclip-vit-l-14__synth.npz`. 전부 git이 무시한다.
+- ultralytics를 다시 돌릴 때는 `YOLO_CONFIG_DIR`을 `derived/yolo_runs/config`로 두고 `YOLO_AUTOINSTALL=false`, `PYTHONUTF8=1`을 건다. 설정 파일에서 `sync`는 False이고 `datasets_dir`, `weights_dir`, `runs_dir`은 `derived/yolo_runs` 아래로 바꿔 두었다. 기본값은 저장소 옆 폴더를 가리킨다.
+- 주 환경의 pytest는 `pytest.ini`가 이미 `-q`를 건다. 명령에 `-q`를 또 붙이면 "N passed" 줄이 사라진다.
