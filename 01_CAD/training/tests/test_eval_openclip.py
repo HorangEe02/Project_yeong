@@ -95,3 +95,15 @@ def test_main_without_labeled_rows(tmp_path, monkeypatch, fake_clip, capsys):
     assert openclip_image.main(["--source", "archive_tm", "--out", str(out)]) == 1
     assert not out.exists()
     assert capsys.readouterr().err.strip()
+
+
+def test_main_refuses_existing_out(tmp_path, monkeypatch, fake_clip, capsys):
+    idx = make_synth_index(tmp_path / "data", [("shaft", "train"), ("shaft", "test")])
+    monkeypatch.setenv("CAD_DATA_ROOT", str(idx.root))
+    out = tmp_path / "x.npz"
+    out.write_bytes(b"old")
+    assert openclip_image.main(["--source", "synth", "--out", str(out)]) == 1
+    assert out.read_bytes() == b"old" and fake_clip.calls == {}
+    assert "--overwrite" in capsys.readouterr().err
+    assert openclip_image.main(["--source", "synth", "--out", str(out), "--overwrite"]) == 0
+    assert load_embeddings(out).emb.shape == (2, 3)

@@ -4,6 +4,7 @@ import datetime
 import hashlib
 import json
 import re
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,7 +16,7 @@ from cadset.manifest import ManifestIndex
 from cadset.taxonomy import IPC_SUBCLASSES, category_for
 from evalkit.baselines.e5_text import E5_MODEL, RERANK_MODEL, E5Embedder, MsMarcoReranker
 from evalkit.metrics import bootstrap_ci, ndcg_at_k, precision_at_k, reciprocal_rank_at_k
-from evalkit.runs import RUNS_DIR, RunRecord, save_run, subset_digest, use_utf8_stdout
+from evalkit.runs import _NAME, RUNS_DIR, RunRecord, save_run, subset_digest, use_utf8_stdout
 
 GOLD_PATH = Path(__file__).parent / "data" / "ground_truth_v6.json"
 TEXT_CATEGORIES: frozenset[str] = frozenset(category_for("uspto", c) for c in IPC_SUBCLASSES)
@@ -181,7 +182,10 @@ def evaluate_text(gold: list[GoldQuery], corpus: list[TextDoc],
 def text_digest(index: ManifestIndex, gold_path: Path = GOLD_PATH) -> str:
     rows = subset_digest(index.select(source="uspto", labeled=True))
     gold = hashlib.sha256(gold_path.read_bytes()).hexdigest()
-    return hashlib.sha256(f"{rows}\n{gold}".encode("utf-8")).hexdigest()
+    # 같은 특허 번호에 초록만 바뀌어도 다른 측정이다
+    docs = json.dumps([[d.doc_id, d.text] for d in build_corpus(index)], ensure_ascii=False)
+    corpus = hashlib.sha256(docs.encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{rows}\n{gold}\n{corpus}".encode("utf-8")).hexdigest()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -193,6 +197,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--notes", default="")
     ap.add_argument("--runs-dir", type=Path, default=RUNS_DIR)
     args = ap.parse_args(argv)
+    # 모델을 내려받고 말뭉치를 임베딩한 뒤에야 저장에서 막히지 않도록 미리 본다
+    record = args.runs_dir / f"{args.name}.json"
+    if not _NAME.fullmatch(args.name) or args.name.startswith("."):
+        print(f"bad run name: {args.name!r}", file=sys.stderr)
+        return 2
+    if record.exists() and not args.overwrite:
+        print(f"run record exists: {record} (--overwrite to replace)", file=sys.stderr)
+        return 2
     index = ManifestIndex.load()
     corpus = build_corpus(index)
     if not corpus:

@@ -306,3 +306,33 @@ def test_non_finite_rerank_scores_are_error(bad):
     vectors = {"A": _vec(0.9), "B": _vec(0.5), "q": [1.0, 0.0]}
     with pytest.raises(ValueError, match=r"1 rerank scores are not finite for query en:000"):
         _run([GoldQuery("q", "en", ("valves",))], corpus, vectors, rerank=lambda q, docs: np.array([0.5, bad]))
+
+
+@pytest.mark.parametrize("name, existing, msg", [("Bad Name", False, "bad run name"),
+                                                 ("x__uspto", True, "exists")])
+def test_main_checks_name_before_building_models(tmp_path, monkeypatch, capsys, name, existing, msg):
+    idx = make_index(tmp_path / "data", [("uspto", c, "train") for c in sorted(textgold.IPC_SUBCLASSES)])
+    monkeypatch.setenv("CAD_DATA_ROOT", str(idx.root))
+
+    def boom(*a, **k):
+        raise AssertionError("model constructed")
+
+    monkeypatch.setattr(textgold, "E5Embedder", boom)
+    monkeypatch.setattr(textgold, "MsMarcoReranker", boom)
+    runs = tmp_path / "runs"
+    if existing:
+        runs.mkdir()
+        (runs / f"{name}.json").write_text("old", encoding="utf-8")
+    assert textgold.main(["--name", name, "--rerank", "--runs-dir", str(runs)]) == 2
+    assert msg in capsys.readouterr().err
+    if existing:
+        assert (runs / f"{name}.json").read_text(encoding="utf-8") == "old"
+
+
+def test_text_digest_covers_corpus_text(tmp_path):
+    idx = make_index(tmp_path, [("uspto", "F16C", "train"), ("uspto", "F16K", "test")])
+    base = text_digest(idx)
+    assert text_digest(idx) == base
+    meta = idx.root / "meta" / "uspto.jsonl"
+    meta.write_text(meta.read_text(encoding="utf-8").replace("abstract 1", "abstract one"), encoding="utf-8")
+    assert text_digest(idx) != base
