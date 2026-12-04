@@ -8,7 +8,7 @@ import ezdxf
 import numpy as np
 from PIL import Image
 
-from cadset.synth.sheet import Box, Sheet, drawing_area, to_coco_bbox
+from cadset.synth.sheet import LAYER_DIM, LAYER_PART, LAYER_SHEET, Box, Sheet, drawing_area, to_coco_bbox
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -88,6 +88,19 @@ def assert_region_boxes_tight(s):
         assert gaps[0] <= tol_x and gaps[2] <= tol_x and gaps[1] <= tol_y and gaps[3] <= tol_y, (
             f"{s.sample_id} {name}: gaps px (left, top, right, bottom) = {gaps}"
         )
+
+
+def assert_same_output(a, b):
+    """같은 인자로 두 번 만든 표본: 영역과 PNG 픽셀이 똑같다."""
+    assert a.regions == b.regions
+    assert np.array_equal(np.asarray(Image.open(a.png_path)), np.asarray(Image.open(b.png_path)))
+
+
+def assert_entities_on_known_layers(s):
+    msp = ezdxf.readfile(s.dxf_path).modelspace()
+    assert {e.dxf.layer for e in msp} <= {LAYER_SHEET, LAYER_PART, LAYER_DIM}
+    part_types = {e.dxftype() for e in msp if e.dxf.layer == LAYER_PART}
+    assert part_types & {"LINE", "CIRCLE", "ARC", "LWPOLYLINE"}
 
 
 def assert_graph_nonempty(s):

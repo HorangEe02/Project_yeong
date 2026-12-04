@@ -3,20 +3,21 @@ import random
 from pathlib import Path
 
 import ezdxf
-import numpy as np
 import pytest
 from PIL import Image
 
 from cadset.synth.generate import REGION_CLASSES, generate_one, new_document, write_coco
 from cadset.synth.parts import _FAMILIES, draw_part
-from cadset.synth.sheet import LAYER_DIM, LAYER_PART, LAYER_SHEET, Sheet, drawing_area
+from cadset.synth.sheet import LAYER_PART, Sheet, drawing_area
 from tests.synth_asserts import (
+    assert_entities_on_known_layers,
     assert_graph_nonempty,
     assert_margin_blank,
     assert_no_ink_outside_regions,
     assert_region_boxes_tight,
     assert_regions_contain_ink,
     assert_regions_valid,
+    assert_same_output,
     dark,
     inside,
 )
@@ -49,8 +50,7 @@ def test_generate_shaft_writes_dxf_png_and_regions(root):
 def test_same_seed_same_regions(root):
     a = generate_one("shaft_00000", "shaft", seed=3, root=root / "a")
     b = generate_one("shaft_00000", "shaft", seed=3, root=root / "b")
-    assert a.regions == b.regions
-    assert np.array_equal(np.asarray(Image.open(a.png_path)), np.asarray(Image.open(b.png_path)))
+    assert_same_output(a, b)
 
 
 def part_geometry(s):
@@ -114,11 +114,7 @@ def test_dxf_builds_nonempty_graph(root):
 
 
 def test_entities_on_known_layers(root):
-    s = generate_one("shaft_00000", "shaft", seed=0, root=root)
-    msp = ezdxf.readfile(s.dxf_path).modelspace()
-    assert {e.dxf.layer for e in msp} <= {LAYER_SHEET, LAYER_PART, LAYER_DIM}
-    part_types = {e.dxftype() for e in msp if e.dxf.layer == LAYER_PART}
-    assert part_types & {"LINE", "CIRCLE", "ARC", "LWPOLYLINE"}
+    assert_entities_on_known_layers(generate_one("shaft_00000", "shaft", seed=0, root=root))
 
 
 def test_unknown_family_raises():
