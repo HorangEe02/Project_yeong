@@ -1,6 +1,9 @@
+import json
+
 import pytest
 from PIL import Image
 
+from cadset.synth.generate import COCO_REL
 from evalkit.regions import RegionIndex, load_eval_image, mask_regions
 from tests.eval_fixtures import make_index, make_synth_index
 
@@ -87,3 +90,16 @@ def test_original_file_untouched(tmp_path):
     before = idx.abspath(row).read_bytes()
     load_eval_image(row, idx.root, RegionIndex.load(idx.root))
     assert idx.abspath(row).read_bytes() == before
+
+
+def test_synth_without_title_block_is_error(tmp_path):
+    idx = make_synth_index(tmp_path, [("shaft", "train")])
+    coco_path = idx.root / COCO_REL
+    coco = json.loads(coco_path.read_text(encoding="utf-8"))
+    title_id = next(c["id"] for c in coco["categories"] if c["name"] == "title_block")
+    coco["annotations"] = [a for a in coco["annotations"] if a["category_id"] != title_id]
+    coco_path.write_text(json.dumps(coco), encoding="utf-8")
+    regions = RegionIndex.load(idx.root)
+    assert idx.rows[0].path in regions
+    with pytest.raises(ValueError, match="title_block"):
+        load_eval_image(idx.rows[0], idx.root, regions)
