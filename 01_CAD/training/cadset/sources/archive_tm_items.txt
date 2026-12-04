@@ -1,0 +1,30 @@
+TM9-1750K # TM 9-1750K Ordnance Maintenance, Tracks and Suspension, Turret and Hull for Medium Tanks M4, and Modifications, 1943 | creator: United States. War Department
+TM9-1731K # TM 9-1731K Ordnance Maintenance: Auxiliary Generator (Homelite Model HRUH-28) For Medium Tanks M4 and Modifications, 1943 | creator: United States. War Department
+TM9-2013 # TM 9-2013 Ordnance Maintenance: Cal. .30 Machine Gun M37 Tank. | creator: United States. War Department
+TM9-1729C # TM 9-1729C Ordnance Maintenance: Light Tank M24 and 155-mm Howitzer Motor Carriage M41 Tracks, Suspension, Hull and Turret | creator: United States. Department of the Army
+TM9-1827B # TM 9-1827B Ordnance Maintenance: Vacuum Brake Systems (Bendix B-K). 1944 | creator: United States. War Department
+TM9-1735C # TM 9-1735C Ordnance Maintenance: Medium Tanks M26 and M45 Auxiliary Engine (W/Generator and Regulator) Waukesha, Model G-TGU | creator: United States. War Department
+TM9-1750 # TM 9-1750 Ordnance Maintenance: Power Train Unit, Three-Piece Differential Case, For Medium Tanks, M3, M4, and Modifications 1942 | creator: United States. War Department
+TM9-1840A # TM 9-1840A Ordnance Maintenance: Engine (Dodge Model T 245) and Clutch (Borg and Beck Model 11828) | creator: United States. Department Of The Army and Department of the Air Force
+TM9-2012 # TM 9-2012 Operation and Organizational Maintenance, Cal. .30 Machine Gun M37 Tank. | creator: United States. Department of the Army
+TM9-1527_201211 # TM 9-1527 Ordnance Maintenance: Gunner's Quadrants M1 and M1918 and Machine Gun Clinometer M1917 | creator: United States. Department of the Army
+TM9-1015-211-34 # TM 9-1015-211-34 Field Maintenance Manual 105-mm Howitzer M49 and 105-mm Howitzer Mount M85 | creator: United States. Department of the Army
+TM9-1729A # TM 9-1729A Ordnance Maintenance: Light Tanks M5, M5A1, and M24, 75-mm Howitzer Motor Carriage M8, Twin 40-mm Gun Motor Carriage M19, Engines, Cooling Systems and Fuel Systems 1944 | creator: United States. War Department
+TM9-1731B # TM 9-1731B Ordnance Maintenance: Ford Tank Engines Models GAA, GAF, and GAN, 1945 | creator: United States. War Department
+TM9-1751 # TM 9-1751 Ordnance Maintenance: 9-cylinder, Radial, Gasoline Engine (Continental Model R975-C1), 1944 | creator: United States. War Department
+TM9-1225 # TM 9-1225 Ordnance Maintenance: Browning Machine Gun; caliber .50, M2 All Types, 1942 | creator: United States. War Department
+TM9-1270 # TM 9-1270 Ordnance Maintenance: U.S. Rifles, cal. .30, M1903, M1903A1, M1903A3 and M1903A4, 1944 | creator: United States. War Department
+TM9-1320 # TM 9-1320 Ordnance Maintenance: 75-mm Howitzers and Carriages 1944 | creator: United States. War Department
+TM9-1803B # TM 9-1803B Ordnance Maintenance, Power Train, Body, and Frame for 1/4-ton 4x4 Truck (Willys-Overland Model MB and Ford Model GPW) 1944 | creator: United States. War Department
+TM9-1575 # TM 9-1575 Ordnance Maintenance: Wrist Watches, Pocket Watches, Stop Watches, and Clocks, 1945 | creator: United States. War Department
+TechnicalManualTm9-803OperationMaintenanceMbGpw # Technical Manual TM 9-803 Operation & Maintenance MB GPW | creator: War Department
+TM9-1750G # TM 9-1750G Ordnance Maintenance: General Motors Twin Diesel 6-71 Power Plant for Medium Tanks M3A3, M3A5 and M4A2, 1941 | creator: United States. War Department
+TM9-1325 # TM 9-1325 Ordnance Maintenance: 105-mm Howitzers M2 and M2A1; Carriages M2A1 and M2A2; and Combat Vehicle Mounts M3 and M4 1944 | creator: United States. War Department
+TM_9-2320-208-20P # Technical Manual TM 9-2320-208-20P ORGANIZATIONAL REPAIR PARTS AND SPECIAL TOOLS M38A1,M38A1C and M170 | creator: DEPARTMENT OF THE ARMY
+TM_9-2320-208-34P # Technical Manual TM 9-2320-208-34P M38A1 Repair Parts and Special Tool Lists | creator: DEPARTMENT OF THE ARMY
+1942TM91235 # TM 9-1235 Ordnance Maintenance: 37-mm Antiaircraft Gun Matériel, 1942 | creator: United States. War Department
+Tm9-1710HalfTrackOrdMaintenancePowerTrain # Technical Manual TM 9-1710 Half Track Ordnance Maintenance-Power Train | creator: War Department
+Tm9-1710cOrdnanceMaintenanceChassisAndBodyForHalf-trackVehicles # Technical Manual TM 9-1710C Ordnance Maintenance Chassis and Body for Half-Track Vehicles | creator: War Department
+1942TM9-1275 # TM 9-1275 U.S. Rifle, Cal. .30 M1: Ordnance Maintenance, 1942 | creator: War Department
+TM9-803-G-503 # TM 9-803-G-503 List of All Parts for Truck, 1/4 Ton, 4x4, Command Reconnaissance (Willys Overland Motors, Inc Model MB and Ford Motor Co Model GPW) | creator: United States. War Department
+TM9-1826A # TM 9-1826A Ordnance Maintenance: Carburetors (Carter), 1944 | creator: United States. War Department
