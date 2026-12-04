@@ -13,6 +13,7 @@ from pathlib import Path
 
 from cadset.manifest import ALLOWED_LICENSE, ManifestError, ManifestRow, SPLITS, validate_manifest, write_manifest
 from cadset.paths import data_root
+from cadset.sources.kaggle_sets import EXPECTED_LICENSE
 from cadset.split import assign_splits
 from cadset.taxonomy import CATEGORIES, category_for
 
@@ -118,6 +119,8 @@ def _scan_kaggle(root: Path, source: str, problems: list[str]) -> list[ManifestR
         return []
     if count != len(images):
         problems.append(f"meta/{source}.json: files={count}인데 이미지는 {len(images)}개")
+    if data.get("license") != EXPECTED_LICENSE[source]:
+        problems.append(f"meta/{source}.json: 기록된 라이선스 {data.get('license')!r}가 기대({EXPECTED_LICENSE[source]})와 다름")
     rows = []
     for p in images:
         rel = p.relative_to(root / "images" / source).as_posix()
