@@ -56,3 +56,7 @@ training/quality_report/valid_*.txt
 node_modules/
 .next/
 .env.local
+
+# === CAD v6 (venv, datasets) ===
+01_CAD/.venv/
+01_CAD/datasets/

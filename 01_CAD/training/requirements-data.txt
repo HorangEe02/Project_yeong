@@ -1,0 +1,7 @@
+httpx
+pypdfium2
+Pillow
+ezdxf
+matplotlib
+kaggle
+pytest
