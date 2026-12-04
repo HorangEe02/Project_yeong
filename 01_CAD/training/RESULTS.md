@@ -44,3 +44,47 @@
 - `app.api.main`에 `get_pipeline` 속성이 없다는 AttributeError. 테스트가 패치하는 이름이 `app/api/main.py`에 없다 → 코드와 테스트 불일치(실제 실패, 환경 탓 아님). 고치지 않았다.
 
 실패와 오류는 기준선으로 기록만 했고 고치지 않았다.
+
+## 데이터 (계획 1)
+
+### Archive.org 미 육군 기술 매뉴얼 (`archive_tm`, 2026-12-04)
+
+- 명령: `cd 01_CAD/training && ../.venv/Scripts/python -m cadset.sources.archive_tm`. 실제 실행은 격리 모드(`-I`)에서 같은 `main()`을 불렀다. 목록은 `cadset/sources/archive_tm_items.txt`.
+- 30건 중 30건을 받았고 경고는 없었다. PDF 487.4 MB(`raw/archive_tm`), 쪽 PNG 4,195장 1.39 GB(`images/archive_tm`).
+- PNG는 전부 회색조이고 긴 변이 2,000px다. 200쪽을 넘는 매뉴얼은 균등 간격으로 200쪽만 뽑았다(8건이 상한에 걸림).
+- 30건 모두 archive.org 메타데이터의 creator가 War Department 또는 Department of the Army다. 항목별 표기는 목록 파일의 주석에 있다.
+- 표본 3쪽을 열어 확인했다: 부품 목록 표, 사진이 든 본문, 분해도와 부품표. 쪽을 거르지 않았으므로 본문·사진 쪽이 섞여 있고 라벨은 없다.
+
+| identifier | 쪽 |
+|---|---|
+| TM9-1750K | 65 |
+| TM9-1731K | 70 |
+| TM9-2013 | 84 |
+| TM9-1729C | 122 |
+| TM9-1827B | 152 |
+| TM9-1735C | 97 |
+| TM9-1750 | 117 |
+| TM9-1840A | 141 |
+| TM9-2012 | 110 |
+| TM9-1527_201211 | 56 |
+| TM9-1015-211-34 | 107 |
+| TM9-1729A | 189 |
+| TM9-1731B | 200 |
+| TM9-1751 | 200 |
+| TM9-1225 | 31 |
+| TM9-1270 | 56 |
+| TM9-1320 | 183 |
+| TM9-1803B | 148 |
+| TM9-1575 | 200 |
+| TechnicalManualTm9-803OperationMaintenanceMbGpw | 200 |
+| TM9-1750G | 200 |
+| TM9-1325 | 200 |
+| TM_9-2320-208-20P | 156 |
+| TM_9-2320-208-34P | 180 |
+| 1942TM91235 | 107 |
+| Tm9-1710HalfTrackOrdMaintenancePowerTrain | 192 |
+| Tm9-1710cOrdnanceMaintenanceChassisAndBodyForHalf-trackVehicles | 200 |
+| 1942TM9-1275 | 97 |
+| TM9-803-G-503 | 200 |
+| TM9-1826A | 135 |
+| **합계** | **4,195** |
