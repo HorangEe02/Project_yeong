@@ -2,7 +2,7 @@
 
 이 폴더는 YOLO 기준선을 한 번 측정하려는 용도로만 둔다. Ultralytics는 AGPL-3.0 라이선스이므로 앱과 배포물은 이 폴더의 어떤 것도 import하지 않고, 배포물에 넣지 않는다. 라이브러리는 별도 환경(`01_CAD/.venv-yolo`)에만 설치하고 주 환경에는 설치하지 않는다. `evalkit/`과 `cadset/`은 이 폴더를 import하지 않는다.
 
-표기: `<루트>`는 데이터 루트, `<저장소>`는 저장소 루트다.
+표기: `<루트>`는 데이터 루트, `<저장소>`는 저장소 루트다. `<yolo-python>`은 기준선 환경의 Python, 곧 `<저장소>/01_CAD/.venv-yolo/Scripts/python`이다.
 
 ## 실행 순서
 
@@ -21,22 +21,29 @@ uv pip install --python <저장소>/01_CAD/.venv-yolo/Scripts/python.exe -r <저
 ../.venv/Scripts/python -m evalkit.export_yolo --task det --out "<루트>/derived/yolo_det"
 ```
 
-3. 학습한다. 학습과 예측의 작업 폴더는 `<루트>/derived/yolo_runs`이고, 모든 명령에 `YOLO_CONFIG_DIR="<루트>/derived/yolo_runs/config"`를 붙인다. 내려받는 가중치와 라이브러리 설정 파일이 저장소 밖에 남게 하려는 것이다. 학습은 앱의 두 스크립트를 기본값 그대로 쓴다.
+3. 라이브러리 설정을 저장소 밖에 둔다. 3~5단계는 한 셸에서 이어 실행하고, 아래 `export` 줄이 그 뒤의 모든 `<yolo-python>` 명령에 적용된다. 내려받는 가중치와 라이브러리 설정 파일이 저장소 밖에 남고, 실행 중에 패키지를 자동 설치하거나 사용 기록을 보내지 않게 하려는 것이다. 설정 파일에서 `sync`를 끄고 `datasets_dir`, `weights_dir`, `runs_dir`을 `<루트>/derived/yolo_runs` 아래로 옮긴다(기본값은 저장소 옆 폴더를 가리킨다).
 
 ```bash
 cd "<루트>/derived/yolo_runs"
-<저장소>/01_CAD/.venv-yolo/Scripts/python <저장소>/01_CAD/app/scripts/train_yolo_cls.py --data "<루트>/derived/yolo_cls" --project "<루트>/derived/yolo_runs/classify" --name baseline
-<저장소>/01_CAD/.venv-yolo/Scripts/python <저장소>/01_CAD/app/scripts/train_yolo_det.py --data "<루트>/derived/yolo_det" --project "<루트>/derived/yolo_runs/detect" --name baseline
+export YOLO_CONFIG_DIR="<루트>/derived/yolo_runs/config" YOLO_AUTOINSTALL=false PYTHONUTF8=1
+<yolo-python> -c "from ultralytics import settings; settings.update({'sync': False, 'datasets_dir': '<루트>/derived/yolo_runs/datasets', 'weights_dir': '<루트>/derived/yolo_runs/weights', 'runs_dir': '<루트>/derived/yolo_runs/runs'})"
 ```
 
-4. 예측한다. 작업 폴더와 `YOLO_CONFIG_DIR`은 3단계와 같다. 출력 파일이 이미 있으면 멈춘다.
+4. 학습한다. 작업 폴더는 `<루트>/derived/yolo_runs`이다. 학습은 앱의 두 스크립트를 기본값 그대로 쓴다.
 
 ```bash
-<.venv-yolo python> <저장소>/01_CAD/training/baseline/predict_yolo.py cls --weights classify/baseline/weights/best.pt --data "<루트>/derived/yolo_cls" --out cls_test_preds.jsonl
-<.venv-yolo python> <저장소>/01_CAD/training/baseline/predict_yolo.py det --weights detect/baseline/weights/best.pt --data "<루트>/derived/yolo_det" --out det_test_preds.json
+<yolo-python> <저장소>/01_CAD/app/scripts/train_yolo_cls.py --data "<루트>/derived/yolo_cls" --project "<루트>/derived/yolo_runs/classify" --name baseline
+<yolo-python> <저장소>/01_CAD/app/scripts/train_yolo_det.py --data "<루트>/derived/yolo_det" --project "<루트>/derived/yolo_runs/detect" --name baseline
 ```
 
-5. 평가한다. 작업 폴더는 `<저장소>/01_CAD/training`이다.
+5. 예측한다. 작업 폴더와 환경 변수는 4단계와 같다. 출력 파일이 이미 있으면 멈춘다.
+
+```bash
+<yolo-python> <저장소>/01_CAD/training/baseline/predict_yolo.py cls --weights classify/baseline/weights/best.pt --data "<루트>/derived/yolo_cls" --out cls_test_preds.jsonl
+<yolo-python> <저장소>/01_CAD/training/baseline/predict_yolo.py det --weights detect/baseline/weights/best.pt --data "<루트>/derived/yolo_det" --out det_test_preds.json
+```
+
+6. 평가한다. 작업 폴더는 `<저장소>/01_CAD/training`이다.
 
 ```bash
 ../.venv/Scripts/python -m evalkit.classification --pred "<루트>/derived/yolo_runs/cls_test_preds.jsonl" --source synth --name yolov8s-cls__synth --model "YOLOv8s-cls (Ultralytics, 기준선 전용)" --notes "..."
