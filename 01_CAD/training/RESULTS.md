@@ -3,7 +3,7 @@
 ## 환경 (2026-12-04)
 
 - Python 3.12.10. Smart App Control이 uv가 만든 venv의 python.exe를 차단해, python.org 3.12 설치본으로 표준 venv(`01_CAD/.venv`)를 만들어 사용한다.
-- ezdxf 핀 문제: 앱의 `ezdxf>=0.19.0,<1.0.0`을 만족하는 배포본이 없다(0.18 이하 또는 1.0 이상만 존재). 임시 요구사항 사본에서만 `>=0.18.0,<1.0.0`으로 바꿔 0.18.1을 설치했다. `01_CAD/app/requirements.txt`는 그대로다.
+- ezdxf 핀 문제: 앱의 `ezdxf>=0.19.0,<1.0.0`을 만족하는 배포본이 없다(0.19 미만(0.18.1이 최신) 또는 1.0 이상만 존재). 임시 요구사항 사본에서만 `>=0.18.0,<1.0.0`으로 바꿔 0.18.1을 설치했다. `01_CAD/app/requirements.txt`는 그대로다.
 - Smart App Control이 `grpc/_cython/cygrpc.cp312-win_amd64.pyd`를 차단한다. 그래서 이 PC에서는 `chromadb`를 import할 수 없고, 이를 쓰는 테스트는 수집되지 않는다. 계획 1에는 영향 없음. 벡터DB를 쓰는 계획 전에 사용자 결정이 필요하다.
 - ultralytics, paddlepaddle, paddleocr는 뒤 계획에서 다루므로 설치하지 않았다(`uv pip list`에 없음). 이 때문에 opencv(`cv2`)도 없다.
 
@@ -18,6 +18,12 @@
 | ezdxf | 0.18.1 |
 | chromadb | 1.5.9 (설치만 됨, import 불가) |
 | grpcio | 1.86.0 (cygrpc 차단) |
+| pillow | 10.4.0 |
+| pypdfium2 | 5.15.2 |
+| matplotlib | 3.11.2 |
+| httpx | 0.27.2 |
+| kaggle | 2.2.5 |
+| CUDA (`torch.cuda.is_available()`) | True (CUDA 12.4) |
 
 ## 테스트 기준선 (v5.6)
 
@@ -36,8 +42,7 @@
 
 실패 17개의 원인(묶음):
 
-- 17 중 `cv2` 없음 → 일부러 설치하지 않은 패키지: test_classifier 5, test_detector 4, test_security 8.
-- 실제 실패는 실행된 테스트에서는 없음.
+- 17개 전부 `cv2` 없음(일부러 설치하지 않은 패키지): test_classifier 5, test_detector 4, test_security 8.
 
 오류 16개(test_api.py, fixture 설정):
 
@@ -92,6 +97,7 @@
 ### 합성 도면 (`synth`, 2026-12-04)
 
 - 명령: `cd 01_CAD/training && ../.venv/Scripts/python -m cadset.synth.generate --per-family 200 --seed 0`
+- 합성 세트는 이 명령 그대로로 정의된다. 표본의 seed가 `seed + 전체 순번`이라 `--per-family`를 바꾸면 늘어난 표본만이 아니라 모든 표본이 바뀐다.
 - 13개 부품 유형 × 200 = PNG 2,600장(281 MB), DXF 2,600개(112 MB), 영역 라벨 `labels/synth_regions.coco.json`.
 
 ### 매니페스트 (2026-12-04)
