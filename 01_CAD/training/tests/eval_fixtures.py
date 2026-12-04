@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 
 from PIL import Image
@@ -44,3 +45,12 @@ def make_synth_index(tmp_path, specs: list[tuple[str, str]], px_long_side: int =
             for s, (_, split) in zip(samples, specs)]
     write_manifest(rows, root)
     return ManifestIndex.load(root)
+
+
+def assert_box_whitened(orig: Image.Image, masked: Image.Image, box: tuple[float, float, float, float]) -> None:
+    """상자 (x, y, w, h) 안의 픽셀이 가린 뒤 모두 흰색이고, 가리기 전에는 흰색이 아닌 픽셀이 있었다."""
+    x, y, w, h = box
+    crop = (math.floor(x), math.floor(y), math.ceil(x + w), math.ceil(y + h))
+    white = {(255, 255, 255)}
+    assert set(masked.convert("RGB").crop(crop).getdata()) == white
+    assert set(orig.convert("RGB").crop(crop).getdata()) != white

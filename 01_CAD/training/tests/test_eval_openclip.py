@@ -7,9 +7,9 @@ import torch
 from PIL import Image
 
 from evalkit.baselines import openclip_image
-from evalkit.regions import RegionIndex
+from evalkit.regions import MASK_CLASSES, RegionIndex
 from evalkit.retrieval import load_embeddings
-from tests.eval_fixtures import make_index, make_synth_index
+from tests.eval_fixtures import assert_box_whitened, make_index, make_synth_index
 
 
 @pytest.fixture
@@ -58,12 +58,15 @@ def test_embed_rows_order_shape_and_norm(tmp_path, fake_clip):
 
 
 def test_embed_rows_passes_masked_images(tmp_path, fake_clip):
-    idx = make_synth_index(tmp_path, [("shaft", "train")])
+    idx = make_synth_index(tmp_path, [("shaft_assembly", "train")])  # 조립 유형은 늘 부품표가 있다
     regions = RegionIndex.load(idx.root)
     row = idx.rows[0]
     openclip_image.embed_rows(idx, [row], regions, device="cpu")
-    (_, (x, y, w, h)), = regions.boxes(row.path, ("title_block",))
-    assert fake_clip.seen[0].getpixel((int(x + w / 2), int(y + h / 2))) == (255, 255, 255)
+    boxes = regions.boxes(row.path, MASK_CLASSES)
+    assert sorted(n for n, _ in boxes) == ["parts_table", "title_block"]
+    with Image.open(idx.abspath(row)) as orig:
+        for _, box in boxes:
+            assert_box_whitened(orig, fake_clip.seen[0], box)
 
 
 def test_batches_cover_all_rows(tmp_path, fake_clip):

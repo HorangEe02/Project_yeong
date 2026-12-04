@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from cadset.manifest import ManifestIndex, ManifestRow
-from cadset.synth.generate import COCO_REL
+from cadset.paths import COCO_REL
 from evalkit.regions import RegionIndex, load_eval_image
 from evalkit.retrieval import Embeddings, save_embeddings
 from evalkit.runs import use_utf8_stdout

@@ -3,11 +3,8 @@ import json
 import pytest
 
 from evalkit.classification import evaluate_classification, load_cls_predictions, main
-from evalkit.runs import load_run
+from evalkit.runs import load_run, subset_digest
 from tests.eval_fixtures import make_index
-
-# F16C 베어링, F16H 기어, F16K 밸브
-_BEAR, _GEAR, _VALVE = "bearing", "gear", "valve"
 
 
 def _cats():
@@ -168,3 +165,12 @@ def test_source_without_labeled_test_rows_is_error(tmp_path):
     index = _setup(tmp_path)
     with pytest.raises(ValueError, match="'synht'.*no labeled test rows"):
         _eval(index, _write(tmp_path, _perfect(index)), source="synht")
+
+
+def test_digest_covers_all_labeled_rows_of_source(tmp_path):
+    index = _setup(tmp_path, extra=[("uspto", "F16H", "val"), ("synth", "gear", "test")])
+    run = _eval(index, _write(tmp_path, _perfect(index)))
+    labeled = index.select(source="uspto", labeled=True)
+    assert {r.split for r in labeled} == {"train", "val", "test"}
+    assert run.subset_digest == subset_digest(labeled)
+    assert run.subset_digest != subset_digest([r for r in labeled if r.split == "test"])
