@@ -8,23 +8,26 @@ from cadset.synth.generate import COCO_REL, generate_one, write_coco
 from cadset.taxonomy import category_for
 
 
-def make_index(tmp_path, specs: list[tuple[str, str, str]]) -> ManifestIndex:
-    """specs: (source, raw_label, split). 행마다 8x8 PNG와 고유한 그룹."""
+def make_index(tmp_path, specs: list[tuple[str, ...]]) -> ManifestIndex:
+    """specs: (source, raw_label, split[, patent]). 행마다 8x8 PNG와 고유한 그룹.
+    patent를 주면 그 값이 그룹·source_id가 되어, 같은 patent의 uspto 행이 특허 하나(meta 한 줄)를 나눈다."""
     root = Path(tmp_path)
-    rows, meta = [], []
-    for i, (source, raw_label, split) in enumerate(specs):
+    rows, meta = [], {}
+    for i, (source, raw_label, split, *patent) in enumerate(specs):
         sid = f"{source}_{i:04d}"
+        group = patent[0] if patent else sid
         rel = f"images/{source}/{raw_label or 'none'}/{sid}.png"
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         Image.new("RGB", (8, 8), (i % 256, 50, 50)).save(root / rel)
-        rows.append(ManifestRow(rel, source, sid, "", ALLOWED_LICENSE[source], raw_label,
-                                category_for(source, raw_label), split, sid, ""))
+        rows.append(ManifestRow(rel, source, group, "", ALLOWED_LICENSE[source], raw_label,
+                                category_for(source, raw_label), split, group, ""))
         if source == "uspto":
-            meta.append({"patent_no": sid, "title": f"title {i}", "abstract": f"abstract {i}", "ipc": raw_label,
-                         "files": [rel], "source_url": "", "bulk_file": ""})
+            meta.setdefault(group, {"patent_no": group, "title": f"title {i}", "abstract": f"abstract {i}",
+                                    "ipc": raw_label, "files": [], "source_url": "", "bulk_file": ""})["files"].append(rel)
     if meta:
         (root / "meta").mkdir(exist_ok=True)
-        (root / "meta" / "uspto.jsonl").write_text("".join(json.dumps(m) + "\n" for m in meta), encoding="utf-8")
+        (root / "meta" / "uspto.jsonl").write_text("".join(json.dumps(m) + "\n" for m in meta.values()),
+                                                   encoding="utf-8")
     write_manifest(rows, root)
     return ManifestIndex.load(root)
 
