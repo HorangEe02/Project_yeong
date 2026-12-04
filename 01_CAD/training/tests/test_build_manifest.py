@@ -7,6 +7,8 @@ from PIL import Image
 
 from cadset.build_manifest import build, main, scan
 from cadset.manifest import ManifestError, ManifestIndex
+from cadset.sources import archive_tm
+from cadset.synth.generate import COCO_REL
 
 LOGGER = "cadset.build_manifest"
 
@@ -39,9 +41,13 @@ def add_uspto(root: Path, patent: str, ipc: str = "F16C", names=("a.png",), make
 
 
 def add_synth(root: Path, family: str, sample: str, dxf: bool = True) -> None:
-    png(root, f"images/synth/{family}/{sample}.png")
+    rel = png(root, f"images/synth/{family}/{sample}.png")
     if dxf:
         touch(root, f"dxf/synth/{family}/{sample}.dxf")
+    coco_path = root / COCO_REL
+    coco = json.loads(coco_path.read_text(encoding="utf-8")) if coco_path.exists() else {"images": []}
+    coco["images"].append({"id": len(coco["images"]) + 1, "file_name": rel})
+    touch(root, COCO_REL.as_posix(), json.dumps(coco))
 
 
 def add_kaggle(root: Path, source: str, rels, files=None, license_="CC0-1.0", slug="own/set") -> None:
@@ -58,6 +64,15 @@ def add_manual(root: Path, ident: str, pages=(1,)) -> None:
 @pytest.fixture
 def root(tmp_path) -> Path:
     return tmp_path / "data"
+
+
+@pytest.fixture(autouse=True)
+def items_file(tmp_path, monkeypatch) -> Path:
+    """The committed archive_tm list is the gate; tests use their own list."""
+    path = tmp_path / "items.txt"
+    path.write_text("TM9-1750K # creator: x\nTM9-1 # creator: x\n", encoding="utf-8")
+    monkeypatch.setattr(archive_tm, "ITEMS_PATH", path)
+    return path
 
 
 def full_tree(root: Path) -> None:
@@ -269,3 +284,47 @@ def test_main_reports_problems_on_stderr(root, monkeypatch, capsys):
     cap = capsys.readouterr()
     assert "misumi" in cap.err
     assert "Traceback" not in cap.err
+
+
+def test_archive_tm_folder_not_in_items_list_is_error(root):
+    add_manual(root, "TM9-1750K")
+    add_manual(root, "some_catalog", (1, 2))
+    with pytest.raises(ManifestError) as e:
+        scan(root)
+    lines = str(e.value).splitlines()
+    assert len(lines) == 1 and "images/archive_tm/some_catalog" in lines[0]
+
+
+def test_archive_tm_page_number_may_exceed_four_digits(root):
+    add_manual(root, "TM9-1", (10000,))
+    (row,) = scan(root)
+    assert row.source_id == "TM9-1#p10000"
+
+
+def test_synth_without_coco_file_is_error(root):
+    add_synth(root, "shaft", "shaft_00000")
+    (root / COCO_REL).unlink()
+    with pytest.raises(ManifestError, match="synth_regions.coco.json"):
+        scan(root)
+
+
+@pytest.mark.parametrize("change", ["extra", "missing"])
+def test_synth_coco_must_list_exactly_the_synth_pngs(root, change):
+    add_synth(root, "shaft", "shaft_00000")
+    add_synth(root, "gear", "gear_00000")
+    coco_path = root / COCO_REL
+    coco = json.loads(coco_path.read_text(encoding="utf-8"))
+    if change == "extra":
+        coco["images"].append({"id": 9, "file_name": "images/synth/shaft/shaft_00099.png"})
+    else:
+        coco["images"].pop()
+    coco_path.write_text(json.dumps(coco), encoding="utf-8")
+    with pytest.raises(ManifestError, match="synth_regions.coco.json"):
+        scan(root)
+
+
+def test_unreadable_coco_file_is_error(root):
+    add_synth(root, "shaft", "shaft_00000")
+    (root / COCO_REL).write_text("{torn", encoding="utf-8")
+    with pytest.raises(ManifestError, match="synth_regions.coco.json"):
+        scan(root)

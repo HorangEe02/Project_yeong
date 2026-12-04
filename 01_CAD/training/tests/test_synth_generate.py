@@ -150,3 +150,27 @@ def test_seed_30_regression(root):
     s = generate_one("shaft_00030", "shaft", 30, root)
     area = drawing_area(Sheet(), any(n == "parts_table" for n, _ in s.regions))
     assert all(inside(b, area) for n, b in s.regions if n == "dimension_area")
+
+
+def test_main_removes_old_coco_before_generating(root, monkeypatch):
+    from cadset.synth import generate
+
+    coco = root / generate.COCO_REL
+    coco.parent.mkdir(parents=True)
+    coco.write_text('{"images": [{"file_name": "images/synth/shaft/old.png"}]}', encoding="utf-8")
+
+    def interrupted(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(generate, "generate_one", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        generate.main(["--root", str(root), "--per-family", "1"])
+    assert not coco.exists()
+
+
+def test_render_size_check_raises_not_asserts(root, monkeypatch):
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    monkeypatch.setattr(FigureCanvasAgg, "get_width_height", lambda self, **k: (1, 1))
+    with pytest.raises(RuntimeError, match="canvas"):
+        generate_one("shaft_00000", "shaft", seed=0, root=root)
