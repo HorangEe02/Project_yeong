@@ -154,9 +154,16 @@ def test_kaggle_row_keeps_nested_path_and_manifest_license(root):
 
 
 def test_kaggle_airbag_category(root):
-    add_kaggle(root, "kaggle_airbag", ["a.jpg"], license_="CC BY 4.0")
+    add_kaggle(root, "kaggle_airbag", ["a.jpg"], license_="CC-BY-4.0")
     (row,) = scan(root)
     assert (row.category, row.license) == ("airbag_module", "CC-BY-4.0")
+
+
+@pytest.mark.parametrize("source,recorded", [("kaggle_airbag", "CC BY 4.0"), ("kaggle_2d", "CC-BY-4.0"), ("kaggle_2d", None)])
+def test_kaggle_recorded_license_must_match_expected(root, source, recorded):
+    add_kaggle(root, source, ["a.png"], license_=recorded)
+    with pytest.raises(ManifestError, match=f"meta/{source}.json"):
+        scan(root)
 
 
 def test_kaggle_without_meta_is_error(root):

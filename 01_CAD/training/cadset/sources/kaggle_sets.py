@@ -4,6 +4,7 @@
 받는 함수 두 개 안에서만 import한다. 이미지는 임시 이름으로 쓴 뒤 바꿔서 중단된 실행이 반쯤 쓴 파일을 남기지 않는다.
 """
 import argparse
+import io
 import json
 import logging
 import random
@@ -30,7 +31,8 @@ _NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
 _SLUG_RE = re.compile(f"{_NAME}/{_NAME}")
 
 
-def check_license(metadata: dict, source: str) -> None:
+def check_license(metadata: dict, source: str) -> str:
+    """확인한 라이선스 이름을 돌려준다. ingest가 그 이름을 메타 파일에 남긴다."""
     if source not in EXPECTED_LICENSE:
         raise ValueError(f"알 수 없는 source: {source!r}")
     licenses = metadata.get("licenses")
@@ -42,6 +44,7 @@ def check_license(metadata: dict, source: str) -> None:
     (name,) = names
     if name != EXPECTED_LICENSE[source]:
         raise ValueError(f"라이선스가 기대({EXPECTED_LICENSE[source]})와 다름: {name}")
+    return name
 
 
 def sample_files(files: list[str], n: int, seed: int) -> list[str]:
@@ -67,35 +70,63 @@ def _write_atomic(dest: Path, write) -> None:
 
 
 def _store_image(src: Path, dest: Path) -> bool:
-    """src를 완전히 디코딩해 보고 dest에 넣는다. 못 읽는 이미지면 False."""
+    """src를 완전히 디코딩해 보고 dest에 넣는다. 못 읽거나 줄여 다시 쓰지 못하는 이미지면 False.
+
+    입력 바이트에 달린 일(디코딩, 모드 변환, 축소, 재인코딩)은 메모리에서 try 안에 하고,
+    디스크 쓰기는 try 밖에 둔다. 디스크 오류(OSError)는 실행을 멈춘다.
+    """
     try:
         with Image.open(src, formats=_OPEN_FORMATS) as im:
             im.load()
-            fmt, size = im.format, im.size
-            resized = None
-            if max(size) > MAX_SIDE:
-                resized = im.copy()
+            data = None
+            if max(im.size) > MAX_SIDE:
+                fmt = im.format
+                # Pillow는 "1"과 "P"를 요청한 필터와 상관없이 NEAREST로 줄여 가는 선이 사라진다
+                resized = im.convert({"1": "L", "P": "RGB"}[im.mode]) if im.mode in ("1", "P") else im.copy()
                 resized.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                resized.save(buf, format=fmt)
+                data = buf.getvalue()
     except Exception as e:  # 깨진 파일이 깨지는 방식이 너무 많다(손상, 잘림, 미지원 형식, 크기 제한)
-        log.warning("이미지를 읽지 못해 건너뜀: %s (%r)", src, e)
+        log.warning("이미지를 읽지 못해 건너뜀: %s (%s: %s)", src, type(e).__name__, e)
         return False
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if resized is None:
+    if data is None:
         _write_atomic(dest, lambda tmp: shutil.copyfile(src, tmp))
     else:
-        _write_atomic(dest, lambda tmp: resized.save(tmp, format=fmt))
+        _write_atomic(dest, lambda tmp: tmp.write_bytes(data))
     return True
 
 
-def ingest(extracted_dir: Path, source: str, slug: str, root: Path) -> list[Path]:
+def _check_recorded_slug(meta_path: Path, slug: str) -> bool:
+    """meta 파일에 다른 slug가 있거나 meta 파일을 읽을 수 없으면 ValueError. meta 파일이 있으면 True."""
+    if not meta_path.exists():
+        return False
+    try:
+        old = json.loads(meta_path.read_text(encoding="utf-8"))["slug"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise ValueError(f"{meta_path}를 읽을 수 없음 ({type(e).__name__}: {e})") from e
+    if old != slug:
+        raise ValueError(f"{meta_path}에 다른 slug가 이미 기록됨: 기존 {old!r}, 이번 {slug!r}")
+    return True
+
+
+def _write_meta(meta_path: Path, slug: str, license_name: str, files: int) -> None:
+    text = json.dumps({"slug": slug, "license": license_name, "files": files}, ensure_ascii=False)
+    if not meta_path.exists() or meta_path.read_text(encoding="utf-8") != text:
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
+        _write_atomic(meta_path, lambda tmp: tmp.write_text(text, encoding="utf-8"))
+
+
+def ingest(extracted_dir: Path, source: str, slug: str, root: Path, license_name: str) -> list[Path]:
+    """license_name은 check_license가 확인해 돌려준 이름이다."""
     if source not in EXPECTED_LICENSE:
         raise ValueError(f"알 수 없는 source: {source!r}")
     _check_slug(slug)
     meta_path = root / "meta" / f"{source}.json"
-    if meta_path.exists():
-        old = json.loads(meta_path.read_text(encoding="utf-8")).get("slug")
-        if old != slug:
-            raise ValueError(f"{meta_path}에 다른 slug가 이미 기록됨: 기존 {old!r}, 이번 {slug!r}")
+    if not _check_recorded_slug(meta_path, slug):
+        # 복사 전에 slug를 남겨 둔다. 중단된 실행 뒤에 다른 slug가 섞이지 않고, 훑기의 개수 검사는 실패한다
+        _write_meta(meta_path, slug, license_name, 0)
     rels = [p.relative_to(extracted_dir).as_posix() for p in extracted_dir.rglob("*")
             if p.is_file() and p.suffix.lower() in _IMAGE_SUFFIXES]
     rels = sample_files(rels, AIRBAG_SAMPLE, SAMPLE_SEED) if source == "kaggle_airbag" else sorted(rels)
@@ -104,10 +135,7 @@ def ingest(extracted_dir: Path, source: str, slug: str, root: Path) -> list[Path
         dest = root / "images" / source / rel
         if dest.exists() or _store_image(extracted_dir / rel, dest):
             done.append(dest)
-    text = json.dumps({"slug": slug, "license": EXPECTED_LICENSE[source], "files": len(done)}, ensure_ascii=False)
-    if not meta_path.exists() or meta_path.read_text(encoding="utf-8") != text:
-        meta_path.parent.mkdir(parents=True, exist_ok=True)
-        _write_atomic(meta_path, lambda tmp: tmp.write_text(text, encoding="utf-8"))
+    _write_meta(meta_path, slug, license_name, len(done))
     return sorted(done)
 
 
@@ -143,19 +171,31 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO)
     root = data_root()
     try:
+        _check_recorded_slug(root / "meta" / f"{args.source}.json", args.slug)
+    except ValueError as e:
+        print(f"{args.slug}: {e} - 받지 않음", file=sys.stderr)
+        return 1
+    try:
         metadata = _fetch_metadata(args.slug)
     except SystemExit:  # kaggle의 authenticate()가 인증 정보가 없을 때 내는 종료
         print("Kaggle 인증이 설정되어 있지 않습니다. 사용자가 Kaggle 인증을 먼저 설정해야 합니다"
               "(kaggle auth login 또는 API 토큰 설정).", file=sys.stderr)
         return 2
+    except Exception as e:  # kaggle 예외 클래스는 인증 없이 import할 수 없어 넓게 잡는다
+        print(f"{args.slug}: Kaggle API 오류 {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
     try:
-        check_license(metadata, args.source)
+        license_name = check_license(metadata, args.source)
     except ValueError as e:
         print(f"{args.slug}: {e} - 받지 않음", file=sys.stderr)
         return 1
-    raw = root / "raw" / "kaggle" / args.source
-    _download(args.slug, raw)
-    taken = ingest(raw, args.source, args.slug, root)
+    raw = root / "raw" / "kaggle" / args.source / args.slug.replace("/", "__")
+    try:
+        _download(args.slug, raw)
+    except Exception as e:  # 위와 같은 이유
+        print(f"{args.slug}: Kaggle API 오류 {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
+    taken = ingest(raw, args.source, args.slug, root, license_name)
     print(f"{args.source}: {len(taken)}")
     return 0
 
