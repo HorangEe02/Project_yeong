@@ -5,8 +5,8 @@ import yaml
 from PIL import Image
 
 from evalkit.export_yolo import export_cls, export_det, flat_name, main
-from evalkit.regions import RegionIndex
-from tests.eval_fixtures import make_index, make_synth_index
+from evalkit.regions import MASK_CLASSES, RegionIndex
+from tests.eval_fixtures import assert_box_whitened, make_index, make_synth_index
 
 NAMES = ("title_block", "dimension_area", "parts_table")
 SPLITS = ("train", "val", "test")
@@ -44,16 +44,17 @@ def test_export_cls_layout_and_counts(tmp_path):
 
 
 def test_export_cls_masks_synth(tmp_path):
-    index = make_synth_index(tmp_path / "root", [("shaft", "train")], px_long_side=300)
+    index = make_synth_index(tmp_path / "root", [("shaft_assembly", "train")], px_long_side=300)
     regions = RegionIndex.load(index.root)
     row = index.rows[0]
     export_cls(index, regions, tmp_path / "out")
     (name,) = [p for p in (tmp_path / "out" / "train").rglob("*.png")]
-    _, (x, y, w, h) = regions.boxes(row.path, ("title_block",))[0]
+    boxes = regions.boxes(row.path, MASK_CLASSES)
+    assert sorted(n for n, _ in boxes) == ["parts_table", "title_block"]  # 조립 유형은 늘 부품표가 있다
     with Image.open(name) as im, Image.open(index.abspath(row)) as orig:
-        assert im.convert("RGB").getpixel((int(x + w / 2), int(y + h / 2))) == (255, 255, 255)
         assert im.size == orig.size
-        assert list(im.convert("RGB").getdata()) != list(orig.convert("RGB").getdata())
+        for _, box in boxes:
+            assert_box_whitened(orig, im, box)
 
 
 def test_export_cls_synth_without_regions_is_error(tmp_path):

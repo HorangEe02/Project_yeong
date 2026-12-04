@@ -1,11 +1,14 @@
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from PIL import Image
 
 from cadset.synth.generate import COCO_REL
-from evalkit.regions import RegionIndex, load_eval_image, mask_regions
-from tests.eval_fixtures import make_index, make_synth_index
+from evalkit.regions import MASK_CLASSES, RegionIndex, load_eval_image, mask_regions
+from tests.eval_fixtures import assert_box_whitened, make_index, make_synth_index
 
 
 def test_mask_whitens_box_and_leaves_rest():
@@ -41,15 +44,16 @@ def test_region_index_reads_real_generator_output(tmp_path):
 
 
 def test_load_eval_image_masks_synth(tmp_path):
-    idx = make_synth_index(tmp_path, [("shaft", "train")])
+    idx = make_synth_index(tmp_path, [("shaft_assembly", "train")])  # 조립 유형은 늘 부품표가 있다
     row = idx.rows[0]
     regions = RegionIndex.load(idx.root)
     out = load_eval_image(row, idx.root, regions)
     assert out.mode == "RGB"
-    (_, (x, y, w, h)), = regions.boxes(row.path, ("title_block",))
-    assert out.getpixel((int(x + w / 2), int(y + h / 2))) == (255, 255, 255)
-    for name, (bx, by, bw, bh) in regions.boxes(row.path, ("parts_table",)):
-        assert out.getpixel((int(bx + bw / 2), int(by + bh / 2))) == (255, 255, 255)
+    boxes = regions.boxes(row.path, MASK_CLASSES)
+    assert sorted(n for n, _ in boxes) == ["parts_table", "title_block"]
+    with Image.open(idx.abspath(row)) as orig:
+        for _, box in boxes:
+            assert_box_whitened(orig, out, box)
 
 
 def test_load_eval_image_keeps_other_sources(tmp_path):
@@ -103,3 +107,14 @@ def test_synth_without_title_block_is_error(tmp_path):
     assert idx.rows[0].path in regions
     with pytest.raises(ValueError, match="title_block"):
         load_eval_image(idx.rows[0], idx.root, regions)
+
+
+def test_mask_classes_are_pinned():
+    assert MASK_CLASSES == ("title_block", "parts_table")
+
+
+def test_regions_import_does_not_load_drawing_stack():
+    code = "import sys, evalkit.regions; print(sorted(m for m in ('matplotlib', 'ezdxf') if m in sys.modules))"
+    out = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
+                         capture_output=True, text=True, check=True).stdout
+    assert out.strip() == "[]"

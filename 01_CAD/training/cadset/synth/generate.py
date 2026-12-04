@@ -16,7 +16,7 @@ from ezdxf.addons.drawing.properties import LayoutProperties
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
-from cadset.paths import data_root
+from cadset.paths import COCO_REL, data_root
 from cadset.synth.parts import ASSEMBLY_FAMILIES, ASSEMBLY_ITEMS, draw_part
 from cadset.synth.sheet import (
     LAYER_DIM,
@@ -37,7 +37,6 @@ REGION_CLASSES: tuple[str, ...] = ("title_block", "dimension_area", "parts_table
 PARTS_TABLE_PROB: float = 0.5
 MATERIALS: tuple[str, ...] = ("S45C", "SUS304", "A6061", "SS400", "SCM440")
 ITEM_NAMES: tuple[str, ...] = ("SHAFT", "KEY", "BEARING", "COLLAR", "SPACER", "RETAINING RING", "NUT", "WASHER")
-COCO_REL = Path("labels") / "synth_regions.coco.json"
 
 _DPI = 100  # 선 굵기(최소 1px)만 정한다. 이미지 크기는 figsize로 맞춘다
 

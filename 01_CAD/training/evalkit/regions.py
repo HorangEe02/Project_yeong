@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 from cadset.manifest import ManifestRow
-from cadset.synth.generate import COCO_REL
+from cadset.paths import COCO_REL
 
 MASK_CLASSES: tuple[str, ...] = ("title_block", "parts_table")
 MASKED_SOURCES: frozenset[str] = frozenset({"synth"})
