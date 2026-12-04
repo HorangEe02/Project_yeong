@@ -24,6 +24,7 @@ AIRBAG_SAMPLE = 1000
 SAMPLE_SEED = 42
 MAX_SIDE = 2000
 
+_OPEN_FORMATS = ("PNG", "JPEG", "BMP", "TIFF")  # 받은 파일은 믿을 수 없으니 이 디코더만 쓴다
 _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 _NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
 _SLUG_RE = re.compile(f"{_NAME}/{_NAME}")
@@ -68,7 +69,7 @@ def _write_atomic(dest: Path, write) -> None:
 def _store_image(src: Path, dest: Path) -> bool:
     """src를 완전히 디코딩해 보고 dest에 넣는다. 못 읽는 이미지면 False."""
     try:
-        with Image.open(src) as im:
+        with Image.open(src, formats=_OPEN_FORMATS) as im:
             im.load()
             fmt, size = im.format, im.size
             resized = None

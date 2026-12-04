@@ -189,6 +189,25 @@ def test_ingest_rejects_unknown_source(tmp_path):
         ingest(tmp_path, "kaggle_other", SLUG, tmp_path / "root")
 
 
+@pytest.mark.parametrize("name,fmt", [("fake.png", "GIF"), ("fake.jpg", "PPM")])
+def test_ingest_skips_disallowed_format_whatever_the_suffix(tmp_path, caplog, name, fmt):
+    src, root = tmp_path / "src", tmp_path / "root"
+    make_image(src / name, fmt=fmt)
+    make_image(src / "real.png")
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        out = ingest(src, "kaggle_2d", SLUG, root)
+    assert [p.name for p in out] == ["real.png"]
+    assert any(name in r.getMessage() for r in caplog.records)
+
+
+def test_ingest_accepts_bmp_and_misnamed_allowed_format(tmp_path):
+    src, root = tmp_path / "src", tmp_path / "root"
+    make_image(src / "a.bmp", fmt="BMP")
+    make_image(src / "jpeg_named.png", fmt="JPEG")
+    ingest(src, "kaggle_2d", SLUG, root)
+    assert image_files(root, "kaggle_2d") == ["a.bmp", "jpeg_named.png"]
+
+
 # ---- main ----
 
 def patch_kaggle(monkeypatch, licenses, calls):
