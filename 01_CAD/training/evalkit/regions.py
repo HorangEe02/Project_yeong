@@ -68,4 +68,7 @@ def load_eval_image(row: ManifestRow, root: Path, regions: RegionIndex | None) -
         raise ValueError(f"{row.path}: 영역 라벨에 없음")
     if img.size != regions.size(row.path):
         raise ValueError(f"{row.path}: 이미지 크기 {img.size}가 라벨 크기 {regions.size(row.path)}와 다름")
-    return mask_regions(img, [b for _, b in regions.boxes(row.path, MASK_CLASSES)])
+    found = regions.boxes(row.path, MASK_CLASSES)
+    if not any(n == "title_block" for n, _ in found):  # 부품표는 없는 도면이 정상
+        raise ValueError(f"{row.path}: 표제란(title_block) 상자가 없어 가릴 수 없음")
+    return mask_regions(img, [b for _, b in found])
