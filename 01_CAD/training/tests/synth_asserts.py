@@ -8,7 +8,7 @@ import ezdxf
 import numpy as np
 from PIL import Image
 
-from cadset.synth.sheet import LAYER_DIM, LAYER_PART, LAYER_SHEET, Box, Sheet, drawing_area, to_coco_bbox
+from cadset.synth.sheet import LAYER_DIM, LAYER_PART, LAYER_SHEET, Box, drawing_area, to_coco_bbox
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -19,7 +19,7 @@ def dark(s):
 
 def pixel_rect(box, s):
     """Box → 픽셀 (x0, y0, x1, y1), 바깥으로 반올림."""
-    x, y, w, h = to_coco_bbox(box, Sheet(), *s.image_size)
+    x, y, w, h = to_coco_bbox(box, s.sheet, *s.image_size)
     return math.floor(x), math.floor(y), math.ceil(x + w), math.ceil(y + h)
 
 
@@ -32,20 +32,21 @@ def overlaps(a: Box, b: Box) -> bool:
 
 
 def assert_regions_valid(s):
-    """DXF가 읽히고, 영역 종류·개수가 맞고, 뷰 상자가 도면 영역 안에서 서로 겹치지 않는다."""
+    """DXF가 읽히고, 영역 종류·개수가 맞고, 영역·라벨 없는 상자가 시트 안에서 서로 겹치지 않는다.
+    기본 표본(extra 없음)은 뷰가 drawing_area 안에 있다. 배치 표본의 뷰 영역은 프리셋이 정한다."""
     assert ezdxf.readfile(s.dxf_path)
     assert Image.open(s.png_path).size == s.image_size
     names = [n for n, _ in s.regions]
     assert names.count("title_block") == 1 and names.count("dimension_area") >= 1
     assert names.count("parts_table") in (0, 1)
-    sheet = Sheet()
-    for _, b in s.regions:
+    sheet = s.sheet
+    boxes = [b for _, b in s.regions] + list(s.unlabeled)
+    for i, b in enumerate(boxes):
         assert 0 <= b.x0 < b.x1 <= sheet.width and 0 <= b.y0 < b.y1 <= sheet.height
-    area = drawing_area(sheet, "parts_table" in names)
-    views = [b for n, b in s.regions if n == "dimension_area"]
-    for i, v in enumerate(views):
-        assert inside(v, area)
-        assert not any(overlaps(v, w) for w in views[i + 1 :])
+        assert not any(overlaps(b, c) for c in boxes[i + 1 :])
+    if not s.extra:
+        area = drawing_area(sheet, "parts_table" in names)
+        assert all(inside(b, area) for n, b in s.regions if n == "dimension_area")
 
 
 def assert_regions_contain_ink(s):
@@ -58,19 +59,20 @@ def assert_regions_contain_ink(s):
 def assert_margin_blank(s):
     W, H = s.image_size
     d = dark(s)
-    bx, by = math.floor(8 / 420 * W), math.floor(8 / 297 * H)
+    bx, by = math.floor(8 / s.sheet.width * W), math.floor(8 / s.sheet.height * H)
     assert not d[:by].any() and not d[H - by :].any()
     assert not d[:, :bx].any() and not d[:, W - bx :].any()
 
 
 def assert_no_ink_outside_regions(s):
-    """테두리 안쪽(2 mm 들인 곳)의 검은 픽셀은 모두 어떤 영역 상자(3 px 키운 것) 안에 있다."""
+    """테두리 안쪽(2 mm 들인 곳)의 검은 픽셀은 모두 어떤 영역 상자나 라벨 없는 상자(3 px 키운 것) 안에 있다."""
     d = dark(s)
     allowed = np.zeros_like(d)
-    for _, b in s.regions:
+    for b in [b for _, b in s.regions] + list(s.unlabeled):
         x0, y0, x1, y1 = pixel_rect(b, s)
         allowed[max(y0 - 3, 0) : y1 + 3, max(x0 - 3, 0) : x1 + 3] = True
-    fx0, fy0, fx1, fy1 = pixel_rect(Box(12, 12, 408, 285), s)
+    m = s.sheet.margin + 2
+    fx0, fy0, fx1, fy1 = pixel_rect(Box(m, m, s.sheet.width - m, s.sheet.height - m), s)
     stray = d & ~allowed
     ys, xs = np.nonzero(stray[fy0:fy1, fx0:fx1])
     assert len(xs) == 0, f"{s.sample_id}: {len(xs)} stray dark px, e.g. {list(zip(xs + fx0, ys + fy0))[:5]}"
@@ -79,7 +81,7 @@ def assert_no_ink_outside_regions(s):
 def assert_region_boxes_tight(s):
     """영역 상자마다 그 안 검은 픽셀의 외접 사각형이 네 변 모두 3 mm 안에 닿는다."""
     W, H = s.image_size
-    tol_x, tol_y = 3 / 420 * W, 3 / 297 * H
+    tol_x, tol_y = 3 / s.sheet.width * W, 3 / s.sheet.height * H
     d = dark(s)
     for name, b in s.regions:
         x0, y0, x1, y1 = pixel_rect(b, s)
