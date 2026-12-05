@@ -209,6 +209,15 @@ def test_annotate_draws_only_above_threshold():
     assert np.all(np.asarray(img) == 255)
 
 
+def test_annotate_text_grows_with_image():
+    def text_pixels(size):  # 테두리 안쪽(글자만 있는 곳)에서 바뀐 픽셀 수
+        img = Image.new("RGB", (size, size), "white")
+        out = annotate(img, [{"category": "title_block", "bbox": [0.0, 0.0, size - 1.0, size - 1.0], "score": 0.9}], 0.5)
+        return int((np.asarray(out)[10:-10, 10:-10] != 255).any(-1).sum())
+
+    assert text_pixels(2000) > 2 * text_pixels(300) > 0
+
+
 def test_main_refuses_existing_out(onnx_model, tmp_path):
     out = tmp_path / "preds.json"
     out.write_text("[]", encoding="utf-8")
@@ -222,4 +231,5 @@ def test_main_draw_writes_n_images(layout, onnx_model, tmp_path, monkeypatch, ca
     assert main(["--onnx", str(onnx_model[1]), "--source", SRC, "--draw", str(out), "--n", "2"]) == 0
     pngs = sorted(out.glob("*.png"))
     assert len(pngs) == 2 and all(Image.open(p).mode == "RGB" for p in pngs)
+    assert not any(p.name.endswith(".png.png") for p in pngs)
     assert "2장" in capsys.readouterr().out

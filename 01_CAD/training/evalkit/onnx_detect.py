@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from cadset.manifest import ManifestIndex, ManifestRow
 from evalkit.regions import RegionIndex
@@ -117,11 +117,12 @@ def annotate(img: Image.Image, dets: list[dict], threshold: float) -> Image.Imag
     """점수가 threshold 이상인 상자와 '클래스 점수'를 그린 RGB 사본."""
     out = to_rgb(img)  # convert는 같은 모드여도 사본을 돌려준다
     draw = ImageDraw.Draw(out)
+    font = ImageFont.load_default(size=max(12, round(max(out.size) / 80)))  # 기본 비트맵 글꼴은 큰 도면에서 읽히지 않는다
     for d in dets:
         if d["score"] >= threshold:
             x, y, w, h = d["bbox"]
             draw.rectangle([x, y, x + w, y + h], outline=(230, 0, 0), width=max(2, round(max(out.size) / 400)))
-            draw.text((x + 3, y + 3), f"{d['category']} {d['score']:.2f}", fill=(230, 0, 0))
+            draw.text((x + 3, y + 3), f"{d['category']} {d['score']:.2f}", fill=(230, 0, 0), font=font)
     return out
 
 
@@ -169,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         results = _predict_rows(index, rows, det, args.batch_size, args.min_score, args.max_det)
         args.draw.mkdir(parents=True, exist_ok=True)
         for r, dets in zip(rows, results):
-            annotate(_open(index, r), dets, args.threshold).save(args.draw / (r.path.replace("/", "__") + ".png"))
+            annotate(_open(index, r), dets, args.threshold).save(args.draw / Path(r.path.replace("/", "__")).with_suffix(".png"))
         print(f"{args.draw}: 그림 {len(rows)}장 (임계값 {args.threshold})")
     s = time.perf_counter() - t0
     print(f"{len(rows)}장, 총 {s:.1f}초, 장당 {s / len(rows) * 1000:.0f}ms")

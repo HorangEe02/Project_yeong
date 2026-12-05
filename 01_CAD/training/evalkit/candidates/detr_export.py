@@ -67,7 +67,7 @@ def export(model_dir: Path, out_dir: Path, *, opset: int = 17) -> dict:
     onnx_path, sidecar = out_dir / "detector.onnx", out_dir / "detector.json"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", torch.jit.TracerWarning)
-        warnings.filterwarnings("ignore", message="Constant folding", category=UserWarning)
+        warnings.filterwarnings("ignore", message="Constant folding - Only steps=1 can be constant folded", category=UserWarning)
         torch.onnx.export(deploy, (x, sizes), str(onnx_path), opset_version=opset, input_names=INPUTS,
                           output_names=OUTPUTS, dynamic_axes={k: {0: "N"} for k in INPUTS + OUTPUTS})
     graph = onnx.load(str(onnx_path))
