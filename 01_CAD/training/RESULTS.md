@@ -334,7 +334,7 @@ openclip-vit-l-14-linear__synth - yolov8s-cls__synth top1: +0.0000 [+0.0000, +0.
 
 **YOLO 기준선.** YOLOv8s를 새 세트로 다시 학습했다(앱 학습 스크립트 기본값, 별도 환경). mAP50-95는 분포 안 1.000 [0.999, 1.000], 분포 밖 0.876 [0.859, 0.893]이다. 옛 합성 세트로만 학습한 가중치는 같은 두 세트에서 0.623과 0.304다. 옛 세트가 배치를 외우게 했다는 뜻이다. 분포 안 세트는 새로 학습한 두 모델 모두 0.999 이상이라 여전히 천장이고, 모델을 가르는 것은 분포 밖 세트다.
 
-**채택 규칙.** 두 예측 파일을 같은 재추출 이미지에서 재서 (D-FINE − YOLO)의 mAP50-95 차이와 95% 구간을 낸다. 구간 하한이 −0.02보다 크면 통과이고, 두 세트 모두 통과해야 채택한다. 묻는 것은 "YOLO보다 나은가"가 아니라 "YOLO를 내려도 손해가 없는가"다. 통과하지 못하면 val만 보고 설정을 한 번 바꾸고(계획이 미리 정한 값: 60 에폭, 학습률 5e-5), 그래도 안 되면 RT-DETRv2 R18로 간다. 여유는 넓히지 않는다. test 분할로는 에폭도 임계값도 고르지 않았다.
+**채택 규칙.** 두 예측 파일을 같은 재추출 이미지에서 재서 (D-FINE − YOLO)의 mAP50-95 차이와 95% 구간을 낸다. 구간 하한이 −0.02보다 크면 통과이고, 두 세트 모두 통과해야 채택한다. 묻는 것은 "YOLO보다 나은가"가 아니라 "YOLO를 내려도 손해가 없는가"다. 통과하지 못하면 계획이 데이터를 보기 전에 정해 둔 설정(60 에폭, 학습률 5e-5)으로 한 번 다시 학습하고, 그래도 안 되면 RT-DETRv2 R18로 간다. 다시 학습할지는 test 판정이 정한다. 설정 값, 에폭, 임계값은 test로 고르지 않았다. 여유는 넓히지 않는다.
 
 **D-FINE S 학습.** `python -m evalkit.candidates.detr_finetune --source synth_layout --model dfine-s --out DIR`. transformers 4.57.6의 구현에 COCO 가중치(개정 `f79e65b5fbb33ceb9d3ebba042955d7410c608f8`)를 올리고 분류 층만 3 클래스로 새로 만든다. 입력은 640×640으로 늘린 RGB(0~1, 평균·표준편차 없음)다. 증강은 torchvision의 `RandomPhotometricDistort`(밝기·대비·색), `RandomZoomOut`(흰 바탕, 1.0~1.5배), `RandomIoUCrop`이고 각각 확률 0.5다. 좌우 뒤집기는 표제란 위치의 뜻을 바꾸므로 뺐다. AdamW, weight decay 1e-4, 백본 학습률 1e-5, 워밍업 300 스텝 뒤 학습률 고정, 배치 8, AMP와 EMA 없음, val mAP50-95가 10 에폭 동안 오르지 않으면 멈춘다. 학습은 train 1,920장, 에폭 선택은 val 240장이다.
 
@@ -422,6 +422,7 @@ YOLO는 세로로 긴 표제란(`a2_br_stack`)에서, D-FINE S는 표제란이 �
 
 - 처음 보는 배치에서는 예측 점수가 낮아져서, 이 임계값으로는 영역의 27%를 놓친다. 잡은 것은 거의 다 맞다. val이 분포 안 프리셋뿐이라 val로 고른 임계값은 분포 안에 맞춰진다.
 - 참고로 분포 밖 세트에서 F1이 가장 큰 임계값은 D-FINE S가 0.169(정밀도 0.897, 재현율 0.941, F1 0.918), YOLO가 0.593(정밀도 0.971, 재현율 0.905, F1 0.937)이다. test에서 고른 값이라 운영 임계값으로 쓰지 않는다. 임계값을 낮추면 재현율이 돌아온다는 것만 보여 준다.
+- val에서 F1이 1.000인 임계값은 0.888부터 0.963까지다(0.887에서 오탐 하나가 생기고 0.9632에서 정탐 하나를 잃는다). 평가기는 동점이면 높은 쪽을 고르므로 0.963은 이 구간의 위쪽 끝이고, val에서 가장 낮은 정탐 점수 바로 위다. 같은 val 근거로 아래 끝(0.889)을 골랐다면 test는 F1 0.999, 분포 밖은 정밀도 0.987, 재현율 0.797, F1 0.882다. 기록한 운영 임계값은 바꾸지 않았다. 임계값 규칙을 다시 정할 때 볼 값이다.
 - 계획 7이 앱의 임계값을 정할 때 0.963을 그대로 쓰면 낯선 양식의 도면에서 영역을 놓친다. 실제 도면의 검증 세트 없이는 맞는 값을 정할 수 없다.
 
 **속도와 자원.** 전부 이 PC(RTX 4090 Laptop 16 GB, 논리 코어 32개)에서 잰 값이다.
@@ -550,8 +551,9 @@ GPU 실행기의 속도와 YOLO의 CPU 속도는 재지 않았다. 속도 비교
 - 출력 계약: `labels` int64 (N, 300), `boxes` float32 (N, 300, 4) xyxy 원본 픽셀, `scores` float32 (N, 300). NMS는 그래프에도 없고 뒤에 붙일 필요도 없다. 배치 축만 동적이고 opset 17이다. 상자가 이미지 밖으로 조금 나갈 수 있어 `to_detections`가 잘라 낸다.
 - 추론 코드: `evalkit/onnx_detect.py`는 torch와 transformers를 import하지 않는다(시험이 강제한다). `load_detector(경로)`가 곁 파일을 읽고 sha256을 대조하고, `detect(det, [PIL 이미지])`가 이미지마다 `[{"category", "bbox": [x, y, w, h], "score"}]`를 돌려준다. 기본값은 점수 0.001 이상, 이미지당 100개다. 앱은 이 모듈을 그대로 쓰거나 `to_rgb`, `preprocess_image`, `to_detections` 세 함수를 옮기면 된다.
 - 실행 환경: onnxruntime 1.32.0의 `CPUExecutionProvider`만 써 봤다. CPU에서 장당 0.4초다(읽기와 전처리 포함, 배치 8). GPU 실행기는 설치하지도 재지도 않았다.
-- 운영 임계값: val에서 고른 값은 `0.9631091952323914`다. 분포 안 test에서 F1 0.998이고, 처음 보는 배치에서는 재현율이 0.734다. 앱의 기본 임계값으로 그대로 쓰지 않는다. 실제 도면의 검증 세트가 생기면 거기서 다시 고른다. 지금 아는 것은 임계값을 낮추면 재현율이 돌아온다는 것까지다(분포 밖 test에서 0.169일 때 재현율 0.941, 정밀도 0.897. test에서 본 값이라 채택한 값이 아니다).
+- 운영 임계값: val에서 고른 값은 `0.9631091952323914`다. 분포 안 test에서 F1 0.998이고, 처음 보는 배치에서는 재현율이 0.734다. 앱의 기본 임계값으로 그대로 쓰지 않는다. 실제 도면의 검증 세트가 생기면 거기서 다시 고른다. val에서 F1이 1.000인 구간은 0.888~0.963이고 0.963은 그 위쪽 끝이다(아래 끝 0.889에서는 분포 밖 재현율 0.797). 지금 아는 것은 임계값을 낮추면 재현율이 돌아온다는 것까지다(분포 밖 test에서 0.169일 때 재현율 0.941, 정밀도 0.897. test에서 본 값이라 채택한 값이 아니다).
 - 알고 넘기는 약점: 처음 보는 배치의 부품표(AP 0.780으로 YOLO보다 0.166 낮고, 프리셋 `tl_grid`의 mAP50-95는 0.605), 실제 매뉴얼의 부품 목록 표(3장 중 0장), 치수 없는 그림을 `dimension_area`로 잡는 오탐(24장에 2개). 실도면 정량 평가는 없다. 부품표 실데이터 100장의 라벨링이 끝나면 그 출처로 `python -m evalkit.onnx_detect --out`과 `python -m evalkit.detection --pred`를 같은 방식으로 돌린다.
-- 다시 학습할 때: `python -m evalkit.candidates.detr_finetune --source synth_layout --model dfine-s --out DIR --epochs 60 --lr 5e-5 --workers 8`, 이어서 `python -m evalkit.candidates.detr_export --model-dir DIR/best --out DIR/onnx`. 같은 명령이 같은 가중치를 내지 않는다(`--seed`가 새 분류 층의 초기값을 정하지 않는다). 다시 학습하면 판정부터 다시 한다.
+- 다시 학습할 때: `python -m evalkit.candidates.detr_finetune --source synth_layout --model dfine-s --out DIR --epochs 60 --lr 5e-5 --workers 8`, 이어서 `python -m evalkit.candidates.detr_export --model-dir DIR/best --out DIR/onnx`. 같은 명령이 같은 가중치를 내지 않는다(`--seed`가 새 분류 층의 초기값을 정하지 않는다). 다시 학습하기 전에 `detr_finetune.main`에서 `load_model` 앞에 `torch.manual_seed(args.seed)`를 넣어 모델 쪽 난수도 고정한다(계획 4에서는 하지 않았다. 채택한 가중치는 고정하지 않은 코드로 학습했다). 다시 학습하면 판정부터 다시 한다.
+- 탐지를 다시 학습하게 되면 먼저 검토할 것: val이 분포 안 프리셋뿐이라 체크포인트와 임계값이 분포 안에 맞춰진다(재시도 학습은 에폭 12부터 val이 1.000이라 그 뒤 에폭을 가를 수 없었다). test의 분포 밖 프리셋과 겹치지 않는 "처음 보는 배치" 프리셋을 val에 따로 두는 방법이 있다. 마지막 검토의 권고이고 계획 4에서는 하지 않았다.
 - 다른 탐지기 후보를 잴 때: 예측 JSON만 내면 `python -m evalkit.detection --compare <후보 예측> <데이터 루트>/derived/yolo_runs/det_layout_test_preds.json --source synth_layout --margin 0.02`와, 같은 명령에 `det_layout_ood_test_preds.json`과 `--source synth_layout_ood`를 넣은 것으로 같은 판정을 한다. D-FINE S의 예측은 `derived/detr/dfine-s__synth_layout-r2/preds_{val,test,ood}.json`에 있다.
 - 데이터 루트에 새로 생긴 것(전부 git 무시): `images/synth_layout`, `images/synth_layout_ood`, `dxf/synth_layout`, `dxf/synth_layout_ood`, `labels/synth_layout_regions.coco.json`, `labels/synth_layout_ood_regions.coco.json`, `derived/det_prior/`(위치 사전분포 예측 둘), `derived/yolo_det_layout`, `derived/yolo_det_layout_ood`(YOLO용 내보내기 사본), `derived/yolo_runs` 아래의 `det_layout_*`·`det_oldfit_layout_*` 예측과 `train_det_layout.log`, `derived/detr/`(두 설정의 `best`, `onnx`, `log.jsonl`, `run.json`, 예측 파일, 학습 로그), `derived/manifest_before_plan4.json`(계획 4 전의 매니페스트 사본).
