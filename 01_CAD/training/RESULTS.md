@@ -785,7 +785,7 @@ en: -0.0030 [-0.0123, +0.0063]
 - 한국어 D는 +0.063 [+0.025, +0.099], 영어 D는 +0.021 [+0.003, +0.040]이다. 두 언어 모두 이득이 확인됐고 해가 확인된 언어는 없다.
 - 사용자에게 묻는 경우 셋(규칙 3)을 먼저 본다. 한 언어에서는 해가, 다른 언어에서는 이득이 확인된 경우가 아니다. ms-marco를 붙인 것이 bge-reranker를 붙인 것보다 우위도 아니다(둘째 비교. 한국어에서 0.065 낮고 구간이 0 아래다). 셋째 경우는 규칙 2에 해당할 때만 보는데 해당하지 않는다.
 - 규칙 1: 어느 언어에서도 해가 확인되지 않았으므로 bge-reranker-v2-m3를 둔다. 비열등과 우위도 둘 다 채운다.
-- 참고(규칙 4): 지금 앱의 리랭커(ms-marco)를 arctic에 붙이면 영어는 +0.026 [+0.004, +0.050]으로 오르고 한국어는 −0.002 [−0.007, +0.002]로 그대로다. 영어 전용 모델이라 한국어 질의에서는 하는 일이 없다.
+- 참고(규칙 4): 지금 앱의 리랭커(ms-marco)를 arctic에 붙이면 영어는 +0.026 [+0.004, +0.050]으로 오르고 한국어는 −0.002 [−0.007, +0.002]로 그대로다. 한국어에서는 차이가 보이지 않는다(구간이 0을 걸친다). 왜 그런지는 이 측정으로 가르지 못했다.
 - 참고: 지금 앱의 조합에서도 같다. `e5-small_ms-marco-minilm__hupd` − `e5-small__hupd`는 한국어 −0.005 [−0.014, +0.004], 영어 +0.065 [+0.030, +0.104]다(전체 +0.030 [+0.011, +0.050], 비열등 통과, 우위 통과).
 
 **시그모이드를 두 번 걸면.** bge-reranker의 `predict()`는 기본으로 시그모이드를 건 값을 낸다. 앱의 `core/reranker.py:134-137`은 `predict()` 결과에 시그모이드를 한 번 더 건다. ms-marco에서는 그것이 한 번이지만, 모델 이름만 bge-reranker로 바꾸면 두 번이 된다. 두 번 건 기록은 한 번 건 것보다 한국어에서 0.020 낮고 구간이 0 아래다(−0.037에서 −0.004). 영어는 구간이 0을 걸친다. 두 번 걸면 점수가 0.5~0.73 사이로 눌려서 섞을 때 리랭커의 몫이 줄어든다. 계획 7에서 모델을 바꿀 때 원점수를 받아 한 번만 걸도록 고쳐야 한다.
@@ -989,9 +989,10 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
   - 리랭커: `cross-encoder/ms-marco-MiniLM-L6-v2`에서 `BAAI/bge-reranker-v2-m3`로 바꿔서 둔다. arctic 위에서 한국어 +0.063, 영어 +0.021이다. GPU에서 질의 하나에 0.47초를 쓰므로, 켠 채로 둘지는 앱의 응답 시간을 보고 계획 7에서 정한다.
   - 한국어 질의 확장(`core/ko_en_dict.py`의 `expand_query`): 지금대로 켜 둔다. 켠 것과 끈 것의 차이를 확인하지 못했다(한국어 −0.009 [−0.039, +0.021]).
   - 최종 조합(arctic + bge-reranker, 확장 끔)은 한국어 0.620, 영어 0.789다. 지금 앱의 조합(e5-small + ms-marco)은 한국어 0.295, 영어 0.726이었다.
+  - 앱이 실제로 돌릴 구성(확장 켬, `arctic-l-v2_bge-reranker-v2-m3_koexp__hupd`)의 nDCG@10은 전체 0.700, 한국어 0.611, 영어 0.789다. 위의 확장 끈 값(전체 0.704, 한국어 0.620)과 구간이 겹쳐 차이를 읽을 수 없다.
 - 고른 모델의 계약.
-  - 임베딩: `Snowflake/snowflake-arctic-embed-l-v2.0`, 개정 `ac6544c8a46e00af67e330e85a9028c66b8cfd9a`, 1024차원, CLS 풀링(저장소의 `1_Pooling/config.json`), L2 정규화 뒤 코사인. 측정은 512 토큰에서 잘랐다. 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
-  - 리랭커: `BAAI/bge-reranker-v2-m3`, 개정 `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e`. 원점수에 시그모이드를 한 번 걸고, 임베딩 상위 30건에 `0.7 × 리랭커 + 0.3 × 코사인`. 측정은 512 토큰에서 잘랐다. 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
+  - 임베딩: `Snowflake/snowflake-arctic-embed-l-v2.0`, 개정 `ac6544c8a46e00af67e330e85a9028c66b8cfd9a`, 1024차원, CLS 풀링(저장소의 `1_Pooling/config.json`), L2 정규화 뒤 코사인. 측정은 512 토큰에서 잘랐다(`evalkit/text_models.py:9, 115`의 `max_seq_length = 512`). arctic 저장소에는 `sentence_bert_config.json`이 없어서 앱이 그대로 읽으면 토크나이저 한계 8,192 토큰이 쓰인다. 앱도 임베더에 `max_seq_length = 512`를 준다. 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
+  - 리랭커: `BAAI/bge-reranker-v2-m3`, 개정 `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e`. 원점수에 시그모이드를 한 번 걸고, 임베딩 상위 30건에 `0.7 × 리랭커 + 0.3 × 코사인`. 측정은 512 토큰에서 잘랐다. 앱의 식은 다르다. 0.3을 하이브리드 점수(이미지+텍스트+GNN)에 걸고(`core/reranker.py:139-154`, `config/settings.py:117`) 후보는 하이브리드 순위의 `top_k × 3`이다(`core/pipeline.py:928, 940-941`). 측정은 텍스트 코사인만으로 했고 앱의 식은 이 측정으로 잰 것이 아니다. 이 측정을 근거로 앱의 식을 코사인으로 바꾸지 않는다. 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
   - 접두어 규칙(네 모델):
 
 | 모델 | 질의 앞 | 문서 앞 |
@@ -1005,7 +1006,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
   - `core/embeddings.py:208-` `TextEmbedder`: 접두어를 모델별 규칙으로 바꾼다. 지금의 `_E5_PREFIXES`(218줄)는 모델 이름이 `intfloat/e5-`나 `intfloat/multilingual-e5-`로 시작할 때만 접두어를 붙인다. 이름만 arctic으로 바꾸면 질의에 `query: `가 붙지 않는다. arctic 저장소의 설정에는 `prompts: {"query": "query: "}`가 있지만 `default_prompt_name`이 null이라 저절로 붙지도 않는다. arctic은 질의에만 `query: `를 붙이고 문서(`embed_passage`)에는 아무것도 붙이지 않는다. 주석의 "384차원"도 고친다.
   - `config/settings.py:71` `text_embedding_model`을 실제로 연결한다. 설정값은 있는데 `TextEmbedder()`를 인자 없이 만드는 곳이 다섯 군데라 기본값(e5-small)이 쓰인다: `core/pipeline.py:212`, `core/benchmark.py:316`, `scripts/enhance_embeddings.py:115`, `scripts/rebuild_embeddings.py:147`, `scripts/reindex_embeddings.py:130`. 모델 이름이 박힌 곳이 더 있다: `core/embeddings.py:220`(기본 인자), `scripts/preload_models.py:26-29`.
   - `core/reranker.py:134-137`: `predict(pairs, activation_fct=torch.nn.Identity())`로 원점수를 받아 시그모이드를 한 번만 건다. 지금 코드는 `predict(pairs)`의 결과에 시그모이드를 건다. ms-marco는 기본 출력이 원점수라 한 번이지만, bge-reranker는 기본 출력에 이미 시그모이드가 걸려 있어서 모델 이름만 바꾸면 두 번 걸린다. 두 번 건 기록은 한 번 건 것보다 한국어 nDCG@10이 0.020 낮았다(−0.037에서 −0.004).
-  - 리랭커 이름이 적힌 곳: `config/settings.py:116`, `core/pipeline.py:193`, `core/reranker.py:44`. 셋 다 옛 이름 `cross-encoder/ms-marco-MiniLM-L-6-v2`다. `core/reranker.py:62`는 `CrossEncoder`에 `max_length`를 주지 않는다. 두 새 모델의 토크나이저 한계는 8,192 토큰이라, 측정과 맞추려면 512를 준다(앱의 글은 OCR 300~500자라 평소에는 닿지 않는다).
+  - 리랭커 이름이 적힌 곳: `config/settings.py:116`, `core/pipeline.py:193`, `core/reranker.py:44`와 7줄 docstring("사용 모델: …(22MB, 빠름)"). 모두 옛 이름 `cross-encoder/ms-marco-MiniLM-L-6-v2`다. `core/reranker.py:62`는 `CrossEncoder`에 `max_length`를 주지 않는다. 두 새 모델의 토크나이저 한계는 8,192 토큰이라, 측정과 맞추려면 512를 준다(앱의 글은 OCR 300~500자라 평소에는 닿지 않는다).
   - `core/reranker.py:74-100` `_build_document_text`: 리랭커 문서 글 맨 앞에 카테고리명을 넣는다. `core/pipeline.py:370-393` `_build_rich_text`: 색인하는 글이 OCR + 카테고리명 + 카테고리 키워드다. 설계 6.5대로 OCR + 출처 메타데이터(특허는 제목·초록)로 바꾸고 카테고리명과 키워드는 뺀다. `core/pipeline.py:919-921`은 질의에 카테고리 키워드를 붙인다. 함께 비울 것: `app/data/category_keywords.json`, `CATEGORY_MATERIAL_MAP`(`core/pipeline.py:39`), `core/category_prompts.py`. 이 계획의 수치는 전부 이런 보강 없이 잰 값이다.
   - 그대로 두면 되는 것: 질의 확장은 임베딩에 넣는 질의에만 쓰고(`core/pipeline.py:912-913`) 리랭커에는 원래 질의를 준다(`core/pipeline.py:941`). 측정도 그렇게 했다.
   - 차원이 384에서 1024로 바뀐다. 텍스트 컬렉션(`core/vector_store.py:49-52`, 이름은 `<chroma_collection_name>_text`이고 기본은 `drawings_text`)을 다시 만들어야 한다. 컬렉션 메타데이터에 모델 이름과 개정을 넣는다(계획 3의 인계와 같다). 문서 쪽 접두어가 `passage: `에서 없음으로 바뀌므로 옛 임베딩을 섞어 쓸 수 없다.
@@ -1014,12 +1015,12 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
   - 크기와 속도: 두 모델 모두 2.27 GB다(지금은 0.47 GB와 0.09 GB). GPU에서 arctic은 질의 하나 5 ms, 문서 3,930건 33~38초였다. CPU 속도와 GPU 메모리는 재지 않았다.
 - 재지 못한 것.
   - 한국어 문서. 말뭉치가 영어뿐이라 한국어 질의의 수치는 전부 "한국어로 영어 문서 찾기"다.
-  - OCR 글이 든 문서. 앱이 실제로 색인하는 짧고 깨진 글에서 순위가 같을지는 모른다. 합성 도면의 글로 하는 평가도 하지 않았다(매니페스트에 글이 없다). OCR 글이 생기면 `meta/<출처>.jsonl` 형식(`doc_id`, `title`, `abstract`, `ipc`)으로 넣고 `evalkit/textgold.py`의 `TEXT_SOURCES`에 출처 이름을 더해 같은 평가기로 잰다.
+  - OCR 글이 든 문서. 앱이 실제로 색인하는 짧고 깨진 글에서 순위가 같을지는 모른다. 합성 도면의 글로 하는 평가도 하지 않았다(매니페스트에 글이 없다). OCR 글이 생기면 `meta/<출처>.jsonl` 형식(`doc_id`, `title`, `abstract`, `ipc`)으로 넣고 `evalkit/textgold.py`의 `TEXT_SOURCES`에 출처 이름을 더해 같은 평가기로 잰다. `load_meta_corpus`(142~143줄)의 `except KeyError`는 `try` 안에서 난 모든 `KeyError`(행에 키가 없는 경우 포함)를 "알 수 없는 IPC 분류"로 보고하므로, 출처를 더할 때 오류 메시지가 원인을 잘못 가리킬 수 있다. 그때 좁힌다.
   - 같은 카테고리 안의 세부 순서. 리랭커의 본래 일이지만 정답셋이 카테고리 수준이다.
   - USPTO 실데이터. `--source uspto`는 여전히 "보류"를 낸다.
   - BGE-M3의 torch 값. ONNX 파일로만 쟀다.
   - e5-small 위에서 질의 확장이 돕는지, 리랭커의 CPU 속도, 후보 수 30과 가중 0.7 말고 다른 값.
-- 알고 넘기는 약점: 한국어 `brakes`, `clutches_couplings`, `gears`, `wheels` 질의는 최종 조합에서도 0.28~0.40이다. 한국어 brakes 질의 `ko:026`은 arctic을 쓴 다섯 조합 모두에서 0점이고, `ko:027`은 bge-reranker를 붙인 세 조합에서 0점이다. 정답셋의 질의 글을 실제 문서와 대조해 본 적이 없어서, 모델의 한계인지 질의의 문제인지 가르지 못했다.
+- 알고 넘기는 약점: 한국어 `brakes`, `clutches_couplings`, `gears`, `wheels` 질의는 최종 조합에서도 0.28~0.40이다(확장을 켠 기록에서는 한국어 brakes 0.266, gears 0.354, wheels 0.422, clutches_couplings 0.525라 이 범위를 벗어나는 것이 있다). 한국어 brakes 질의 `ko:026`은 arctic을 쓴 다섯 조합 모두에서 0점이고, `ko:027`은 bge-reranker를 붙인 세 조합에서 0점이다. 정답셋의 질의 글을 실제 문서와 대조해 본 적이 없어서, 모델의 한계인지 질의의 문제인지 가르지 못했다.
 - 닫지 못한 것: MS MARCO 약관(비상업 연구용 데이터)이 그것으로 학습한 가중치에 어디까지 미치는가. 법률 판단이라 닫지 못했다. 고른 리랭커 bge-reranker-v2-m3는 BGE-M3에서 출발했고 BGE-M3의 학습 자료 목록에 MS MARCO가 있으므로 여기에 해당한다. 고른 임베딩 arctic은 모델 카드가 학습 데이터를 밝히지 않아 해당하는지 모른다("없다"가 확인된 것이 아니다). 바꾸기 전의 두 모델(e5-small, ms-marco 리랭커)도 해당하므로 이 결정으로 새로 생긴 문제는 아니다. 확인한 것은 배포자가 가중치에 Apache-2.0을 명시했다는 데까지다.
 - 같은 기록으로 판정만 다시 하는 법. 다시 잴 필요가 없다.
   - 임베딩 순서를 바꾼다(예: Qwen3 먼저). arctic과 Qwen3는 서로 우위가 아니므로 먼저 둔 쪽이 남는다.
