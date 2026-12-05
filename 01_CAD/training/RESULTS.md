@@ -870,7 +870,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
 
 **결론.** 이 절의 수치는 모두 합성 데이터만으로 잰 값이다.
 
-앱의 구조 채널 인코더(GIN)를 합성 DXF로 다시 학습했다. 표준 분할에서는 학습한 모델과 학습하지 않은 무작위 초기값이 모두 P@5 1.000 [1.000, 1.000]이고 차이가 0이다. 표준 분할은 천장이라 학습이 더한 것을 이 분할로는 볼 수 없다. 유형 보류 분할에서는 학습한 쪽이 P@5 0.449, 무작위 초기값이 0.377로 0.072 높지만, 차이의 구간이 [−0.099, +0.315]로 0을 걸쳐 학습의 이득을 확인하지 못했다. 해가 확인된 것도 아니다(상한이 0보다 크다). 그래서 "학습한 가중치를 쓸지" 규칙에 걸리지 않고, 넘길 가중치의 후보는 GIN의 표준·seed 0 가중치다. GINE와의 비교는 "GINEConv 비교" 절에 있고, 거기서 GIN을 유지했다. 관문 G1과 G2는 통과했고, G3은 "표준 분할은 천장"이다.
+앱의 구조 채널 인코더(GIN)를 합성 DXF로 다시 학습했다. 표준 분할에서는 학습한 모델과 학습하지 않은 무작위 초기값이 모두 P@5 1.000 [1.000, 1.000]이고 차이가 0이다. 표준 분할은 천장이라 학습이 더한 것을 이 분할로는 볼 수 없다. 유형 보류 분할에서는 학습한 쪽이 P@5 0.449, 무작위 초기값이 0.377로 0.072 높지만, 차이의 구간이 [−0.099, +0.315]로 0을 걸쳐 학습의 이득을 확인하지 못했다. 해가 확인된 것도 아니다(상한이 0보다 크다). 그래서 "학습한 가중치를 쓸지" 규칙에 걸리지 않고, 규칙대로 고른 후보는 GIN의 표준·seed 0 가중치다. 다만 계획에 없던 사후 관찰에서 이 후보 파일은 유형 보류와 같은 질의에서 무작위 초기값보다 낮았고(아래 한계의 "사후 관찰" 항목), 이 가중치를 쓸지는 정해지지 않았다(사용자가 정한다). GINE와의 비교는 "GINEConv 비교" 절에 있고, 거기서 GIN을 유지했다. 관문 G1과 G2는 통과했고, G3은 "표준 분할은 천장"이다.
 
 **그래프.** 매니페스트의 `synth` 행 가운데 라벨이 있는 2,600행의 DXF로 만든다. SHEET 레이어의 엔티티를 빼고, 그 밖은 앱 빌더 그대로다(k-NN 8, 끝점 허용 오차 0.01). `dxf_path`가 없는 행, 읽지 못하는 DXF, SHEET를 빼고 남는 엔티티가 0개인 DXF는 오류로 멈춘다. 이번 측정에서 멈춘 행은 없다.
 
@@ -894,7 +894,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
 | 학습 라벨 | 유형(`raw_label`) |
 | 손실, 최적화 | SupCon 온도 0.07, AdamW lr 1e-3·weight decay 1e-4, cosine, 기울기 자르기 1.0, 노이즈 증강 0.01 |
 | 배치, 에폭당 표본 | 256, `min(n, max(512, 0.3 × n))` |
-| hard negative | 비율 0.3, k 32, 5번째 에폭부터 5에폭마다 갱신 |
+| hard negative | 비율 0.3, k 32, 에폭 번호 5(0부터 세므로 여섯째 에폭)부터 5에폭마다 갱신 |
 | 에폭 | 200, 조기 종료 없음, 마지막 에폭의 가중치 |
 | seed | 0, 1, 2. 수치는 질의별 평균 |
 | 장치 | CPU, `torch.set_num_threads(1)` |
@@ -970,9 +970,9 @@ G1의 손실(`train_log.json`의 `epochs[i].loss`, 에폭 200개):
 | hob-s1 | 1,440 | 3.9671 | 3.3192 | 3.3352 |
 | hob-s2 | 1,440 | 3.9849 | 3.3169 | 3.3301 |
 
-**학습한 가중치를 쓸지.** (`gin__synth-lfo` − `gin-untrained__synth-lfo`)의 P@5 상한은 +0.315로 0보다 크다. 규칙에 걸리지 않는다. 계획 7에 넘길 후보는 GIN 표준·seed 0 가중치다. GINE는 채택하지 않아서("GINEConv 비교" 절) 이 규칙을 GINE에 다시 적용하는 비교는 돌리지 않았다.
+**학습한 가중치를 쓸지.** (`gin__synth-lfo` − `gin-untrained__synth-lfo`)의 P@5 상한은 +0.315로 0보다 크다. 적어 둔 규칙은 걸리지 않았다. 계획 7에 넘길 후보는 GIN 표준·seed 0 가중치다. 다만 다른 비교(표준 모델을 유형 제외 구성으로 본 사후 관찰)에서는 학습한 쪽이 낮았고 차이의 상한이 0이다. 자세한 것은 아래 한계의 "사후 관찰" 항목에 있다. GINE는 채택하지 않아서("GINEConv 비교" 절) 이 규칙을 GINE에 다시 적용하는 비교는 돌리지 않았다.
 
-**체크포인트.** `<데이터 루트>/derived/gnn/gin/std-s0/gnn_encoder.pt`, 756,818 B, sha256 `6d9358d7912a1570b262e01f42bd559578564f0f2b890d08bb0b37f81431a48c`. `train_log.json`의 `checkpoint_sha256`과 파일을 직접 해시한 값이 같다. git 밖이다.
+**체크포인트**(규칙대로 고른 후보, 쓸지는 정해지지 않음). `<데이터 루트>/derived/gnn/gin/std-s0/gnn_encoder.pt`, 756,818 B, sha256 `6d9358d7912a1570b262e01f42bd559578564f0f2b890d08bb0b37f81431a48c`. `train_log.json`의 `checkpoint_sha256`과 파일을 직접 해시한 값이 같다. git 밖이다.
 
 **걸린 시간**(CPU, 스레드 1개).
 
@@ -990,7 +990,34 @@ G1의 손실(`train_log.json`의 `epochs[i].loss`, 에폭 200개):
 
 - 합성 데이터만이라 실제 도면보다 쉽게 나올 수 있다(설계 6.6). 합성 도면은 유형마다 노드 수가 거의 고정이다.
 - **조건이 같지 않다.** 이미지 인코더(OpenCLIP)는 합성 도면으로 학습한 적이 없다. 구조 쪽 벌 모델은 합성 유형 9개로 지도 학습했고, 그 가운데 질의와 같은 카테고리의 형제 유형이 들어 있다. 구조 쪽이 유리한 조건이다.
-- **넘기는 가중치의 값이 아니다.** 계획 7에 넘기는 가중치(표준·seed 0)는 유형 13개를 모두 봤다. 유형 보류 수치는 "같은 방법으로 학습한 모델이 본 적 없는 유형에서 얼마나 하는가"의 추정이다.
+- **넘기는 가중치의 값이 아니다.** 계획 7에 넘길 후보 가중치(표준·seed 0)는 유형 13개를 모두 봤다. 유형 보류 수치는 벌 안에서 유형과 카테고리가 1:1인 라벨로 학습한 모델의 추정이다. 넘기는 가중치는 형제 유형을 서로 밀어내도록 학습했으므로 이 추정이 그대로 옮겨 가지 않는다.
+- **사후 관찰: 후보 파일은 유형 제외 구성에서 무작위 초기값보다 낮았다.** 계획에 없던 측정이고, 전체 검토에서 나왔고, 기록 파일로 남기지 않았다(아래 재현 명령은 메모리에서만 채점한다). 표준 폴더의 임베딩(`<구조>/std-s<seed>/emb.npz`)을 유형 보류 기록과 같은 질의 160개, 같은 색인 구성(질의의 유형을 색인에서 뺀다), 같은 관련성(카테고리)으로 채점했다. 우연 수준 P@5는 0.083이다. 합성 데이터만이다.
+
+  | 모델(표준 폴더), P@5 | seed 0 | seed 1 | seed 2 | seed 평균 |
+  |---|---|---|---|---|
+  | GIN 학습 (seed 0이 후보 파일) | 0.000 | 0.000 | 0.255 | 0.085 |
+  | GIN 무작위 초기값 | 0.370 | 0.280 | 0.480 | 0.377 |
+  | GINE 학습 | 0.250 | 0.000 | 0.278 | 0.176 |
+
+  - 학습한 GIN − 무작위 초기값 GIN(카테고리 재추출 구간): seed 평균 P@5 −0.2917 [−0.5833, +0.0000], mAP@10 −0.2857 [−0.5713, +0.0000]. seed 0 하나의 P@5는 −0.3700 [−0.7400, +0.0000]이고, seed 0의 학습한 쪽은 네 카테고리 모두 P@5 0점이다(mAP@10 0.0005). seed 평균의 카테고리별 P@5 차이는 brackets 0, flanges −0.593, shafts 0, valves −0.573이다.
+  - 상한이 정확히 0인 이유: brackets와 shafts는 두 모델 모두 0점이고 나머지 두 카테고리의 차이는 음수다. 카테고리 넷을 다시 뽑을 때 이 둘만 뽑히는 확률은 1/16이고(같은 난수로 2,000번 가운데 106번, 5.3%), 2.5%보다 커서 97.5 백분위가 0이 된다.
+  - 학습 라벨은 유형(`raw_label`)이고 관련성은 카테고리다. 그래서 표준 모델은 같은 카테고리의 형제 유형(adapter와 flange, valve와 valve_body 등)을 SupCon의 음성으로 놓고 학습했고, 벌 모델은 벌 안에서 유형과 카테고리가 1:1이라 그런 쌍이 없었다. 이것이 낮은 점수의 원인이라는 것은 검토에서 나온 설명이고, 따로 실험해 확인하지 않았다.
+  - 무게: 계획에 없던 비교이고, 카테고리가 4개뿐이며 그 가운데 둘은 두 모델 모두 늘 0점이다. 상한이 0에 닿아 학습한 쪽이 낮다고 확인한 것도 아니다. 사전에 정한 비교("학습한 가중치를 쓸지")와 같은 무게로 읽지 않는다. 다만 후보 파일이 유형 보류 질의에서 무작위 초기값보다 나았다는 측정은 없다.
+  - 재현(`01_CAD/training`에서. 기록을 쓰지 않는다):
+
+    ```
+    PYTHONUTF8=1 ../.venv/Scripts/python -c "
+    from cadset.manifest import ManifestIndex
+    from evalkit.candidates.gnn_train import run_dir
+    from evalkit.retrieval import evaluate_retrieval, load_embeddings
+    ix = ManifestIndex.load(); root = ix.root / 'derived' / 'gnn'
+    for arch in ('gin-untrained', 'gin', 'gine'):
+        for s in (0, 1, 2):
+            r = evaluate_retrieval(ix, 'synth', load_embeddings(run_dir(root, arch, 'none', s) / 'emb.npz'), name='x', model='m', config={}, notes='', date='2026-12-06', leave_family_out=True)
+            print(arch, s, r.summary['p_at_5'][0], r.summary['ap_at_10'][0])"
+    ```
+
+    차이와 구간은 seed마다 낸 기록을 `evalkit.structure_runs.seed_mean`으로 평균 내고 `evalkit.runs.compare_runs(a, b, metric)`에 넣어 구했다. 그 스크립트는 저장소에 없다.
 - 유형 보류의 구간은 카테고리 4개를 다시 뽑은 거친 근사다.
 - seed 평균 기록의 구간은 질의(또는 카테고리)를 다시 뽑은 것이고, 학습 seed의 변동은 들어 있지 않다. seed의 변동은 `config.per_seed`로만 본다. 유형 보류에서 seed별 P@5는 무작위 초기값이 0.280~0.480, 학습한 쪽이 0.409~0.469다.
 - 옛 문서의 GNN 수치(R@5 0.765)와는 견주지 않는다. 데이터, 분할, 지표가 다르다.
@@ -1084,7 +1111,7 @@ gine__synth-lfo - gin__synth-lfo ap_at_10: -0.0511 [-0.1533, +0.0000] (카테고
 - 규칙 2(A가 성립하는데 D_lfo의 P@5 상한 < 0, 또는 B가 성립하는데 D_std의 P@5 상한 < 0): A와 B가 모두 거짓이라 해당하지 않는다.
 - 규칙 3: 해당한다. GIN을 유지하고 "차이를 확인하지 못함"으로 적는다.
 
-GINE를 채택하지 않았으므로 "학습한 가중치를 쓸지" 규칙은 GINE에 다시 적용하지 않았다(`--compare gine__synth-lfo gin-untrained__synth-lfo`를 돌리지 않았다). 계획 7에 넘길 후보는 "구조 채널 기준" 절의 판정대로 GIN 표준·seed 0 가중치다.
+GINE를 채택하지 않았으므로 "학습한 가중치를 쓸지" 규칙은 GINE에 다시 적용하지 않았다(`--compare gine__synth-lfo gin-untrained__synth-lfo`를 돌리지 않았다). 계획 7에 넘길 후보는 "구조 채널 기준" 절의 판정대로 GIN 표준·seed 0 가중치이고, 쓸지는 정해지지 않았다(그 절 한계의 "사후 관찰" 항목).
 
 **학습 손실**(`train_log.json`의 `epochs[i].loss`, 에폭 200개):
 
@@ -1170,7 +1197,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth-lfo g
 - `results/runs`의 기록은 30개다(계획 4까지 21개, 계획 5가 9개). 앞의 21개는 바뀌지 않았다(`git diff --stat 9434d41 -- results/runs`가 새 파일 9개만 낸다). 매니페스트도 그대로다(계획 5는 행을 더하지 않았다).
 - 계획 6 뒤: `training` 테스트는 922개가 통과한다(같은 명령, 경고 없음, 177초, 2026-12-06). 앱 쪽 `tests/test_gnn.py`는 30개가 통과한다(`01_CAD/app`에서 `../.venv/Scripts/python -m pytest tests/test_gnn.py`).
 - 계획 6 뒤 `results/runs`의 기록은 36개다(계획 5까지 30개, 계획 6이 구조 채널 6개). 앞의 30개는 바뀌지 않았다(`git diff --stat f207f41 -- 01_CAD/training/results/runs`가 새 파일 6개만 낸다). 매니페스트 sha256은 위의 `6f611761…`와 같다(계획 6은 행을 더하지 않았다).
-- 계획 7에 넘기는 구조 채널 체크포인트(GIN 표준·seed 0, 합성 데이터로 학습): `<데이터 루트>/derived/gnn/gin/std-s0/gnn_encoder.pt`, 756,818 B, sha256 `6d9358d7912a1570b262e01f42bd559578564f0f2b890d08bb0b37f81431a48c`.
+- 계획 7에 넘길 구조 채널 체크포인트(GIN 표준·seed 0, 합성 데이터로 학습. 규칙대로 고른 후보, 쓸지는 정해지지 않음): `<데이터 루트>/derived/gnn/gin/std-s0/gnn_encoder.pt`, 756,818 B, sha256 `6d9358d7912a1570b262e01f42bd559578564f0f2b890d08bb0b37f81431a48c`.
 
 ### 보류
 
@@ -1318,45 +1345,67 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth-lfo g
   - 표준 분할에서는 학습하지 않은 GIN, 학습한 GIN, GINE가 모두 P@5 1.000 [1.000, 1.000]이다. 이 분할은 천장이라 구조 인코더를 가르지 못한다.
   - 유형 보류 분할에서 GINE − GIN은 P@5 −0.052 [−0.155, +0.000]이다. 구간이 0을 포함한다.
   - 근거 표와 비교 출력은 "구조 채널 기준"과 "GINEConv 비교" 절에 있다.
-- 넘기는 가중치: 학습한 GIN의 표준·seed 0.
+- 결정: 넘기는 가중치는 정해지지 않았다. 사용자가 정한다.
+  - 계획의 규칙대로면 `gin/std-s0/gnn_encoder.pt`였다. 그 규칙("학습한 가중치를 쓸지")은 글자대로는 걸리지 않았다. 사전에 정한 비교(`gin__synth-lfo` − `gin-untrained__synth-lfo`)의 P@5는 +0.072 [−0.099, +0.315]이고 상한이 0 이상이다.
+  - 그러나 사후 관찰(아래 "채널 가중치를 정할 때 볼 유형 보류 수치"의 한계)에서 그 파일은 유형 제외 구성의 같은 질의 160개에서 P@5 0.000으로, 무작위 초기값 0.370보다 낮았다(합성 데이터만).
+  - 선택지(문서는 고르지 않는다):
+    1. 그 파일을 이 단서와 함께 그대로 쓴다.
+    2. 계획 7이 표준 모델을 카테고리 라벨로 다시 학습한다. 측정 전에 설정과 규칙을 먼저 정한다. `evalkit/candidates/gnn_train.py`의 라벨(`labels = [rows[i].raw_label ...]`, 264줄)을 바꾸는 작은 수정이 필요하다. 이번 GIN 표준 모델 하나의 로그 `seconds`(학습과 임베딩)는 65.7~89.2초였다(CPU, 스레드 1개).
+    3. 학습한 가중치를 넘기지 않는다(무작위 초기값으로 두거나 구조 채널을 끈다).
+- 규칙대로 고른 후보 가중치(쓸지는 위 결정에 달렸다): 학습한 GIN의 표준·seed 0.
   - 위치: `<데이터 루트>/derived/gnn/gin/std-s0/gnn_encoder.pt`(이 저장소에서는 `01_CAD/datasets/derived/gnn/gin/std-s0/gnn_encoder.pt`), 756,818 B, sha256 `6d9358d7912a1570b262e01f42bd559578564f0f2b890d08bb0b37f81431a48c`. 같은 폴더 `train_log.json`의 `checkpoint_sha256`과 파일을 직접 해시한 값이 같다(2026-12-06에 다시 확인). git 밖이다.
   - 학습: train 2,080행, 유형 13개 전부, 200에폭, 고정 설정은 "구조 채널 기준" 절. 관문 G2에서 같은 seed로 다시 학습한 임베딩과 체크포인트 sha256이 비트 단위로 같았다.
-  - "학습한 가중치를 쓸지" 규칙에 걸리지 않았다. (`gin__synth-lfo` − `gin-untrained__synth-lfo`)의 P@5는 +0.072 [−0.099, +0.315]이고 상한이 0 이상이다.
   - 형식: `torch.save`로 쓴 dict이고 키는 셋이다(`evalkit/candidates/gnn_train.py`의 `run_one`). `model_state_dict`는 앱 `GINEncoder`(in 14, hidden 128, out 256, 4층)의 state_dict다. `config`는 `arch` "gin", `in_channels` 14, `hidden_channels` 128, `out_channels` 256, `num_layers` 4, `k_neighbors` 8, `exclude_layers` ["SHEET"], `layer_hash` "crc32", `seed` 0, `holdout` "none", `epochs` 200이다. `categories`는 학습한 유형 13개의 이름(정렬)이다. 앱은 `model_state_dict`만 읽고 나머지 둘은 읽지 않는다(`core/gnn.py:524`, `scripts/register_gnn_embeddings.py:119`).
-  - 두는 법: 앱의 `gnn_model_path`(`config/settings.py:104`, 기본 `./models/gnn_encoder.pt`, 앱을 띄우는 폴더 기준 상대 경로)에 이 파일을 복사하고 sha256을 대조한다. 지금 `01_CAD/app/models/`에는 `.gitkeep`만 있어서 앱은 구조 채널을 "모델 파일 없음 (비활성)"으로 끈다(`core/pipeline.py:275-289`). 앱에는 GNN 체크포인트의 sha256을 대조하는 설정이 없다(탐지기에는 `yolo_det_sha256`이 있다).
-- 해시 버그는 이 계획에서 고쳤다(커밋 `8832020`). 레이어 특징이 프로세스마다 달라지는 Python `hash()`를 쓰던 것을 `zlib.crc32`로 바꿨다(`core/gnn.py:282`). 넘기는 가중치와 기록 여섯은 고친 코드로 냈다. 고치기 전 코드로 학습한 가중치나 만든 구조 임베딩(벡터 DB의 GNN 컬렉션, 옛 그래프 캐시)이 어딘가 남아 있으면 쓸 수 없다. 버리고 넘기는 가중치로 다시 만든다.
+  - 두는 법(쓰기로 정하면): 앱의 `gnn_model_path`(`config/settings.py:104`, 기본 `./models/gnn_encoder.pt`, 앱을 띄우는 폴더 기준 상대 경로)에 이 파일을 복사하고 sha256을 대조한다. 지금 `01_CAD/app/models/`에는 `.gitkeep`만 있어서 앱은 구조 채널을 "모델 파일 없음 (비활성)"으로 끈다(`core/pipeline.py:275-289`). 앱에는 GNN 체크포인트의 sha256을 대조하는 설정이 없다(탐지기에는 `yolo_det_sha256`이 있다).
+- 해시 버그는 이 계획에서 고쳤다(커밋 `8832020`). 레이어 특징이 프로세스마다 달라지는 Python `hash()`를 쓰던 것을 `zlib.crc32`로 바꿨다(`core/gnn.py:282`). 후보 가중치와 기록 여섯은 고친 코드로 냈다. 고치기 전 코드로 학습한 가중치나 만든 구조 임베딩(벡터 DB의 GNN 컬렉션, 옛 그래프 캐시)이 어딘가 남아 있으면 쓸 수 없다. 버리고 쓰기로 정한 가중치로 다시 만든다.
 - 앱에서 고칠 곳과 이유. 이 계획은 앱 코드를 위 해시 한 곳(과 그 시험)만 고쳤다.
-  - SHEET 제외 정책: 앱 `DXFGraphBuilder`(`core/gnn.py:60-72`의 `__init__`과 그 아래 `parse_dxf`)는 레이어를 거르지 않는다. 넘기는 가중치는 SHEET 레이어의 엔티티를 뺀 그래프로 학습했다(`evalkit/structure.py:16, 47-52`). 합성 도면을 색인할 때는 앱도 같은 제외를 해야 측정과 같은 그래프가 들어간다. 실제 DXF에는 "도면 틀은 SHEET 레이어에 있다"는 약속이 없어서, 실제 도면에 무엇을 뺄지는 계획 7이 정한다. 엔티티가 하나도 없을 때 앱은 더미 노드 하나짜리 그래프를 돌려주고(`core/gnn.py:369-376`), 측정 도구는 오류로 멈췄다. 이것도 정책을 정할 때 함께 본다.
+  - SHEET 제외 정책: 앱 `DXFGraphBuilder`(`core/gnn.py:60-72`의 `__init__`과 그 아래 `parse_dxf`)는 레이어를 거르지 않는다. 후보 가중치는 SHEET 레이어의 엔티티를 뺀 그래프로 학습했다(`evalkit/structure.py:16, 47-52`). 합성 도면을 색인할 때는 앱도 같은 제외를 해야 측정과 같은 그래프가 들어간다. 제외는 `parse_dxf` 단계, 곧 bbox와 k-NN을 계산하기 전에 해야 한다. 노드 특징 8~10번(0부터 센 중심 x, 중심 y, 크기, `core/gnn.py:269-273`)은 bbox로 정규화되고 엣지는 모두 남긴 엔티티에서 나오므로, `build_graph` 뒤에 SHEET 노드를 지우면 오류 없이 다른 그래프가 된다. 측정 도구의 비교는 레이어 이름의 대소문자를 가린다(`evalkit/structure.py:49`, `e.layer not in EXCLUDE_LAYERS`). DXF의 레이어 이름은 대소문자를 가리지 않으므로 "sheet" 같은 표기는 이 비교로 빠지지 않는다. 앱에서 정책을 정할 때 함께 본다. 실제 DXF에는 "도면 틀은 SHEET 레이어에 있다"는 약속이 없어서, 실제 도면에 무엇을 뺄지는 계획 7이 정한다. 엔티티가 하나도 없을 때 앱은 더미 노드 하나짜리 그래프를 돌려주고(`core/gnn.py:369-376`), 측정 도구는 오류로 멈췄다. 이것도 정책을 정할 때 함께 본다.
   - 읽기 실패를 삼킨다: `GNNEmbedder._init_model`(`core/gnn.py:510-534`)은 체크포인트를 읽다 실패하면 경고만 남기고(`core/gnn.py:527-528`) 무작위 초기값으로 돈다. 파이프라인은 파일이 있기만 하면 임베더를 만든다. 그래서 `gnn_model_path`에 맞지 않는 파일을 두면 검색은 돌지만 구조 점수가 조용히 무작위 초기값의 것이 된다. 실패하면 멈추게 하거나 채널을 끄고, sha256을 대조한다.
   - `gnn_k_neighbors`(`config/settings.py:108`, 지금 8)는 학습 값 8(체크포인트 `config.k_neighbors`)과 같아야 한다. 앱은 이 값을 체크포인트와 대조하지 않는다. `scripts/rebuild_embeddings.py:155-158`은 `--gnn-k-neighbors`(기본 8, 59줄)를 넘기고, `scripts/register_gnn_embeddings.py:114`는 8을 코드에 박아 둔다.
   - `scripts/register_gnn_embeddings.py`의 옛 전제: DXF 폴더 기본값이 `../data/MiSUMi_data`, `../data/Unit_bearing_dxf`다(35-38줄). 옛 학습 스크립트가 만든 그래프 캐시(`--cache-dir` 기본 `/tmp/gnn_cache_ssd`, 40줄)를 옛 경로 형식과 md5로 찾아(124-142줄) `weights_only=False`로 읽는다(170줄). 그 캐시는 해시 버그를 고치기 전에 SHEET 제외 없이 만든 그래프라 쓸 수 없다. 캐시가 없을 때는 앱 빌더로 바로 짓는데(172줄) 여기에도 SHEET 제외가 없다.
-  - 옛 GNN 수치가 주석과 문서에 남아 있다: `config/settings.py:107`(`gnn_weight` 0.3 옆 주석), `README.md:82, 95, 360, 395, 547`. 데이터, 분할, 지표가 이 계획과 달라서 이 계획의 수치로 바꿔 적을 수 없다. 지우거나 출처를 밝혀 고친다. `gnn_weight` 0.3이라는 값 자체도 그 옛 수치를 근거로 둔 것이다.
+  - 옛 GNN 수치가 주석과 문서에 남아 있다: `config/settings.py:107`(`gnn_weight` 0.3 옆 주석), `README.md:82, 95, 360, 395, 547`. 데이터, 분할, 지표가 이 계획과 달라서 이 계획의 수치로 바꿔 적을 수 없다. 지우거나 출처를 밝혀 고친다. `gnn_weight` 0.3의 근거는 코드에 없다. 같은 줄 주석에 옛 수치가 달려 있을 뿐이다.
   - GINE는 채택하지 않았다. 앱의 인코더 클래스는 그대로 쓴다. `gine/` 폴더의 체크포인트는 지금 앱이 읽지 못한다(state_dict에 앱 `GINEncoder`에 없는 `convs.<i>.lin.weight`, `convs.<i>.lin.bias`가 있다). 앱은 읽기에 실패하면 오류 없이 무작위 초기값으로 돌기 때문에, 이 파일을 `gnn_model_path`에 잘못 두면 조용히 틀린 결과가 나온다.
-- 채널 가중치에 쓸 수치. 같은 질의 160개(id가 같다), 같은 색인 구성과 관련성으로 낸 유형 보류 값이다.
+- 채널 가중치를 정할 때 볼 유형 보류 수치. 같은 질의 160개(id가 같다), 같은 색인 구성과 관련성으로 냈다. 구조 쪽 값은 벌 모델(유형 넷을 뺀 학습)의 값이고 후보 파일의 값이 아니다.
 
-| 기록 | 채널 | n | P@5 | mAP@10 |
-|---|---|---|---|---|
-| `gin__synth-lfo` | 구조 (seed 셋 평균) | 160 | 0.449 [0.000, 0.897] | 0.448 [0.000, 0.896] |
-| `openclip-vit-l-14__synth-lfo` | 이미지 | 160 | 0.480 [0.117, 0.843] | 0.438 [0.093, 0.783] |
+  | 기록 | 채널 | n | P@5 | mAP@10 |
+  |---|---|---|---|---|
+  | `gin__synth-lfo` | 구조 (벌 모델, seed 셋 평균) | 160 | 0.449 [0.000, 0.897] | 0.448 [0.000, 0.896] |
+  | `openclip-vit-l-14__synth-lfo` | 이미지 | 160 | 0.480 [0.117, 0.843] | 0.438 [0.093, 0.783] |
 
-```
-gin__synth-lfo - openclip-vit-l-14__synth-lfo p_at_5: -0.0312 [-0.1762, +0.1225] (카테고리 단위)
-카테고리별: brackets +0.0000 · flanges -0.0800 · shafts -0.2350 · valves +0.1900
-gin__synth-lfo - openclip-vit-l-14__synth-lfo ap_at_10: +0.0097 [-0.1377, +0.1638] (카테고리 단위)
-카테고리별: brackets +0.0000 · flanges +0.0062 · shafts -0.1857 · valves +0.2184
-```
+  ```
+  gin__synth-lfo - openclip-vit-l-14__synth-lfo p_at_5: -0.0312 [-0.1762, +0.1225] (카테고리 단위)
+  카테고리별: brackets +0.0000 · flanges -0.0800 · shafts -0.2350 · valves +0.1900
+  gin__synth-lfo - openclip-vit-l-14__synth-lfo ap_at_10: +0.0097 [-0.1377, +0.1638] (카테고리 단위)
+  카테고리별: brackets +0.0000 · flanges +0.0062 · shafts -0.1857 · valves +0.2184
+  ```
 
-  - 구조 − 이미지는 두 지표 모두 구간이 0을 걸쳐 우열을 가리지 못했다. 이 수치를 쓸 때 함께 적을 한계 둘:
+  - 구조 − 이미지는 두 지표 모두 구간이 0을 걸쳐 우열을 가리지 못했다. 이 수치를 쓸 때 함께 적을 한계 셋:
     - **조건이 같지 않다.** 이미지 인코더(OpenCLIP)는 합성 도면으로 학습한 적이 없다. 구조 쪽 벌 모델은 합성 유형 9개로 지도 학습했고, 그 가운데 질의와 같은 카테고리의 형제 유형이 들어 있다. 구조 쪽이 유리한 조건이다.
-    - **넘기는 가중치의 값이 아니다.** 계획 7에 넘기는 가중치(표준·seed 0)는 유형 13개를 모두 봤다. 유형 보류 수치는 "같은 방법으로 학습한 모델이 본 적 없는 유형에서 얼마나 하는가"의 추정이다.
-  - 넘기는 가중치 하나의 표준 분할 값은 `gin__synth` 기록의 `config.per_seed["0"]`이고 P@5 1.000, mAP@10 1.000이다. 천장이라 채널 가중치의 근거로 쓰지 않는다.
-  - 텍스트 채널에는 같은 구성의 수치가 없다(텍스트는 HUPD 특허 글로 쟀고 합성 도면에는 글이 없다).
+    - **넘기는 가중치의 값이 아니다.** 계획 7에 넘길 후보 가중치(표준·seed 0)는 유형 13개를 모두 봤다. 유형 보류 수치는 벌 안에서 유형과 카테고리가 1:1인 라벨로 학습한 모델의 추정이다. 넘기는 가중치는 형제 유형을 서로 밀어내도록 학습했으므로 이 추정이 그대로 옮겨 가지 않는다.
+    - **사후 관찰: 후보 파일은 같은 질의에서 무작위 초기값보다 낮았다.** 계획에 없던 측정이고, 전체 검토에서 나왔고, 기록 파일로 남기지 않았다. 표준 폴더의 임베딩을 위 표와 같은 질의 160개, 같은 색인 구성(질의의 유형을 색인에서 뺀다), 같은 관련성으로 채점한 P@5다(우연 수준 0.083, 합성 데이터만).
+
+      | 모델(표준 폴더), P@5 | seed 0 | seed 1 | seed 2 | seed 평균 |
+      |---|---|---|---|---|
+      | GIN 학습 (seed 0이 후보 파일) | 0.000 | 0.000 | 0.255 | 0.085 |
+      | GIN 무작위 초기값 | 0.370 | 0.280 | 0.480 | 0.377 |
+      | GINE 학습 | 0.250 | 0.000 | 0.278 | 0.176 |
+
+      학습한 GIN − 무작위 초기값 GIN(카테고리 재추출 구간): seed 평균 P@5 −0.2917 [−0.5833, +0.0000], mAP@10 −0.2857 [−0.5713, +0.0000], seed 0 하나의 P@5 −0.3700 [−0.7400, +0.0000]. 상한이 정확히 0인 것은 brackets와 shafts가 두 모델 모두 0점이고(나머지 두 카테고리의 차이는 음수), 카테고리 넷을 다시 뽑을 때 이 둘만 뽑히는 확률 1/16이 2.5%보다 크기 때문이다. 학습 라벨이 유형이라 표준 모델은 같은 카테고리의 형제 유형을 SupCon의 음성으로 놓고 학습했고, 벌 모델에는 그런 쌍이 없었다. 이것이 원인이라는 것은 검토에서 나온 설명이고 따로 확인하지 않았다. 계획에 없던 비교이고 카테고리가 4개(그 가운데 둘은 늘 0점)이며 상한이 0에 닿으므로, 학습한 쪽이 낮다고 확인한 것은 아니고 사전에 정한 비교와 같은 무게로 읽지 않는다. 자세한 것과 재현 명령은 "구조 채널 기준" 절의 한계에 있다.
+  - 이 표의 0.449로 구조 채널 가중치를 정하면 넘기는 파일이 같은 질의에서 내지 못한 값에 맞추는 것이다.
+  - 후보 파일 하나의 표준 분할 값은 `gin__synth` 기록의 `config.per_seed["0"]`이고 P@5 1.000, mAP@10 1.000이다. 무작위 초기값도 같은 값을 내는 천장이라 채널 가중치의 근거로 쓰지 않는다.
+  - 텍스트 채널에는 같은 구성의 수치가 없다(텍스트는 HUPD 특허 글로 쟀고, 합성 도면의 글은 매니페스트에 없어 재지 않았다).
   - 이 수치가 말하는 것은 "구조 채널이 본 적 없는 유형에서 이미지 채널보다 낫다는 근거는 없다"까지다. 가중치 값은 계획 7이 정한다.
 - 환경: 이 계획의 수치는 ezdxf 0.18.1, torch_geometric 2.8.1, torch 2.5.1+cu124(CPU)에서 냈다. 앱 `requirements.txt:14`는 `ezdxf>=0.19.0,<1.0.0`이라 이 환경과 어긋난다(앱 시험도 같은 `01_CAD/.venv`의 0.18.1로 돌았다). `requirements.txt:13`의 `torch-geometric>=2.5.0,<3.0.0`은 2.8.1을 포함한다. ezdxf 판이 바뀌면 같은 DXF에서 같은 그래프(노드 특징, 엣지)가 나오는지 다시 본다.
+  - numpy 1.26.4이고, CPU는 AVX2까지 있고 AVX-512는 없다(`numpy.show_runtime()`의 `simd_extensions`).
+  - k-NN 엣지가 `argsort`의 동점 순서에 걸린다. 앱 빌더는 `np.argsort(dist_matrix[i])[1: k + 1]`(`core/gnn.py:315`)로 이웃을 고른다. 기본 정렬은 동점의 순서를 보장하지 않고, 이 줄은 자기 자신이 맨 앞에 온다고 가정한다. 합성 DXF 2,600개 전부에서 중심점이 겹치는 엔티티가 있고, 만든 그래프에 자기 고리가 있다. 기본 정렬과 `kind="stable"`에서 이웃 집합이 다른 그래프는 1,839개(71%)다(pulley와 shaft는 0개). numpy의 기본 정렬 구현은 판과 CPU 명령어 집합에 따라 다를 수 있어, 다른 환경에서는 같은 DXF가 오류 없이 다른 그래프가 될 수 있다. 다른 환경에서 실제로 달라지는지는 재지 못했다. 관문 G2는 같은 PC에서 다시 돌린 것이라 이것을 보지 못한다.
+  - 정렬을 `kind="stable"`로 바꾸고 자기 자신을 명시적으로 빼면 그래프가 달라져 모델 18개(GIN·GINE 학습 아홉씩)와 무작위 초기값 셋을 다시 학습·측정해야 한다. 이번 명령의 벽시계 시간은 GIN 572초, GINE 866초, 무작위 초기값 42초로 합계 약 25분이었다. 앱의 그 줄은 이 계획이 고칠 수 있는 범위(해시 한 곳) 밖이었다.
+  - 계획 7 구조 단계의 첫 일(수락 검사): 합성 DXF 2,600개를 앱의 `GNNEmbedder`로(SHEET 제외) 임베딩해, 쓰기로 정한 가중치 폴더의 `emb.npz`와 `np.allclose(..., atol=1e-6)`인지 본다. 이 검사 하나로 틀린 파일, 조용한 읽기 실패, SHEET 제외 불일치, ezdxf 판 차이, 동점 순서 차이, k 불일치를 잡는다.
 - 재지 못한 것: 실제 DXF, DWG에서 변환한 DXF, 큰 도면(노드 수천 개. 앱 빌더는 5,000개에서 자른다), SPLINE·ELLIPSE·INSERT가 많은 도면, GPU 추론 속도.
 - 알고 넘기는 약점과 닫지 못한 것(전부 합성 데이터만):
   - 표준 분할은 학습하지 않은 무작위 초기값도 P@5 1.000 [1.000, 1.000]이라 구조 인코더를 가르지 못한다.
   - 유형 보류에서 학습의 효과(학습 − 무작위 초기값)는 P@5 +0.0721 [−0.0988, +0.3150], mAP@10 +0.0777 [−0.0905, +0.3237]로 구간이 0을 걸쳐 확인하지 못했다.
+  - seed 변동이 학습의 효과보다 크다. 유형 보류에서 무작위 초기값의 seed별 P@5는 0.370·0.280·0.480(폭 0.20)이고, 학습의 효과 +0.072는 valves(+0.420)에서 나왔으며 flanges는 −0.132다.
+  - 후보 파일(표준·seed 0)은 사후 관찰에서 유형 제외 구성의 같은 질의에 P@5 0.000으로 무작위 초기값 0.370보다 낮았다(위 "채널 가중치를 정할 때 볼 유형 보류 수치"의 한계). 넘기는 가중치가 정해지지 않은 이유다.
   - brackets와 shafts 카테고리(bracket, bracket_mount, shaft, shaft_assembly)는 학습하지 않은 GIN, 학습한 GIN, GINE 어느 모델에서도 유형 보류 P@5가 0점이다.
   - 유형 보류의 카테고리가 4개뿐이라 카테고리 재추출 구간이 거칠다. 두 모델이 모두 0점인 카테고리가 둘이라 차이의 하한이 0 위로 올라가기 어렵다.
   - 구조 − 이미지 비교는 우열을 가리지 못했고(위 표) 조건도 같지 않다.
@@ -1364,15 +1413,15 @@ gin__synth-lfo - openclip-vit-l-14__synth-lfo ap_at_10: +0.0097 [-0.1377, +0.163
   - 도구의 작은 약점(과제 검토에서 나왔고 고치지 않았다): 학습 도구가 `emb.npz`를 `train_log.json`보다 먼저 써서, 중간에 끊기면 로그 없는 폴더가 남는다(끊겼으면 그 구조를 `--overwrite`로 다시 돌린다). `--epochs`에 하한이 없다(측정에는 `--epochs`를 주지 않는다). `TrainConfig.k_neighbors`가 그래프 만들기의 k와 코드로 이어져 있지 않다(지금은 둘 다 8). git이 `scripts/train_gnn.py` → `evalkit/candidates/gnn_train.py`를 이름 바꿈으로 보지 않아, 옛 이력은 옛 경로로 찾아야 한다.
 - 다시 판정하는 법(다시 잴 필요 없음). `01_CAD/training`에서:
 
-```bash
-PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth gin__synth
-PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth-lfo gin__synth-lfo
-PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin__synth-lfo gin-untrained__synth-lfo
-PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin__synth-lfo openclip-vit-l-14__synth-lfo
-```
+  ```bash
+  PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth gin__synth
+  PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth-lfo gin__synth-lfo
+  PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin__synth-lfo gin-untrained__synth-lfo
+  PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin__synth-lfo openclip-vit-l-14__synth-lfo
+  ```
 
-  각 명령에 `--metric ap_at_10`을 더하면 mAP@10이다. 기록을 학습 폴더에서 다시 만들려면 `python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch <gin|gine|gin-untrained>`이고, 이미 있는 기록을 덮으려면 `--overwrite`를 준다.
+  각 명령에 `--metric ap_at_10`을 더하면 mAP@10이다. 기록을 학습 폴더에서 다시 만들려면 `python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch <gin|gine|gin-untrained>`이고, 이미 있는 기록을 덮으려면 `--overwrite`를 준다. 사후 관찰(표준 폴더의 임베딩을 유형 제외 구성으로 채점)은 기록이 없어 이 명령들로는 나오지 않는다. "구조 채널 기준" 절 한계의 재현 명령으로 메모리에서 다시 낸다.
 - 다른 구조를 재는 법: `evalkit/structure.py`의 `ARCHS`, `make_encoder`, `encode`에 구조를 더한 뒤 `python -m evalkit.candidates.gnn_train --arch <구조> --out ../datasets/derived/gnn`(`--epochs`는 주지 않는다), `python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch <구조>`, 그리고 `--compare <구조>__synth gin__synth`와 `--compare <구조>__synth-lfo gin__synth-lfo`(각각 P@5와 `--metric ap_at_10`)로 같은 채택 규칙을 본다. 채택하면 `--compare <구조>__synth-lfo gin-untrained__synth-lfo`로 "학습한 가중치를 쓸지"도 본다. 앱이 그 가중치를 읽으려면 인코더 클래스를 앱으로 옮겨야 한다.
 - git 밖 산출물(`<데이터 루트>/derived/gnn/`, 2026-12-06에 `du -sh`로 잰 값): 모두 81M. `gin/` 35M(폴더 아홉), `gine/` 35M(폴더 아홉), `gin-untrained/` 12M(폴더 셋). 모델 폴더 하나는 3.9M이고 `gnn_encoder.pt`, `emb.npz`, `train_log.json`이 들어 있다.
-  - 지워도 되는 것: `gine/` 전부(채택하지 않았다), `gin/hoa-s*`와 `gin/hob-s*`(유형 보류 체크포인트, 여섯 폴더 합계 23M). 기록 여섯은 `results/runs`에 있으므로 판정을 다시 하는 데는 필요 없다. 다만 `structure_runs`는 한 구조의 표준 기록과 유형 보류 기록을 함께 만들기 때문에, `gin/hoa-s*`나 `gin/hob-s*`를 지우면 `--arch gin`의 두 기록을 모두 다시 만들 수 없다(다시 학습해야 한다).
-  - 남길 것: `gin/std-s0`(넘기는 가중치), 그리고 기록을 다시 만들 일이 있으면 `gin/` 전부와 `gin-untrained/`. 기록을 `--overwrite`로 다시 만들면 기록의 날짜가 그날로 바뀐다.
+  - 지워도 되는 것: `gine/` 전부(채택하지 않았다), `gin/hoa-s*`와 `gin/hob-s*`(유형 보류 체크포인트, 여섯 폴더 합계 23M). 기록 여섯은 `results/runs`에 있으므로 판정을 다시 하는 데는 필요 없다. 다만 사후 관찰을 다시 내려면 `gin/std-s*`, `gin-untrained/`, `gine/std-s*`의 `emb.npz`가 있어야 한다. 다만 `structure_runs`는 한 구조의 표준 기록과 유형 보류 기록을 함께 만들기 때문에, `gin/hoa-s*`나 `gin/hob-s*`를 지우면 `--arch gin`의 두 기록을 모두 다시 만들 수 없다(다시 학습해야 한다).
+  - 남길 것: `gin/std-s0`(규칙대로 고른 후보 가중치. 쓸지는 정해지지 않았다), 그리고 기록을 다시 만들 일이 있으면 `gin/` 전부와 `gin-untrained/`. 기록을 `--overwrite`로 다시 만들면 기록의 날짜가 그날로 바뀐다.
