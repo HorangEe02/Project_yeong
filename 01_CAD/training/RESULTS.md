@@ -157,6 +157,16 @@
 | 2026-12-05 | classification | synth | OpenCLIP ViT-L-14 (datacomp_xl_s13b_b90k) + 선형 헤드 | top1 1.000 [1.000, 1.000]; top5 1.000 [1.000, 1.000] | 260 | 합성 데이터만, 표제란·부품표 가림. 얼린 임베딩 위 로지스틱 회귀(train 학습, val로 C 선택) | openclip-vit-l-14-linear__synth |
 | 2026-12-05 | classification | synth | YOLOv8s-cls (Ultralytics, 기준선 전용) | top1 1.000 [1.000, 1.000]; top5 1.000 [1.000, 1.000] | 260 | 합성 데이터만, 표제란·부품표 가림. ultralytics 8.4.226, 앱 학습 스크립트 기본값, 12 에폭에서 조기 종료(patience 10, 최고 2 에폭), workers 8. 천장값: 검증 Top-1이 2 에폭부터 1.000이라 모델 간 비교에는 쓸 수 없다 | yolov8s-cls__synth |
 | 2026-12-05 | detection | synth | YOLOv8s (Ultralytics, 기준선 전용) | map50 1.000 [1.000, 1.000]; ap50_title_block 1.000 [1.000, 1.000]; ap50_dimension_area 1.000 [1.000, 1.000]; ap50_parts_table 1.000 [1.000, 1.000] | 260 | 합성 데이터만. ultralytics 8.4.226, 앱 학습 스크립트 기본값, 50 에폭에서 조기 종료(patience 15, 최고 35 에폭), workers 8. 예측은 conf 0.001, NMS IoU 0.5, max_det 300. 천장값: 표제란·부품표·치수 영역이 틀마다 같은 자리에 있어 모델 간 비교에는 쓸 수 없다 | yolov8s-det__synth |
+| 2026-12-05 | detection | synth_layout | D-FINE S (ustc-community/dfine-small-coco, ONNX Runtime) | map 1.000 [1.000, 1.000]; map50 1.000 [1.000, 1.000]; ap_title_block 1.000 [1.000, 1.000]; ap_dimension_area 1.000 [1.000, 1.000]; ap_parts_table 1.000 [1.000, 1.000]; ap50_title_block 1.000 [1.000, 1.000]; ap50_dimension_area 1.000 [1.000, 1.000]; ap50_parts_table 1.000 [1.000, 1.000] | 240 | synth_layout train 1,920장으로 미세조정(재시도 설정). 23 에폭에서 조기 종료(patience 10), 최고 에폭 12(0부터 셈). 배치 8, lr 5e-5(백본 1e-5), AMP 없음. ONNX sha256 240a53e7. 예측은 min_score 0.001, max_det 100, NMS 없음 | dfine-s-r2__synth_layout |
+| 2026-12-05 | detection | synth_layout | D-FINE S (ustc-community/dfine-small-coco, ONNX Runtime) | map 0.991 [0.986, 0.995]; map50 0.991 [0.986, 0.995]; ap_title_block 1.000 [1.000, 1.000]; ap_dimension_area 0.973 [0.958, 0.988]; ap_parts_table 0.999 [0.996, 1.000]; ap50_title_block 1.000 [1.000, 1.000]; ap50_dimension_area 0.973 [0.958, 0.988]; ap50_parts_table 0.999 [0.996, 1.000] | 240 | synth_layout train 1,920장으로 미세조정. 18 에폭에서 조기 종료(patience 10), 최고 에폭 7(0부터 셈). 배치 8, lr 1e-4(백본 1e-5), AMP 없음. ONNX sha256 01d0e8ac. 예측은 min_score 0.001, max_det 100, NMS 없음 | dfine-s__synth_layout |
+| 2026-12-05 | detection | synth_layout | 위치 사전분포 (이미지를 보지 않음) | map 0.097 [0.089, 0.109]; map50 0.235 [0.214, 0.259]; ap_title_block 0.239 [0.218, 0.267]; ap_dimension_area 0.015 [0.012, 0.020]; ap_parts_table 0.038 [0.029, 0.051]; ap50_title_block 0.505 [0.455, 0.565]; ap50_dimension_area 0.074 [0.061, 0.094]; ap50_parts_table 0.125 [0.097, 0.163] | 240 | 학습 분할 상자 위치만 사용 | prior__synth_layout |
+| 2026-12-05 | detection | synth_layout | YOLOv8s (Ultralytics, 기준선 전용) | map 0.623 [0.582, 0.666]; map50 0.718 [0.676, 0.760]; ap_title_block 0.609 [0.557, 0.662]; ap_dimension_area 0.538 [0.475, 0.600]; ap_parts_table 0.723 [0.659, 0.786]; ap50_title_block 0.756 [0.701, 0.808]; ap50_dimension_area 0.573 [0.515, 0.637]; ap50_parts_table 0.827 [0.766, 0.884] | 240 | 옛 합성 세트로만 학습한 가중치 | yolov8s-det-oldfit__synth_layout |
+| 2026-12-05 | detection | synth_layout | YOLOv8s (Ultralytics, 기준선 전용) | map 1.000 [0.999, 1.000]; map50 1.000 [1.000, 1.000]; ap_title_block 1.000 [1.000, 1.000]; ap_dimension_area 0.999 [0.998, 1.000]; ap_parts_table 0.999 [0.998, 1.000]; ap50_title_block 1.000 [1.000, 1.000]; ap50_dimension_area 1.000 [1.000, 1.000]; ap50_parts_table 1.000 [1.000, 1.000] | 240 | 새 세트로 재학습, 앱 스크립트 기본값 | yolov8s-det__synth_layout |
+| 2026-12-05 | detection | synth_layout_ood | D-FINE S (ustc-community/dfine-small-coco, ONNX Runtime) | map 0.891 [0.865, 0.914]; map50 0.929 [0.910, 0.946]; ap_title_block 0.891 [0.865, 0.916]; ap_dimension_area 1.000 [1.000, 1.000]; ap_parts_table 0.780 [0.723, 0.832]; ap50_title_block 0.951 [0.934, 0.967]; ap50_dimension_area 1.000 [1.000, 1.000]; ap50_parts_table 0.835 [0.786, 0.880] | 400 | synth_layout train 1,920장으로 미세조정(재시도 설정). 23 에폭에서 조기 종료(patience 10), 최고 에폭 12(0부터 셈). 배치 8, lr 5e-5(백본 1e-5), AMP 없음. ONNX sha256 240a53e7. 예측은 min_score 0.001, max_det 100, NMS 없음 | dfine-s-r2__synth_layout_ood |
+| 2026-12-05 | detection | synth_layout_ood | D-FINE S (ustc-community/dfine-small-coco, ONNX Runtime) | map 0.850 [0.825, 0.875]; map50 0.876 [0.856, 0.896]; ap_title_block 0.881 [0.850, 0.912]; ap_dimension_area 0.962 [0.949, 0.975]; ap_parts_table 0.708 [0.646, 0.759]; ap50_title_block 0.945 [0.924, 0.964]; ap50_dimension_area 0.963 [0.950, 0.976]; ap50_parts_table 0.722 [0.662, 0.774] | 400 | synth_layout train 1,920장으로 미세조정. 18 에폭에서 조기 종료(patience 10), 최고 에폭 7(0부터 셈). 배치 8, lr 1e-4(백본 1e-5), AMP 없음. ONNX sha256 01d0e8ac. 예측은 min_score 0.001, max_det 100, NMS 없음 | dfine-s__synth_layout_ood |
+| 2026-12-05 | detection | synth_layout_ood | 위치 사전분포 (이미지를 보지 않음) | map 0.002 [0.001, 0.002]; map50 0.008 [0.006, 0.011]; ap_title_block 0.000 [0.000, 0.000]; ap_dimension_area 0.003 [0.003, 0.005]; ap_parts_table 0.001 [0.000, 0.003]; ap50_title_block 0.000 [0.000, 0.000]; ap50_dimension_area 0.019 [0.015, 0.025]; ap50_parts_table 0.005 [0.001, 0.012] | 400 | 학습 분할 상자 위치만 사용 | prior__synth_layout_ood |
+| 2026-12-05 | detection | synth_layout_ood | YOLOv8s (Ultralytics, 기준선 전용) | map 0.304 [0.276, 0.335]; map50 0.396 [0.364, 0.431]; ap_title_block 0.152 [0.123, 0.184]; ap_dimension_area 0.454 [0.405, 0.506]; ap_parts_table 0.306 [0.243, 0.371]; ap50_title_block 0.308 [0.258, 0.358]; ap50_dimension_area 0.468 [0.418, 0.520]; ap50_parts_table 0.411 [0.338, 0.490] | 400 | 옛 합성 세트로만 학습한 가중치 | yolov8s-det-oldfit__synth_layout_ood |
+| 2026-12-05 | detection | synth_layout_ood | YOLOv8s (Ultralytics, 기준선 전용) | map 0.876 [0.859, 0.893]; map50 0.900 [0.883, 0.917]; ap_title_block 0.682 [0.642, 0.721]; ap_dimension_area 0.999 [0.998, 1.000]; ap_parts_table 0.946 [0.917, 0.972]; ap50_title_block 0.735 [0.693, 0.777]; ap50_dimension_area 1.000 [1.000, 1.000]; ap50_parts_table 0.964 [0.935, 0.988] | 400 | 새 세트로 재학습, 앱 스크립트 기본값 | yolov8s-det__synth_layout_ood |
 | 2026-12-05 | retrieval (유형 제외) | synth | DINOv3 ViT-B/16 (lvd1689m) @224 | p_at_5 0.253 [0.000, 0.505]; ap_at_10 0.218 [0.000, 0.436] | 160 | 합성 데이터만, 표제란·부품표 가림, 유형 제외 분할 | dinov3-vitb16-224__synth-lfo |
 | 2026-12-05 | retrieval (유형 제외) | synth | DINOv3 ViT-B/16 (lvd1689m) @448 | p_at_5 0.374 [0.000, 0.748]; ap_at_10 0.353 [0.000, 0.705] | 160 | 합성 데이터만, 표제란·부품표 가림, 유형 제외 분할 | dinov3-vitb16-448__synth-lfo |
 | 2026-12-05 | retrieval (유형 제외) | synth | DINOv3 ViT-L/16 (lvd1689m) @224 | p_at_5 0.391 [0.010, 0.773]; ap_at_10 0.360 [0.004, 0.716] | 160 | 합성 데이터만, 표제란·부품표 가림, 유형 제외 분할 | dinov3-vitl16-224__synth-lfo |
@@ -167,7 +177,7 @@
 
 ### 이 수치를 읽는 법
 
-표준 분할의 수치(분류 셋, 탐지, 표준 검색 둘)는 모두 천장값이다. 전부 합성 도면만으로 쟀고, 합성 도면은 부품 유형 13개가 치수만 바뀌는 틀 13개다. 그래서 이 행들로는 모델을 가릴 수 없다. 모델 사이에 차이가 나는 것은 `retrieval (유형 제외)` 행뿐이고, 그 내용은 아래 "이미지 인코더 선택" 절에 있다.
+출처가 `synth`인 표준 분할의 수치(분류 셋, 탐지, 표준 검색 둘)는 모두 천장값이다. 전부 합성 도면만으로 쟀고, 합성 도면은 부품 유형 13개가 치수만 바뀌는 틀 13개다. 그래서 이 행들로는 모델을 가릴 수 없다. `synth`에서 모델 사이에 차이가 나는 것은 `retrieval (유형 제외)` 행뿐이고, 그 내용은 아래 "이미지 인코더 선택" 절에 있다. 출처가 `synth_layout`과 `synth_layout_ood`인 탐지 행 열 개는 계획 4에서 더한 것이고 아래 "탐지기 선택" 절에서 읽는다.
 
 - 옛 수치(v5.6 문서의 Recall, P@5)와 비교하지 않는다. 지표 정의와 데이터가 다르다.
 - 합성 수치는 실제 도면보다 쉽게 나온다. 카테고리도 21개 중 9개뿐이다.
@@ -279,6 +289,175 @@ openclip-vit-l-14-linear__synth - yolov8s-cls__synth top1: +0.0000 [+0.0000, +0.
 
 **OpenCLIP 임베딩 파일.** 선형 헤드는 인코더·해상도·가중치가 적힌 임베딩만 받는다. 그래서 기준선 추출기가 이 셋을 적게 고치고 2026-12-05에 다시 뽑았다. 값은 계획 2 때의 파일과 비트 단위로 같다. 앞서 낸 두 OpenCLIP 기록(`openclip-vit-l-14__synth`, `openclip-vit-l-14__synth-lfo`)은 그대로 두었다. 다시 내면 지표는 같고 `config`에 세 키가 더 붙는다.
 
+### 탐지기 선택 (계획 4, 2026-12-05)
+
+결론: 탐지기는 D-FINE S를 채택한다. 가중치는 재시도 설정으로 학습한 것이다(기록 `dfine-s-r2__synth_layout`, `dfine-s-r2__synth_layout_ood`, ONNX sha256 `240a53e7…`). 배치를 흔든 새 합성 세트 둘에서 YOLOv8s 기준선에 대한 비열등성 규칙을 통과했다. 첫 설정은 분포 밖 세트에서 통과하지 못했고, 계획이 미리 정해 둔 재시도 설정으로 한 번 바꿔서 통과했다. 분포 밖 통과는 여유까지 0.0016이 남은 좁은 통과다. 앱 코드는 고치지 않았다. 앱의 탐지기 교체는 계획 7이 한다.
+
+이 결론을 쓸 때 같이 봐야 하는 것이 셋 있다.
+
+- 판정은 합성 도면에서만 했다. 실제 매뉴얼 그림 24장에서는 부품 목록 표가 있는 3장을 하나도 잡지 못했다("실제 그림 육안 확인").
+- val로 고른 운영 임계값 0.963은 처음 보는 배치에서 재현율을 0.73으로 떨어뜨린다("운영점").
+- 판정을 두 번 했고, 다시 학습했을 때 같은 값이 나온다는 보장이 없다("한계").
+
+**후보와 라이선스.** 조사한 후보 전체와 출처는 계획서(`2026-12-05_구현계획_4_탐지.md`)의 "후보 조사" 표에 있다. 아래는 요약이다.
+
+| 후보 | 코드 | 가중치와 학습 데이터 | 판정 |
+|---|---|---|---|
+| D-FINE S | Apache-2.0 | 모델 카드에 apache-2.0, COCO. Hugging Face `ustc-community/dfine-small-coco`, 41.5 MB | 기본. 채택 |
+| RT-DETRv2 R18 | Apache-2.0 | 모델 카드에 apache-2.0, COCO. Hugging Face `PekingU/rtdetr_v2_r18vd`, 80.9 MB | 대안. D-FINE S가 통과해서 내려받지 않았다 |
+| DEIM S | Apache-2.0 | 가중치 라이선스 문구가 없고 Google Drive에만 있다 | 뺌 |
+| DEIMv2, EdgeCrafter, YOLO-NAS | - | 비상업 조건 | 제외 |
+| RF-DETR Nano/Small | Apache-2.0 | Apache-2.0. Objects365 의사 라벨 사전학습 이력이 있다 | 뒤로 미룸 |
+| LW-DETR | Apache-2.0 | 모든 체크포인트가 Objects365 사전학습 | 뺌 |
+| YOLOv9 / v10 이후 | GPL-3.0 / AGPL-3.0 | - | 제외 |
+
+- 원문을 직접 연 것은 D-FINE의 LICENSE·모델 카드·파일 목록, RT-DETRv2의 모델 카드·파일 목록, DEIM의 README, DEIMv2의 라이선스 문구다. 나머지 칸은 조사 보고를 옮긴 것이고 원문을 다시 열지 않았다.
+- D-FINE README는 Objects365로 학습하거나 사전학습한 체크포인트(`*_obj365`, `*_obj2coco`)가 그 데이터의 약관을 따를 수 있다고 적는다. Objects365 약관은 학술 목적만 허용한다. 그래서 COCO 전용 체크포인트만 썼다.
+- 닫지 못한 것: COCO나 ImageNet 같은 학습 데이터의 약관이 가중치에 어디까지 미치는지는 법률 판단이다. 확인한 것은 "배포자가 가중치에 Apache-2.0을 명시했고, 비상업 조건이 붙은 데이터 이력이 문서에 없다"까지다.
+
+**벤치마크를 바꾼 이유.** 옛 합성 세트 `synth`는 YOLO가 mAP50 1.000을 내고, 표제란 상자가 2,600장 모두 같은 자리에 있다. 이미지를 열지 않고 학습 분할의 상자 위치만으로 낸 예측(위치 사전분포)이 이 세트에서 mAP50 0.570을 낸다(표제란 1.000, 부품표 0.608, 치수 영역 0.101). `python -m evalkit.det_prior --train-source synth --test-source synth --out FILE` 뒤에 `python -m evalkit.detection --pred FILE --source synth --point`로 한 번 잰 값이고 기록은 남기지 않았다. 이 세트에서 표제란과 부품표를 맞히는 것은 위치를 외운 것과 구분되지 않는다. 그래서 표제란과 부품표의 자리, 양식, 용지 크기를 흔든 출처 둘을 새로 만들었다. 옛 세트와 옛 기록은 그대로다.
+
+**새 출처 둘.**
+
+| 출처 | 쓰임 | 프리셋 | 장수 | 분할 |
+|---|---|---|---|---|
+| `synth_layout` | 학습·검증·시험 | 6개 × 400 (`br_grid`, `bl_grid`, `br_compact`, `bottom_strip`, `tr_grid`, `a2_br_grid`) | 2,400 | 프리셋마다 320 / 40 / 40 |
+| `synth_layout_ood` | 시험 전용. 학습 때 보지 못한 배치 | 4개 × 100 (`tl_grid`, `bc_compact`, `a2_br_stack`, `a2_portrait_strip`) | 400 | 전부 test |
+
+- 명령: `cd 01_CAD/training && ../.venv/Scripts/python -m cadset.synth.generate_layout`(기본값 `--per-preset 400 --ood-per-preset 100 --seed 0`), 이어서 `python -m cadset.build_manifest`. 세트는 이 명령 그대로로 정의된다.
+- 프리셋은 용지(A3, A2, A2 세로), 표제란의 위치와 양식(grid, compact, strip, stack), 부품표의 위치와 열 구성을 정한다. 폭과 높이는 프리셋의 범위 안에서 장마다 뽑는다. 부품 유형은 기존 13개를 돌려 쓴다. 분포 밖 프리셋의 표제란 상자는 학습 프리셋의 어느 표제란 상자와도 IoU 0.5 미만이다(시험이 강제한다).
+- 장마다 확률 0.5로 부품표가 붙고, 확률 0.5로 주기 문단(라벨 없음)이 들어가고, 확률 0.3으로 뷰 하나의 치수를 지운다. 치수를 지운 뷰에는 `dimension_area` 라벨이 없다. 이 클래스는 "치수가 붙은 뷰"다. 확률 0.5로 열화(바탕 밝기, 얼룩, 블러, 옅은 잉크)를 건다.
+- 실제 개수: `synth_layout`은 표제란 2,400, 치수 붙은 뷰 4,088, 부품표 1,251, 열화 1,201장, 치수를 지운 뷰 712개. `synth_layout_ood`는 표제란 400, 치수 붙은 뷰 683, 부품표 206, 열화 206장, 치수를 지운 뷰 117개.
+- 라이선스는 `own`이고 카테고리는 비어 있어 검색·분류 벤치마크에 들어가지 않는다. `raw_label`은 프리셋 이름이다. 프리셋 10개마다 한 장과 열화 표본 2장에 라벨 상자를 그려 눈으로 확인했다(상자가 잉크에 붙고 서로 겹치지 않는다).
+
+**벤치마크 관문.** 위치 사전분포의 mAP50은 `synth_layout`에서 0.235 [0.214, 0.259], `synth_layout_ood`에서 0.008 [0.006, 0.011]이다. 미리 정한 관문(0.30 미만, 0.10 미만)을 통과했다. 새 세트는 위치를 외워서는 풀리지 않는다.
+
+**YOLO 기준선.** YOLOv8s를 새 세트로 다시 학습했다(앱 학습 스크립트 기본값, 별도 환경). mAP50-95는 분포 안 1.000 [0.999, 1.000], 분포 밖 0.876 [0.859, 0.893]이다. 옛 합성 세트로만 학습한 가중치는 같은 두 세트에서 0.623과 0.304다. 옛 세트가 배치를 외우게 했다는 뜻이다. 분포 안 세트는 새로 학습한 두 모델 모두 0.999 이상이라 여전히 천장이고, 모델을 가르는 것은 분포 밖 세트다.
+
+**채택 규칙.** 두 예측 파일을 같은 재추출 이미지에서 재서 (D-FINE − YOLO)의 mAP50-95 차이와 95% 구간을 낸다. 구간 하한이 −0.02보다 크면 통과이고, 두 세트 모두 통과해야 채택한다. 묻는 것은 "YOLO보다 나은가"가 아니라 "YOLO를 내려도 손해가 없는가"다. 통과하지 못하면 val만 보고 설정을 한 번 바꾸고(계획이 미리 정한 값: 60 에폭, 학습률 5e-5), 그래도 안 되면 RT-DETRv2 R18로 간다. 여유는 넓히지 않는다. test 분할로는 에폭도 임계값도 고르지 않았다.
+
+**D-FINE S 학습.** `python -m evalkit.candidates.detr_finetune --source synth_layout --model dfine-s --out DIR`. transformers 4.57.6의 구현에 COCO 가중치(개정 `f79e65b5fbb33ceb9d3ebba042955d7410c608f8`)를 올리고 분류 층만 3 클래스로 새로 만든다. 입력은 640×640으로 늘린 RGB(0~1, 평균·표준편차 없음)다. 증강은 torchvision의 `RandomPhotometricDistort`(밝기·대비·색), `RandomZoomOut`(흰 바탕, 1.0~1.5배), `RandomIoUCrop`이고 각각 확률 0.5다. 좌우 뒤집기는 표제란 위치의 뜻을 바꾸므로 뺐다. AdamW, weight decay 1e-4, 백본 학습률 1e-5, 워밍업 300 스텝 뒤 학습률 고정, 배치 8, AMP와 EMA 없음, val mAP50-95가 10 에폭 동안 오르지 않으면 멈춘다. 학습은 train 1,920장, 에폭 선택은 val 240장이다.
+
+| 설정 | 학습률 | 에폭 상한 | 멈춘 에폭 | 최고 에폭(0부터) | val mAP50-95 | val에서 고른 임계값 (val F1) | 걸린 시간 |
+|---|---|---|---|---|---|---|---|
+| 첫 설정 | 1e-4 | 40 | 18 | 7 | 0.9935 | 0.039 (0.870) | 56분 |
+| 재시도 (`-r2`) | 5e-5 | 60 | 23 | 12 | 1.0000 | 0.963 (1.000) | 74분 |
+
+첫 설정은 val mAP50-95가 에폭 3 이후에도 0.69~0.99 사이에서 흔들렸고, 가장 좋은 체크포인트도 점수가 잘 갈리지 않았다(F1이 가장 큰 임계값이 0.039). 재시도는 에폭 3부터 0.98 이상을 유지했고 에폭 12부터 1.000이다. 두 학습은 서로, 그리고 YOLO 학습과 시간이 겹쳐서 걸린 시간은 단독 실행 값이 아니다.
+
+**판정.** `python -m evalkit.detection --compare <D-FINE 예측> <YOLO 예측> --source S --margin 0.02`의 출력이다.
+
+첫 설정, `synth_layout`:
+
+```
+map: -0.0089 [-0.0138, -0.0043]
+map50: -0.0094 [-0.0144, -0.0046]
+ap_title_block: +0.0000 [+0.0000, +0.0000]
+ap_dimension_area: -0.0261 [-0.0408, -0.0120]
+ap_parts_table: -0.0006 [-0.0034, +0.0018]
+비열등성(map, 여유 0.0200): 하한 -0.0138 > -0.0200 → 통과
+```
+
+첫 설정, `synth_layout_ood`:
+
+```
+map: -0.0255 [-0.0565, +0.0051]
+map50: -0.0235 [-0.0527, +0.0032]
+ap_title_block: +0.1992 [+0.1482, +0.2528]
+ap_dimension_area: -0.0374 [-0.0501, -0.0240]
+ap_parts_table: -0.2383 [-0.3020, -0.1844]
+비열등성(map, 여유 0.0200): 하한 -0.0565 > -0.0200 → 통과 못 함
+```
+
+재시도, `synth_layout`:
+
+```
+map: +0.0005 [-0.0000, +0.0013]
+map50: -0.0000 [-0.0001, +0.0000]
+ap_title_block: +0.0000 [+0.0000, +0.0000]
+ap_dimension_area: +0.0006 [-0.0001, +0.0016]
+ap_parts_table: +0.0008 [+0.0000, +0.0024]
+비열등성(map, 여유 0.0200): 하한 -0.0000 > -0.0200 → 통과
+```
+
+재시도, `synth_layout_ood`:
+
+```
+map: +0.0146 [-0.0184, +0.0468]
+map50: +0.0290 [+0.0014, +0.0551]
+ap_title_block: +0.2093 [+0.1626, +0.2602]
+ap_dimension_area: +0.0004 [-0.0003, +0.0017]
+ap_parts_table: -0.1660 [-0.2262, -0.1093]
+비열등성(map, 여유 0.0200): 하한 -0.0184 > -0.0200 → 통과
+```
+
+- 재시도는 두 세트 모두 통과해서 채택했다. RT-DETRv2 R18은 쓰지 않았다.
+- 분포 밖에서 두 모델은 서로 다른 곳이 약하다. D-FINE S는 표제란이 0.209 높고 부품표가 0.166 낮다. 치수 영역은 같다. 전체 mAP50-95 차이 +0.015는 구간이 0을 포함해서 어느 쪽이 낫다고 말할 수 없다.
+- 부품표 차이는 한 클래스의 구간이 0 아래에 있다. 채택 규칙은 전체 `map`만 보므로 통과했지만, 처음 보는 배치의 부품표는 D-FINE S가 YOLO보다 못 잡는다고 읽어야 한다.
+
+**프리셋별 mAP50-95.** 기록의 `config.by_label` 값이고 구간은 없다. 분포 밖 프리셋은 100장씩, 분포 안 프리셋은 40장씩이다.
+
+| 프리셋 | 위치 사전분포 | YOLO 옛 가중치 | YOLO | D-FINE S 첫 설정 | D-FINE S 재시도 |
+|---|---|---|---|---|---|
+| `a2_br_grid` | 0.145 | 0.758 | 0.997 | 0.983 | 1.000 |
+| `bl_grid` | 0.068 | 0.792 | 1.000 | 0.992 | 1.000 |
+| `bottom_strip` | 0.176 | 0.253 | 1.000 | 0.993 | 1.000 |
+| `br_compact` | 0.269 | 0.376 | 1.000 | 0.991 | 1.000 |
+| `br_grid` | 0.127 | 0.830 | 1.000 | 0.999 | 1.000 |
+| `tr_grid` | 0.067 | 0.633 | 1.000 | 0.999 | 1.000 |
+| `a2_br_stack` (분포 밖) | 0.001 | 0.367 | 0.635 | 0.959 | 0.999 |
+| `a2_portrait_strip` (분포 밖) | 0.004 | 0.180 | 0.924 | 0.841 | 0.956 |
+| `bc_compact` (분포 밖) | 0.006 | 0.367 | 0.995 | 0.971 | 1.000 |
+| `tl_grid` (분포 밖) | 0.001 | 0.359 | 0.965 | 0.690 | 0.605 |
+
+YOLO는 세로로 긴 표제란(`a2_br_stack`)에서, D-FINE S는 표제란이 좌상단이고 부품표가 그 아래 붙는 `tl_grid`에서 떨어진다. `tl_grid`에서 D-FINE S가 왜 낮은지는 파헤치지 않았다.
+
+**운영점.** 운영 임계값은 val에서 F1이 가장 큰 점수인 0.963이다(`python -m evalkit.detection --pred <val 예측> --source synth_layout --point --split val`의 `best_threshold 0.9631091952323914`). 이 값을 test에 그대로 썼다.
+
+| 세트 | 정밀도 | 재현율 | F1 |
+|---|---|---|---|
+| `synth_layout` val (임계값을 고른 곳) | 1.000 | 1.000 | 1.000 |
+| `synth_layout` test | 0.999 | 0.998 | 0.998 |
+| `synth_layout_ood` test | 0.997 | 0.734 | 0.845 |
+
+- 처음 보는 배치에서는 예측 점수가 낮아져서, 이 임계값으로는 영역의 27%를 놓친다. 잡은 것은 거의 다 맞다. val이 분포 안 프리셋뿐이라 val로 고른 임계값은 분포 안에 맞춰진다.
+- 참고로 분포 밖 세트에서 F1이 가장 큰 임계값은 D-FINE S가 0.169(정밀도 0.897, 재현율 0.941, F1 0.918), YOLO가 0.593(정밀도 0.971, 재현율 0.905, F1 0.937)이다. test에서 고른 값이라 운영 임계값으로 쓰지 않는다. 임계값을 낮추면 재현율이 돌아온다는 것만 보여 준다.
+- 계획 7이 앱의 임계값을 정할 때 0.963을 그대로 쓰면 낯선 양식의 도면에서 영역을 놓친다. 실제 도면의 검증 세트 없이는 맞는 값을 정할 수 없다.
+
+**속도와 자원.** 전부 이 PC(RTX 4090 Laptop 16 GB, 논리 코어 32개)에서 잰 값이다.
+
+| 항목 | 실측 |
+|---|---|
+| ONNX Runtime CPU 예측 | 장당 396~410ms. 이미지 읽기와 전처리 포함, 배치 8, onnxruntime 1.32.0 `CPUExecutionProvider`, 다른 작업 없이 잼(val 240장 98.2초, test 240장 98.4초, 분포 밖 400장 158.5초) |
+| ONNX 내보내기 | 30초 안팎(torch와의 일치 확인 포함). `detector.onnx` 41,409,236 B |
+| D-FINE S 학습 VRAM | 5.3 GB(배치 8, AMP 없음, nvidia-smi, 단독으로 돌 때) |
+| D-FINE S 학습 시간 | 첫 설정 3,377초, 재시도 4,450초(서로 겹쳐 돈 값) |
+| YOLO 재학습 | 1,332초, 65 에폭에서 조기 종료(최고 50 에폭), GPU 메모리 4.17 GB(라이브러리 표시) |
+| 세트 생성 2,800장 | 1,947초 |
+| 디스크 | 새 PNG 370 MB + 61 MB, 새 DXF 107 MB + 18 MB, YOLO용 내보내기 사본 381 MB + 63 MB, YOLO 학습 산출물 48 MB, `derived/detr` 194 MB(두 설정의 가중치·ONNX·예측) |
+
+GPU 실행기의 속도와 YOLO의 CPU 속도는 재지 않았다. 속도 비교는 없다.
+
+**ONNX가 학습 때 수치를 내는지.** 내보낼 때마다 무작위 입력 2장으로 torch와 ONNX Runtime의 결과를 견준다(재시도: 점수 차 최대 9.24e-06, 상자 차 최대 0.036px). ONNX로 val 240장을 예측해 잰 mAP50-95는 1.0000이고 학습 로그의 최고 값은 1.0이다(첫 설정은 0.9928과 0.9935). 전처리와 후처리가 학습 때 평가와 맞는다.
+
+**실제 그림 육안 확인.** 채택한 ONNX로 `archive_tm`(미 육군 기술 매뉴얼, 퍼블릭 도메인)의 쪽 24장을 뽑아(`--n 24 --seed 0`) 임계값 0.963 이상인 상자를 그렸다. 그림은 저장소 밖 `취준/CAD_Vision_업데이트/2026-12-05_탐지_육안확인/`에 있다. 24장을 모두 열어 봤다. 정량 수치가 아니고, 이 출처에는 표제란이 없다.
+
+- 24장 가운데 괘선이 있는 부품 목록 표는 3장이다(TM9-803-G-503 p0126, TM 9-2320-208-34P p0023, TM 9-2320-208-20P p0051). 나머지는 본문, 사진, 분해도다.
+- 부품표를 잡은 장수: 3장 중 0장. 세 장에서 가장 높은 점수는 부품표가 아니라 `dimension_area`였다(0.756, 0.168, 0.183).
+- 표 아닌 곳을 부품표로 잡은 장수: 0장. 표제란 상자: 0개.
+- 그 밖의 상자: `dimension_area` 3개, 3장에 하나씩. 치수선(22-3/4")이 있는 팬 그림 하나는 맞다고 볼 수 있다. 치수가 없는 엔진 단면도 하나와 사진 하나는 오탐이다.
+- 임계값 0.5 이상 0.963 미만인 상자는 24장에 19개 있었다. 그리지 않았고 맞는지 보지 않았다.
+- 이 매뉴얼의 부품 목록 표는 쪽 전체를 채우는 목록이라 도면 구석의 부품표와 생김새가 다르다. 그래도 "합성 도면으로만 학습한 이 모델은 실제 문서의 표를 부품표로 보지 않는다"는 것은 분명하다. YOLO는 같은 24장에 돌리지 않았으므로 YOLO보다 못하다는 말은 아니다.
+
+**한계.**
+
+- 합성 도면뿐이고 프리셋이 학습 6개, 분포 밖 4개다. 구간은 이 프리셋들에서 뽑은 이미지에 대한 것이고, 처음 보는 배치 전반에 대한 것이 아니다. 실제 도면의 정량 평가는 없다.
+- 분포 안 세트는 천장이라, 판정은 사실상 분포 밖 세트 하나(400장)가 정한다.
+- 판정을 두 번 했다. 재시도 설정은 계획이 데이터를 보기 전에 정한 값이고 에폭은 val로만 골랐지만, "떨어지면 한 번 더"라는 절차는 통과 쪽으로 기운다. 한 번의 구간이 말하는 것보다 확신이 낮다.
+- 설정마다 한 번씩만 학습했다. `--seed`는 섞는 순서와 증강만 정하고, 새로 만드는 분류 층의 초기값과 학습 중 잡음 쿼리의 난수는 정하지 않는다. 같은 명령으로 다시 학습하면 값이 달라질 수 있고, 분포 밖 여유가 0.0016뿐이라 판정이 뒤집힐 수 있다. 다시 학습했을 때의 흔들림은 재지 않았다.
+- 학습 설정과 증강이 YOLO 기본값과 다르다. 이 비교는 구조의 우열이 아니라 "바꿔도 되는가"를 잰다. 예측 수 상한도 다르다(YOLO는 이미지당 300개, D-FINE S는 100개).
+- 세트가 다루지 않는 것: 부품표와 비슷한 다른 표(개정 이력 표), 손글씨, 스캔 기울기. 조립 유형 도면의 부품표 행은 무작위 값이라 풍선 번호와 맞지 않는다. 탐지에는 영향이 없지만 이 세트를 부품표 읽기 평가에 쓰면 안 된다.
+
 ### 지표 정의
 
 - 검색의 질의는 한 출처의 test 행이고, 인덱스는 같은 출처의 나머지(train·val) 라벨 있는 행이다. 같은 카테고리면 관련 있다고 본다. 관련 행이 하나도 없는 질의는 빼고 그 수를 기록한다.
@@ -286,24 +465,32 @@ openclip-vit-l-14-linear__synth - yolov8s-cls__synth top1: +0.0000 [+0.0000, +0.
 - P@5 = 상위 5건 중 관련 건수 ÷ 5. AP@10 = Σ(k≤10) P@k·rel_k ÷ min(R, 10)이고 mAP@10은 질의 평균이다. nDCG@10은 관련 여부만 쓰고, RR@10은 상위 10건 안 첫 관련 순위의 역수다.
 - 분류의 Top-1, Top-5는 test 이미지마다 0 또는 1이다.
 - 탐지의 AP50: 이미지와 클래스별로 예측을 점수 내림차순으로 보면서, 아직 짝이 없는 정답 중 IoU가 가장 큰 것과 IoU 0.5 이상이면 맞은 것으로 센다. 정답 하나에는 예측 하나만 붙는다. 정밀도-재현율 곡선은 전 구간 보간으로 넓이를 구한다. mAP50은 정답이 있는 클래스의 평균이다.
+- 탐지의 `map`(mAP50-95): 같은 AP를 IoU 문턱 0.50, 0.55, …, 0.95 열 개에서 구해 평균한 값이다. `ap_<클래스>`는 그 클래스의 열 문턱 평균, `map`은 정답이 있는 클래스의 평균이다. 계획 4부터 탐지 기록에 `map`, `map50`, `ap_*`, `ap50_*`가 함께 들어가고, 계획 2의 기록 `yolov8s-det__synth`에는 `map50`과 `ap50_*`만 있다.
+- 탐지 기록의 `config.by_label`은 test 이미지를 `raw_label`(새 합성 출처에서는 배치 프리셋)로 나눠 잰 `map`과 `map50`이다. 구간은 없다.
+- 탐지 짝 비교(`python -m evalkit.detection --compare A B --source S [--margin 0.02]`): 두 예측 파일을 같은 test 이미지에서 재고 A − B의 `map`, `map50`, `ap_<클래스>`를 낸다. 구간은 이미지를 1,000번 다시 뽑되 두 예측에 같은 재추출을 써서 구한다(seed 0). 기록은 남기지 않는다.
+- 비열등성 여유: 짝 비교의 `map` 차이 구간 하한이 −0.02보다 크면 "통과"다. 새 탐지기가 기준선보다 mAP50-95로 0.02 넘게 나쁘다고 볼 근거가 없다는 뜻이고, 더 낫다는 뜻은 아니다.
+- 탐지 운영점(`python -m evalkit.detection --pred F --source S --point [--split val] [--at-threshold T]`): 모든 클래스를 합쳐 IoU 0.5로 센 정밀도, 재현율, F1이다. 정답이 없는 클래스의 예측도 오탐으로 센다. 임계값을 주지 않으면 F1이 가장 큰 예측 점수를 고른다(동점이면 높은 쪽). 운영 임계값은 val 분할에서 고르고 test에는 그 값을 그대로 쓴다.
 - 구간은 부트스트랩 백분위 2.5~97.5다. 질의나 이미지를 2,000번 다시 뽑고(탐지는 이미지 1,000번) seed는 0이다.
 - 표준 분할의 구간은 질의(이미지)가 서로 독립이라고 보고 구한다. 실제로는 합성 질의가 거의 같은 도면 20장씩 13묶음(유형)이고 텍스트 질의는 한국어·영어 짝이라, 구간과 짝 차이의 구간이 데이터가 받쳐 주는 것보다 좁게 나온다. 1.000에서 폭이 0인 구간은 확실하다는 뜻이 아니다.
 - 유형 제외 분할(`python -m evalkit.retrieval … --leave-family-out`)은 색인에서 질의와 같은 유형을 뺀다. 구간과 비교는 카테고리 단위로 다시 뽑는다. 정의와 한계는 "이미지 인코더 선택" 절에 있다.
-- 두 기록의 비교(`evalkit.runs.compare_runs`, 명령은 `python -m evalkit.runs --compare A B [--metric 지표]`)는 부분집합 다이제스트와 id가 같을 때만 된다. 분할(표준, 유형 제외)이 다른 기록끼리도 비교하지 않는다. 탐지에는 짝 비교가 없다.
+- 두 기록의 비교(`evalkit.runs.compare_runs`, 명령은 `python -m evalkit.runs --compare A B [--metric 지표]`)는 부분집합 다이제스트와 id가 같을 때만 된다. 분할(표준, 유형 제외)이 다른 기록끼리도 비교하지 않는다. 탐지 기록은 이 명령으로 비교하지 않고(이미지별 점수가 기록에 없다) 위의 탐지 짝 비교를 예측 파일에 쓴다.
 
 ### 고정값
 
-- 매니페스트 sha256 `f03f734a6335e01f883f708ae9ba3ecf761acc96a15678c358a028895d436bfe` (6,795행).
-- 합성 부분집합 다이제스트 `8dfb75bd75de118c…` (라벨 있는 synth 행 2,600개, 모든 기록 공통).
+- 매니페스트 sha256 `6f6117610dc88a886fee05affa8b1529cc5d727d095182a058cd40717c87e6af` (9,595행, 계획 4에서 `synth_layout` 2,400행과 `synth_layout_ood` 400행을 더한 뒤). 계획 3까지는 `f03f734a6335e01f883f708ae9ba3ecf761acc96a15678c358a028895d436bfe` (6,795행)였다. 옛 6,795행의 분할과 카테고리는 그대로다.
+- 합성 부분집합 다이제스트 `8dfb75bd75de118c…` (라벨 있는 synth 행 2,600개, 계획 2·3의 기록 공통).
+- 새 출처의 부분집합 다이제스트: `synth_layout` `5a6a625b5414e43f…` (2,400행: train 1,920, val 240, test 240. 프리셋 여섯 개가 각각 320, 40, 40), `synth_layout_ood` `e15b96d623d14754…` (400행 전부 test, 프리셋 네 개가 100씩).
 - 부분집합 다이제스트는 path, split, category만 해시한다. 이미지 내용과 영역 상자는 들어가지 않아서, 같은 id로 합성 이미지나 영역 라벨 파일을 다시 만들어도 다이제스트는 그대로다.
 - test는 260장(유형마다 20장), 검색 인덱스는 2,340장이다.
-- `training` 테스트는 596개가 통과한다(`../.venv/Scripts/python -m pytest`, 경고 없음, 2026-12-05, 계획 3 끝).
+- `training` 테스트는 794개가 통과한다(`../.venv/Scripts/python -m pytest`, 경고 없음, 307초, 2026-12-05, 계획 4의 과제 8까지). 계획 3 끝에는 596개였다.
 
 ### 보류
 
 - 텍스트 기준선(multilingual-e5-small, 그리고 ms-marco-MiniLM-L-6-v2 리랭커를 더한 것): USPTO 행이 없어 재지 않았다. `python -m evalkit.textgold --name e5-small__uspto`는 "보류: uspto 행이 없다"를 출력하고 2로 끝난다. 두 모델은 내려받지 않았다.
 - USPTO와 Kaggle 출처의 검색·분류 측정: 데이터가 없다.
 - YOLO 분류 기준선은 합성 9개 카테고리로만 학습했다. USPTO가 들어오면 합친 데이터로 다시 학습해 다른 이름(예: `yolov8s-cls-all__synth`)으로 기록한다.
+- 탐지의 실도면 정량 평가: 부품표 실데이터 100장의 라벨링이 사용자 작업으로 남아 있어 하지 않았다. 표제란, 치수 영역, 부품표 어느 것도 실제 도면에서 잰 수치가 없다. 계획 4가 실제 그림으로 본 것은 육안 확인 24장이 전부다.
+- 대안 탐지기 RT-DETRv2 R18: D-FINE S가 채택 규칙을 통과해서 내려받지도 학습하지도 않았다. 러너는 `--model rtdetrv2-r18`을 받지만 실제 가중치로 돌려 본 적이 없다.
 
 ### 텍스트 정답셋
 
@@ -323,6 +510,9 @@ openclip-vit-l-14-linear__synth - yolov8s-cls__synth top1: +0.0000 [+0.0000, +0.
 - 계획 3이 주 환경에서 쓴 패키지: transformers 4.57.6, huggingface_hub 0.36.2, scikit-learn 1.9.1.
 - DINOv3 가중치: B/16 343 MB, L/16 1.21 GB. Hugging Face에서 받았고 사용자 캐시에 있다. 두 저장소는 접근 승인제라 사용자가 직접 승인받고 이 PC에서 로그인했다. 라이선스는 DINOv3 License(Meta 자체 약관)다. 가중치는 저장소에 넣지 않는다.
 - 임베딩 추출 시간(synth 2,600장, RTX 4090 Laptop): DINOv3 B/16 @224 2.5분, @448 3분, L/16 @224 3.5분, @448 4.5분(@224 두 번은 가중치 내려받기 포함), OpenCLIP 3분.
+- 계획 4가 주 환경에 새로 설치한 패키지: onnx 1.23.2와 그 의존성 ml-dtypes 0.5.4(둘 다 Apache-2.0). `torch.onnx.export`가 onnx를 요구한다. numpy 1.26.4, onnxruntime 1.32.0(CPU 실행기), protobuf 7.36.2는 바뀌지 않았다. Smart App Control은 막지 않았다. 학습에는 이미 있던 transformers 4.57.6과 torchvision 0.20.1을 썼다.
+- D-FINE S 가중치: Hugging Face `ustc-community/dfine-small-coco`, 개정 `f79e65b5fbb33ceb9d3ebba042955d7410c608f8`. 받은 파일은 `config.json`과 `model.safetensors` 둘이고 약 41.5 MB다. 사용자 캐시에 있다. 코드와 가중치 모두 Apache-2.0이고 COCO로 학습한 체크포인트다. 접근 승인이 필요 없고 토큰을 보내지 않았다. 가중치와 ONNX는 저장소에 넣지 않는다.
+- YOLO 탐지 재학습(계획 4): 시작 가중치 `yolov8s.pt`는 계획 2 때 받은 것을 그대로 썼고 새로 받은 것이 없다. 명령은 `baseline/README.md`의 "배치 흔든 세트" 절에 있다.
 
 ### 다음 계획으로 넘기는 것 (계획 2, 2026-12-05)
 
@@ -333,7 +523,7 @@ openclip-vit-l-14-linear__synth - yolov8s-cls__synth top1: +0.0000 [+0.0000, +0.
   - 텍스트: `python -m evalkit.textgold --name … [--rerank]`. 다른 임베더는 `evaluate_text`에 질의·문서 임베딩 함수를 넘긴다.
   - 공통 옵션은 `--notes`, `--overwrite`, `--runs-dir`다. 기록 이름은 `<모델>__<출처>`로 쓴다.
   - 입력에 NaN이나 inf가 있거나, 분류·탐지에 잴 대상(test 행, 정답 상자)이 없으면 수치를 내지 않고 오류로 멈춘다.
-- 채택은 `evalkit.runs.compare_runs(a, b, 지표)`가 내는 차이의 구간으로 판단한다. 탐지는 짝 비교가 없으니 두 탐지기 각자의 구간을 본다.
+- 채택은 `evalkit.runs.compare_runs(a, b, 지표)`가 내는 차이의 구간으로 판단한다. 탐지는 짝 비교가 없으니 두 탐지기 각자의 구간을 본다. → 계획 4에서 탐지 짝 비교(`python -m evalkit.detection --compare`)를 더했다.
 - 분류와 검색에 쓰는 이미지는 `evalkit.regions.load_eval_image`로 읽는다. 합성 도면은 표제란과 부품표가 가려져 나온다. 학습 데이터를 만들 때도 같다(`evalkit.export_yolo`가 그렇게 한다).
 - 계획 3을 시작하기 전에 정할 것: 지금의 합성 벤치마크는 기준선이 이미 1.000이라 모델을 고르는 데 쓸 수 없다. 길은 셋이다. USPTO나 Kaggle 데이터를 기다린다. 위에 적은 "유형을 뺀 분할"을 검색 평가기에 넣는다. 합성 생성기를 어렵게 만든다(유형 안 변형을 늘리거나 같은 카테고리의 유형을 늘린다). → 계획 3에서 둘째 길을 택했다.
 - 기준선 환경과 산출물의 위치: `01_CAD/.venv-yolo`, 그리고 데이터 루트 아래 `derived/yolo_cls`(166 MB), `derived/yolo_det`(291 MB), `derived/yolo_runs`(104 MB, 가중치·로그·예측 파일), `eval/emb/openclip-vit-l-14__synth.npz`. 전부 git이 무시한다.
@@ -350,3 +540,18 @@ openclip-vit-l-14-linear__synth - yolov8s-cls__synth top1: +0.0000 [+0.0000, +0.
 - 계획 4~6: 유형 제외 분할과 `--compare`를 같은 방식으로 쓸 수 있다. 규칙을 정할 때 알아 둘 점: 두 모델이 모두 0점인 카테고리가 둘 이상이면 "차이의 하한 > 0" 조건은 채울 수 없다.
 - 데이터 루트에 새로 생긴 것(전부 git 무시): `eval/emb/dinov3-vit{b,l}16-{224,448}__synth.npz` 네 개(약 39 MB), `eval/preds/openclip-vit-l-14-{knn10,linear}__synth.jsonl`과 옆의 `.meta.json`, `models/cls_head/openclip-vit-l-14__synth9.npz`.
 - 새 임베딩 추출기를 만들면 `Embeddings.meta`에 `encoder`, `resolution`, `revision`을 적는다. 없으면 선형 헤드가 받지 않는다.
+
+### 다음 계획으로 넘기는 것 (계획 4, 2026-12-05)
+
+- 결정: 탐지기는 D-FINE S이고, 재시도 설정으로 학습한 가중치를 쓴다. 앱 코드는 계획 4에서 건드리지 않았다.
+- 채택한 ONNX: `<데이터 루트>/derived/detr/dfine-s__synth_layout-r2/onnx/detector.onnx`, 41,409,236 B, sha256 `240a53e7971ad55769f899a9e90bb236220393563abc82a6130db92e77395e9d`. 옆의 `detector.json`이 계약을 적는다(키 `format`, `classes`, `input_size`, `resize`, `mean`, `std`, `inputs`, `outputs`, `num_queries`, `opset`, `onnx_sha256`, `model_id`, `revision`, `trained_on`, `subset_digest`). 둘 다 git에 없다. 앱에 넣을 때는 두 파일을 같이 옮기고 sha256을 대조한다. `detector.json`의 `subset_digest`(`ab2509ea…`)는 학습에 쓴 train 1,920행의 것이라, 출처 전체로 구한 기록의 다이제스트와 다르다.
+- 클래스 순서: 0 `title_block`, 1 `dimension_area`, 2 `parts_table`. `dimension_area`는 "치수가 붙은 뷰"다.
+- 입력 계약: `images`는 float32 (N, 3, 640, 640), RGB, 0~1이고 비율을 지키지 않고 640×640으로 늘린다(BILINEAR). 평균·표준편차 정규화는 없다. 투명도가 있는 이미지는 흰 바탕에 합성한다. `orig_target_sizes`는 int64 (N, 2)이고 순서는 (너비, 높이)다.
+- 출력 계약: `labels` int64 (N, 300), `boxes` float32 (N, 300, 4) xyxy 원본 픽셀, `scores` float32 (N, 300). NMS는 그래프에도 없고 뒤에 붙일 필요도 없다. 배치 축만 동적이고 opset 17이다. 상자가 이미지 밖으로 조금 나갈 수 있어 `to_detections`가 잘라 낸다.
+- 추론 코드: `evalkit/onnx_detect.py`는 torch와 transformers를 import하지 않는다(시험이 강제한다). `load_detector(경로)`가 곁 파일을 읽고 sha256을 대조하고, `detect(det, [PIL 이미지])`가 이미지마다 `[{"category", "bbox": [x, y, w, h], "score"}]`를 돌려준다. 기본값은 점수 0.001 이상, 이미지당 100개다. 앱은 이 모듈을 그대로 쓰거나 `to_rgb`, `preprocess_image`, `to_detections` 세 함수를 옮기면 된다.
+- 실행 환경: onnxruntime 1.32.0의 `CPUExecutionProvider`만 써 봤다. CPU에서 장당 0.4초다(읽기와 전처리 포함, 배치 8). GPU 실행기는 설치하지도 재지도 않았다.
+- 운영 임계값: val에서 고른 값은 `0.9631091952323914`다. 분포 안 test에서 F1 0.998이고, 처음 보는 배치에서는 재현율이 0.734다. 앱의 기본 임계값으로 그대로 쓰지 않는다. 실제 도면의 검증 세트가 생기면 거기서 다시 고른다. 지금 아는 것은 임계값을 낮추면 재현율이 돌아온다는 것까지다(분포 밖 test에서 0.169일 때 재현율 0.941, 정밀도 0.897. test에서 본 값이라 채택한 값이 아니다).
+- 알고 넘기는 약점: 처음 보는 배치의 부품표(AP 0.780으로 YOLO보다 0.166 낮고, 프리셋 `tl_grid`의 mAP50-95는 0.605), 실제 매뉴얼의 부품 목록 표(3장 중 0장), 치수 없는 그림을 `dimension_area`로 잡는 오탐(24장에 2개). 실도면 정량 평가는 없다. 부품표 실데이터 100장의 라벨링이 끝나면 그 출처로 `python -m evalkit.onnx_detect --out`과 `python -m evalkit.detection --pred`를 같은 방식으로 돌린다.
+- 다시 학습할 때: `python -m evalkit.candidates.detr_finetune --source synth_layout --model dfine-s --out DIR --epochs 60 --lr 5e-5 --workers 8`, 이어서 `python -m evalkit.candidates.detr_export --model-dir DIR/best --out DIR/onnx`. 같은 명령이 같은 가중치를 내지 않는다(`--seed`가 새 분류 층의 초기값을 정하지 않는다). 다시 학습하면 판정부터 다시 한다.
+- 다른 탐지기 후보를 잴 때: 예측 JSON만 내면 `python -m evalkit.detection --compare <후보 예측> <데이터 루트>/derived/yolo_runs/det_layout_test_preds.json --source synth_layout --margin 0.02`와, 같은 명령에 `det_layout_ood_test_preds.json`과 `--source synth_layout_ood`를 넣은 것으로 같은 판정을 한다. D-FINE S의 예측은 `derived/detr/dfine-s__synth_layout-r2/preds_{val,test,ood}.json`에 있다.
+- 데이터 루트에 새로 생긴 것(전부 git 무시): `images/synth_layout`, `images/synth_layout_ood`, `dxf/synth_layout`, `dxf/synth_layout_ood`, `labels/synth_layout_regions.coco.json`, `labels/synth_layout_ood_regions.coco.json`, `derived/det_prior/`(위치 사전분포 예측 둘), `derived/yolo_det_layout`, `derived/yolo_det_layout_ood`(YOLO용 내보내기 사본), `derived/yolo_runs` 아래의 `det_layout_*`·`det_oldfit_layout_*` 예측과 `train_det_layout.log`, `derived/detr/`(두 설정의 `best`, `onnx`, `log.jsonl`, `run.json`, 예측 파일, 학습 로그), `derived/manifest_before_plan4.json`(계획 4 전의 매니페스트 사본).
