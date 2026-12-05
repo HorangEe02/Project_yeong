@@ -158,6 +158,12 @@ def test_compare_refuses_detection():
         compare_runs(a, b, "map50")
 
 
+def test_runs_compare_points_to_detection_command():
+    a, b = _run(name="a", task="detection", per_item={}), _run(name="b", task="detection", per_item={})
+    with pytest.raises(ValueError, match="evalkit.detection --compare"):
+        compare_runs(a, b, "map50")
+
+
 def _lfo_run(name, values, clusters, **kw):
     cfg = {"protocol": "leave_family_out", "clusters": clusters}
     return _run(name=name, ids=[f"q{i}" for i in range(len(values))], per_item={"p_at_5": list(values)},

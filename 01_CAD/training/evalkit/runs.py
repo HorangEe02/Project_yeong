@@ -73,7 +73,7 @@ def compare_runs(a: RunRecord, b: RunRecord, metric: str) -> tuple[float, float,
     if _protocol(a) != _protocol(b):
         raise ValueError(f"protocol differs: {_protocol(a)!r} vs {_protocol(b)!r}")
     if "detection" in (a.task, b.task):
-        raise ValueError("detection has no paired comparison; compare the two runs' own intervals")
+        raise ValueError("detection has no paired comparison in run records; use: python -m evalkit.detection --compare A.json B.json --source S")
     for field in ("task", "source"):
         if getattr(a, field) != getattr(b, field):
             raise ValueError(f"{field} differs: {getattr(a, field)!r} vs {getattr(b, field)!r}")
