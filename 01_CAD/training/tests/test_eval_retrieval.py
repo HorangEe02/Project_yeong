@@ -208,6 +208,14 @@ def _lfo(index, emb, **kw):
                               leave_family_out=True, **kw)
 
 
+def test_save_embeddings_keeps_extensionless_path(tmp_path):
+    e = Embeddings(["a.png"], np.ones((1, 2), dtype=np.float32), {"encoder": "e"})
+    save_embeddings(e, tmp_path / "foo")
+    assert (tmp_path / "foo").exists() and not (tmp_path / "foo.npz").exists()
+    got = load_embeddings(tmp_path / "foo")
+    assert got.paths == e.paths and np.array_equal(got.emb, e.emb) and got.meta == e.meta
+
+
 def test_embeddings_meta_roundtrip(tmp_path):
     meta = {"encoder": "dinov3", "resolution": "448", "revision": "abc"}
     save_embeddings(Embeddings(["a.png"], np.ones((1, 2), dtype=np.float32), meta), tmp_path / "m.npz")
@@ -269,11 +277,12 @@ def test_lfo_record_fields(tmp_path):
 
 
 def test_lfo_summary_uses_category_clusters(tmp_path):
-    index = make_index(tmp_path, _synth_specs(_FIVE, queries=(BR, BR, VA, VA)))
-    run = _lfo(index, _emb(index, _vec(bracket_mount=BR)))
-    assert len(set(run.config["clusters"])) == 2
+    index = make_index(tmp_path, _synth_specs(_FIVE, queries=(BR, BR, BM, BM, VA, VA, VB, VB)))
+    run = _lfo(index, _emb(index, _vec(bracket_mount=GE)))  # bracket_mount 질의만 실패해 카테고리 안에서 값이 갈린다
+    assert len(set(run.config["clusters"])) == 2 and len(set(run.config["families"])) == 4
     for m in ("p_at_5", "ap_at_10"):
         assert run.summary[m] == list(cluster_bootstrap_ci(run.per_item[m], run.config["clusters"]))
+        assert run.summary[m] != list(cluster_bootstrap_ci(run.per_item[m], run.config["families"]))
 
 
 def test_lfo_source_without_sibling_families_is_error(tmp_path):
@@ -311,6 +320,19 @@ def test_main_puts_embedding_meta_in_config(tmp_path, monkeypatch):
     assert not set(meta) & set(load_run(tmp_path / "runs" / "without.json").config)
 
 
+def test_main_config_takes_only_known_meta_keys(tmp_path, monkeypatch):
+    root = tmp_path / "data"
+    index = make_index(root, _specs(6, 6))
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    e = _emb(index)
+    save_embeddings(Embeddings(e.paths, e.emb, {"encoder": "e", "protocol": "leave_family_out", "dim": "1"}),
+                    tmp_path / "e.npz")
+    assert main(["--emb", str(tmp_path / "e.npz"), "--source", "uspto", "--name", "x", "--model", "m",
+                 "--runs-dir", str(tmp_path / "runs")]) == 0
+    cfg = load_run(tmp_path / "runs" / "x.json").config
+    assert cfg["dim"] == 3 and "protocol" not in cfg and cfg["encoder"] == "e"
+
+
 def test_main_leave_family_out(tmp_path, monkeypatch, capsys):
     root = tmp_path / "data"
     index = make_index(root, _synth_specs(_FIVE))
@@ -320,5 +342,5 @@ def test_main_leave_family_out(tmp_path, monkeypatch, capsys):
                  "--leave-family-out", "--runs-dir", str(tmp_path / "runs")]) == 0
     out = capsys.readouterr().out.splitlines()
     assert load_run(tmp_path / "runs" / "lfo.json").config["protocol"] == "leave_family_out"
-    assert "유형 제외" in out[0] and "건너뜀 0" in out[0]
-    assert out[1].startswith("유형별 P@5: bracket ") and " · valve " in out[1]
+    assert out == ["lfo: synth [유형 제외] P@5 0.500 mAP@10 0.500 (n=2, 건너뜀 0, 우연 0.250)",
+                   "유형별 P@5: bracket 1.00 · valve 0.00"]

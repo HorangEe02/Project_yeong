@@ -11,6 +11,21 @@ from evalkit.metrics import bootstrap_ci
 from evalkit.runs import RUNS_DIR, RunRecord, save_run, subset_digest, use_utf8_stdout
 
 
+def pred_meta_path(pred: Path) -> Path:
+    """예측 파일 옆에 두는, 예측의 출처를 적은 사이드카 경로."""
+    return pred.with_name(pred.name + ".meta.json")
+
+
+def _load_pred_meta(pred: Path) -> dict[str, str] | None:
+    path = pred_meta_path(pred)
+    if not path.exists():
+        return None
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(meta, dict) or not all(isinstance(v, str) for v in meta.values()):
+        raise ValueError(f"{path}: must be a JSON object whose values are all strings")
+    return meta
+
+
 class _Preds(dict):
     """path -> [(카테고리, 확률)]. 같은 path가 또 나오면 뒤 줄은 duplicates에만 적는다."""
 
@@ -100,9 +115,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--runs-dir", type=Path, default=RUNS_DIR)
     args = ap.parse_args(argv)
+    predictor = _load_pred_meta(args.pred)
     run = evaluate_classification(
         ManifestIndex.load(), args.source, load_cls_predictions(args.pred), name=args.name, model=args.model,
-        config={"predictions": args.pred.name}, notes=args.notes, date=datetime.date.today().isoformat(),
+        config={"predictions": args.pred.name, **({"predictor": predictor} if predictor is not None else {})}, notes=args.notes, date=datetime.date.today().isoformat(),
     )
     save_run(run, args.runs_dir, overwrite=args.overwrite)
     (t1, _, _), (t5, _, _) = run.summary["top1"], run.summary["top5"]

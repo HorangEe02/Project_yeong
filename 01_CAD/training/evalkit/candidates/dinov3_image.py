@@ -34,6 +34,9 @@ def embed_rows(index: ManifestIndex, rows: list[ManifestRow], regions: RegionInd
         for i in range(0, len(rows), batch_size):
             imgs = [load_eval_image(r, index.root, regions) for r in rows[i:i + batch_size]]
             px = processor(images=imgs, size={"height": resolution, "width": resolution}, return_tensors="pt")
+            got = tuple(px["pixel_values"].shape[-2:])
+            if got != (resolution, resolution):
+                raise ValueError(f"processor gave input size {got}, expected {(resolution, resolution)}")
             f = model(pixel_values=px["pixel_values"].to(device)).pooler_output.float()
             out.append((f / f.norm(dim=-1, keepdim=True)).cpu().numpy())
     emb = np.concatenate(out) if out else np.zeros((0, 0))

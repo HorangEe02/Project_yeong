@@ -9,12 +9,12 @@ from PIL import Image
 from evalkit.candidates import dinov3_image
 from evalkit.candidates.dinov3_image import MODEL_IDS
 from evalkit.regions import MASK_CLASSES, RegionIndex
-from evalkit.retrieval import load_embeddings
+from evalkit.retrieval import META_KEYS, load_embeddings
 from tests.eval_fixtures import assert_box_whitened, make_index, make_synth_index
 
 
 class FakeProcessor:
-    """받은 이미지와 size를 기록하고, 이미지를 8x8로 줄인 값을 pixel_values로 준다."""
+    """받은 이미지와 size를 기록하고, 이미지를 받은 size로 줄인 값을 pixel_values로 준다."""
 
     def __init__(self):
         self.seen: list[Image.Image] = []
@@ -24,7 +24,8 @@ class FakeProcessor:
         assert return_tensors == "pt"
         self.seen.extend(images)
         self.sizes.append(size)
-        px = [torch.from_numpy(np.asarray(im.resize((8, 8)), dtype=np.float32)).permute(2, 0, 1) for im in images]
+        wh = (size["width"], size["height"])
+        px = [torch.from_numpy(np.asarray(im.resize(wh), dtype=np.float32)).permute(2, 0, 1) for im in images]
         return {"pixel_values": torch.stack(px)}
 
 
@@ -63,6 +64,20 @@ def test_embed_rows_passes_resolution(tmp_path):
     idx = make_index(tmp_path, [("uspto", "F16B", "train")])
     _, proc, _ = run(idx, idx.rows, resolution=448)
     assert proc.sizes == [{"height": 448, "width": 448}]
+
+
+def test_embed_rows_rejects_wrong_input_size(tmp_path):
+    idx = make_index(tmp_path, [("uspto", "F16B", "train")])
+
+    class WrongProcessor:
+        def __call__(self, images, size, return_tensors):
+            return {"pixel_values": torch.zeros(len(images), 3, 8, 8)}
+
+    model = FakeModel()
+    with pytest.raises(ValueError, match=r"224.*8|8.*224"):
+        dinov3_image.embed_rows(idx, idx.rows, None, processor=WrongProcessor(), model=model, device="cpu",
+                                resolution=224)
+    assert model.batches == []
 
 
 def test_embed_rows_batches(tmp_path):
@@ -142,11 +157,16 @@ def test_load_model_uses_auto_classes(monkeypatch):
 
 @pytest.fixture
 def fake_load(monkeypatch):
-    calls = []
+    class Calls(list):
+        procs: list  # main이 받은 가짜 processor
+
+    calls = Calls()
+    calls.procs = []
 
     def load(model_id, device=None):
         calls.append(model_id)
-        return FakeProcessor(), FakeModel(), "cpu"
+        calls.procs.append(FakeProcessor())
+        return calls.procs[-1], FakeModel(), "cpu"
 
     monkeypatch.setattr(dinov3_image, "load_model", load)
     return calls
@@ -163,7 +183,9 @@ def test_main_writes_npz_with_meta(tmp_path, monkeypatch, fake_load, capsys):
     assert len(want) == 2 and e.paths == want
     assert e.meta == {"encoder": MODEL_IDS["b"], "resolution": "224", "revision": "abc123"}
     assert fake_load == [MODEL_IDS["b"]]
-    assert "2" in capsys.readouterr().out
+    assert fake_load.procs[0].sizes == [{"height": 224, "width": 224}]
+    assert capsys.readouterr().out.startswith("2행")
+    assert set(e.meta) == set(META_KEYS)
 
 
 def test_main_refuses_existing_out_before_loading(tmp_path, monkeypatch, fake_load, capsys):
