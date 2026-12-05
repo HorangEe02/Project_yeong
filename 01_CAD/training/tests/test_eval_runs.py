@@ -1,6 +1,7 @@
 import dataclasses
 import json
 
+import numpy as np
 import pytest
 
 from cadset.manifest import ManifestRow
@@ -155,3 +156,77 @@ def test_compare_refuses_detection():
     a, b = _run(name="a", task="detection", per_item={}), _run(name="b", task="detection", per_item={})
     with pytest.raises(ValueError, match="detection has no paired comparison"):
         compare_runs(a, b, "map50")
+
+
+def _lfo_run(name, values, clusters, **kw):
+    cfg = {"protocol": "leave_family_out", "clusters": clusters}
+    return _run(name=name, ids=[f"q{i}" for i in range(len(values))], per_item={"p_at_5": list(values)},
+                config=cfg, **kw)
+
+
+def test_compare_refuses_mixed_protocols():
+    with pytest.raises(ValueError, match="protocol"):
+        compare_runs(_lfo_run("a", [0.0] * 4, ["x", "x", "y", "y"]), _run(name="b"), "p_at_5")
+
+
+def _four_categories():
+    clusters = [f"c{k}" for k in range(4) for _ in range(40)]
+    gain = np.array([0.6 if c == "c0" else 0.0 for c in clusters])
+    return clusters, gain
+
+
+def test_compare_lfo_resamples_clusters():
+    clusters, gain = _four_categories()
+    mean, lo, hi = compare_runs(_lfo_run("a", gain, clusters), _lfo_run("b", 0 * gain, clusters), "p_at_5")
+    assert mean == pytest.approx(0.15) and lo == 0.0 and hi > mean
+    plain = dict(ids=[f"q{i}" for i in range(160)])
+    a = _run(name="a", per_item={"p_at_5": list(gain)}, **plain)
+    b = _run(name="b", per_item={"p_at_5": [0.0] * 160}, **plain)
+    assert compare_runs(a, b, "p_at_5")[1] > 0
+
+
+def test_compare_lfo_clusters_must_match():
+    clusters, gain = _four_categories()
+    other = clusters[40:] + clusters[:40]
+    with pytest.raises(ValueError, match="clusters"):
+        compare_runs(_lfo_run("a", gain, clusters), _lfo_run("b", gain, other), "p_at_5")
+
+
+def test_table_marks_protocol():
+    lines = results_table([_lfo_run("a", [0.1, 0.2], ["x", "y"]), _run(name="b")]).splitlines()[2:]
+    cells = {ln.rsplit("|", 2)[-2].strip(): ln.split("|")[2].strip() for ln in lines}
+    assert cells == {"a": "retrieval (유형 제외)", "b": "retrieval"}
+
+
+def _pair(tmp_path, lfo, gap=0.1):
+    clusters = ["x", "x", "y", "y"]
+    for name, base in (("a", gap), ("b", 0.0)):
+        vals = [base + 0.2, base + 0.4, base + 0.1, base + 0.3]
+        if lfo:
+            save_run(_lfo_run(name, vals, clusters), tmp_path)
+        else:
+            save_run(_run(name=name, ids=["q0", "q1", "q2", "q3"], per_item={"p_at_5": vals}), tmp_path)
+
+
+def test_main_compare(tmp_path, capsys):
+    _pair(tmp_path, lfo=False)
+    assert main(["--dir", str(tmp_path), "--compare", "a", "b"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["a - b p_at_5: +0.1000 [+0.1000, +0.1000]"]
+    _pair(tmp_path / "lfo", lfo=True)
+    assert main(["--dir", str(tmp_path / "lfo"), "--compare", "a", "b"]) == 0
+    first, second = capsys.readouterr().out.splitlines()
+    assert first == "a - b p_at_5: +0.1000 [+0.1000, +0.1000] (카테고리 단위)"
+    assert second == "카테고리별: x +0.1000 · y +0.1000"
+
+
+def test_main_compare_unknown_record_returns_2(tmp_path, capsys):
+    save_run(_run(name="a"), tmp_path)
+    assert main(["--dir", str(tmp_path), "--compare", "a", "nope"]) == 2
+    assert "nope" in capsys.readouterr().err
+
+
+def test_main_compare_refusal_returns_1(tmp_path, capsys):
+    save_run(_lfo_run("a", [0.1, 0.2], ["x", "y"]), tmp_path)
+    save_run(_run(name="b"), tmp_path)
+    assert main(["--dir", str(tmp_path), "--compare", "a", "b"]) == 1
+    assert "protocol" in capsys.readouterr().err

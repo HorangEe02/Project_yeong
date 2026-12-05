@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from cadset.manifest import ManifestRow
-from evalkit.metrics import paired_bootstrap_diff
+from evalkit.metrics import cluster_bootstrap_ci, paired_bootstrap_diff
 
 RUNS_DIR = Path(__file__).resolve().parents[1] / "results" / "runs"
 _NAME = re.compile(r"[a-z0-9._-]+")
@@ -65,7 +65,13 @@ def load_run(path: Path) -> RunRecord:
     return RunRecord(**json.loads(path.read_text(encoding="utf-8")))
 
 
+def _protocol(r: RunRecord) -> str:
+    return r.config.get("protocol", "standard")
+
+
 def compare_runs(a: RunRecord, b: RunRecord, metric: str) -> tuple[float, float, float]:
+    if _protocol(a) != _protocol(b):
+        raise ValueError(f"protocol differs: {_protocol(a)!r} vs {_protocol(b)!r}")
     if "detection" in (a.task, b.task):
         raise ValueError("detection has no paired comparison; compare the two runs' own intervals")
     for field in ("task", "source"):
@@ -77,6 +83,10 @@ def compare_runs(a: RunRecord, b: RunRecord, metric: str) -> tuple[float, float,
         raise ValueError("ids differ")
     if metric not in a.per_item or metric not in b.per_item:
         raise ValueError(f"metric {metric!r} missing from per_item of {a.name!r} or {b.name!r}")
+    if _protocol(a) == "leave_family_out":
+        if a.config["clusters"] != b.config["clusters"]:
+            raise ValueError("clusters differ")
+        return cluster_bootstrap_ci(np.array(a.per_item[metric]) - np.array(b.per_item[metric]), a.config["clusters"])
     return paired_bootstrap_diff(np.array(a.per_item[metric]), np.array(b.per_item[metric]))
 
 
@@ -85,10 +95,11 @@ def results_table(runs: list[RunRecord]) -> str:
         "| 날짜 | 과제 | 출처 | 모델 | 지표 | n | 비고 | 기록 |",
         "|---|---|---|---|---|---|---|---|",
     ]
-    for r in sorted(runs, key=lambda r: (r.task, r.source, r.date, r.name)):
+    for r in sorted(runs, key=lambda r: (r.task, r.source, _protocol(r), r.date, r.name)):
         metrics = "; ".join(f"{m} {v:.3f} [{lo:.3f}, {hi:.3f}]" for m, (v, lo, hi) in r.summary.items())
         notes = r.notes.replace("|", "\\|").replace("\n", " ")
-        lines.append(f"| {r.date} | {r.task} | {r.source} | {r.model} | {metrics} | {len(r.ids)} | {notes} | {r.name} |")
+        task = f"{r.task} (유형 제외)" if _protocol(r) == "leave_family_out" else r.task
+        lines.append(f"| {r.date} | {task} | {r.source} | {r.model} | {metrics} | {len(r.ids)} | {notes} | {r.name} |")
     return "\n".join(lines)
 
 
@@ -97,11 +108,36 @@ def use_utf8_stdout() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
 
+def _print_compare(runs_dir: Path, name_a: str, name_b: str, metric: str) -> int:
+    paths = [runs_dir / f"{n}.json" for n in (name_a, name_b)]
+    for n, p in zip((name_a, name_b), paths):
+        if not p.is_file():
+            print(f"no run record named {n!r} in {runs_dir}", file=sys.stderr)
+            return 2
+    a, b = (load_run(p) for p in paths)
+    try:
+        diff, lo, hi = compare_runs(a, b, metric)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    by_cat = _protocol(a) == "leave_family_out"
+    print(f"{a.name} - {b.name} {metric}: {diff:+.4f} [{lo:+.4f}, {hi:+.4f}]" + (" (카테고리 단위)" if by_cat else ""))
+    if by_cat:
+        d = np.array(a.per_item[metric]) - np.array(b.per_item[metric])
+        cl = np.array(a.config["clusters"])
+        print("카테고리별: " + " · ".join(f"{c} {d[cl == c].mean():+.4f}" for c in sorted(set(cl))))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     use_utf8_stdout()
     ap = argparse.ArgumentParser(description="측정 기록 표 출력")
     ap.add_argument("--dir", type=Path, default=RUNS_DIR)
+    ap.add_argument("--compare", nargs=2, metavar=("A", "B"), help="기록 이름 둘의 차이(A - B)")
+    ap.add_argument("--metric", default="p_at_5")
     args = ap.parse_args(argv)
+    if args.compare:
+        return _print_compare(args.dir, *args.compare, args.metric)
     print(results_table([load_run(p) for p in sorted(args.dir.glob("*.json"))]))
     return 0
 

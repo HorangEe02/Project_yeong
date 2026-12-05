@@ -4,6 +4,7 @@ import pytest
 from evalkit.metrics import (
     average_precision_at_k,
     bootstrap_ci,
+    cluster_bootstrap_ci,
     ndcg_at_k,
     paired_bootstrap_diff,
     precision_at_k,
@@ -81,3 +82,47 @@ def test_paired_diff():
 def test_paired_diff_length_mismatch():
     with pytest.raises(ValueError):
         paired_bootstrap_diff(np.zeros(3), np.zeros(4))
+
+
+def _blocks(*block_values):
+    """군집 이름 c0, c1, ... 마다 (값, 개수)를 이어 붙인 (값, 군집) 쌍."""
+    vals = np.concatenate([np.full(n, v, dtype=float) for v, n in block_values])
+    return vals, [f"c{i}" for i, (_, n) in enumerate(block_values) for _ in range(n)]
+
+
+def test_cluster_bootstrap_pools_items():
+    mean, _, _ = cluster_bootstrap_ci(np.array([1, 0, 0, 0]), ["a", "b", "b", "b"])
+    assert mean == pytest.approx(0.25)  # 군집 평균의 평균이면 0.5
+
+
+def test_cluster_bootstrap_two_clusters():
+    v = np.array([1.0] * 20 + [0.0] * 20)
+    assert cluster_bootstrap_ci(v, ["a"] * 20 + ["b"] * 20) == (0.5, 0.0, 1.0)
+
+
+def test_cluster_bootstrap_wider_than_item_level():
+    v, c = _blocks(*[(0, 20)] * 4, *[(1, 20)] * 4)
+    _, lo, hi = cluster_bootstrap_ci(v, c)
+    _, item_lo, item_hi = bootstrap_ci(v)
+    assert hi - lo > item_hi - item_lo
+
+
+def test_cluster_bootstrap_one_cluster_gain():
+    v, c = _blocks((0.6, 40), (0, 40), (0, 40), (0, 40))
+    mean, lo, hi = cluster_bootstrap_ci(v, c)
+    assert mean == pytest.approx(0.15) and lo == 0.0 and hi > mean
+
+
+def test_cluster_bootstrap_deterministic():
+    v, c = np.linspace(0, 1, 40), [f"c{i:02d}" for i in range(40)]
+    assert cluster_bootstrap_ci(v, c) == cluster_bootstrap_ci(v, c)
+    assert cluster_bootstrap_ci(v, c, seed=0)[1:] != cluster_bootstrap_ci(v, c, seed=1)[1:]
+
+
+def test_cluster_bootstrap_errors():
+    with pytest.raises(ValueError):
+        cluster_bootstrap_ci(np.array([1.0, 0.0]), ["a"])
+    with pytest.raises(ValueError):
+        cluster_bootstrap_ci(np.array([]), [])
+    with pytest.raises(ValueError):
+        cluster_bootstrap_ci(np.array([1.0, 0.0]), ["a", "a"])
