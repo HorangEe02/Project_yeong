@@ -149,7 +149,7 @@
 
 ## 측정값 (모델 선택용)
 
-날짜: 2026-12-04~05. 위치: `01_CAD/training`. 아래 표는 `../.venv/Scripts/python -m evalkit.runs`의 출력 그대로이고, 기록 파일은 `results/runs/`에 있다. 지표 열의 값은 `점추정 [95% 구간 하한, 상한]`이다.
+날짜: 2026-12-04~06. 위치: `01_CAD/training`. 아래 표는 `../.venv/Scripts/python -m evalkit.runs`의 출력 그대로이고, 기록 파일은 `results/runs/`에 있다. 지표 열의 값은 `점추정 [95% 구간 하한, 상한]`이다.
 
 | 날짜 | 과제 | 출처 | 모델 | 지표 | n | 비고 | 기록 |
 |---|---|---|---|---|---|---|---|
@@ -172,8 +172,12 @@
 | 2026-12-05 | retrieval (유형 제외) | synth | DINOv3 ViT-L/16 (lvd1689m) @224 | p_at_5 0.391 [0.010, 0.773]; ap_at_10 0.360 [0.004, 0.716] | 160 | 합성 데이터만, 표제란·부품표 가림, 유형 제외 분할 | dinov3-vitl16-224__synth-lfo |
 | 2026-12-05 | retrieval (유형 제외) | synth | DINOv3 ViT-L/16 (lvd1689m) @448 | p_at_5 0.439 [0.000, 0.878]; ap_at_10 0.417 [0.000, 0.834] | 160 | 합성 데이터만, 표제란·부품표 가림, 유형 제외 분할 | dinov3-vitl16-448__synth-lfo |
 | 2026-12-05 | retrieval (유형 제외) | synth | OpenCLIP ViT-L-14 (datacomp_xl_s13b_b90k) | p_at_5 0.480 [0.117, 0.843]; ap_at_10 0.438 [0.093, 0.783] | 160 | 합성 데이터만, 표제란·부품표 가림, 유형 제외 분할 | openclip-vit-l-14__synth-lfo |
+| 2026-12-06 | retrieval (유형 제외) | synth | GIN 4층 256차원 (학습 안 함, 무작위 초기값) | p_at_5 0.377 [0.000, 0.753]; ap_at_10 0.370 [0.000, 0.740] | 160 | 합성 데이터만, SHEET 레이어 제외, seed 3개 평균, 학습 없음 | gin-untrained__synth-lfo |
+| 2026-12-06 | retrieval (유형 제외) | synth | GIN 4층 256차원 (SupCon, 합성 DXF) | p_at_5 0.449 [0.000, 0.897]; ap_at_10 0.448 [0.000, 0.896] | 160 | 합성 데이터만, SHEET 레이어 제외, seed 3개 평균, 질의의 유형은 학습에서도 뺌 | gin__synth-lfo |
 | 2026-12-04 | retrieval | synth | OpenCLIP ViT-L-14 (datacomp_xl_s13b_b90k) | p_at_5 1.000 [1.000, 1.000]; ap_at_10 1.000 [1.000, 1.000] | 260 | 합성 데이터만, 표제란·부품표 가림. 천장값: 유형 13개가 형상만으로 갈려 유형 단위 P@10도 1.000(행을 섞은 대조는 P@5 0.125). 모델 간 비교에는 쓸 수 없다 | openclip-vit-l-14__synth |
 | 2026-12-05 | retrieval | synth | DINOv3 ViT-L/16 (lvd1689m) @224 | p_at_5 1.000 [1.000, 1.000]; ap_at_10 1.000 [1.000, 1.000] | 260 | 합성 데이터만, 표제란·부품표 가림. 후보 기록(채택 안 함). 천장값이라 모델 간 비교에는 쓸 수 없다 | dinov3-vitl16-224__synth |
+| 2026-12-06 | retrieval | synth | GIN 4층 256차원 (학습 안 함, 무작위 초기값) | p_at_5 1.000 [1.000, 1.000]; ap_at_10 1.000 [1.000, 1.000] | 260 | 합성 데이터만, SHEET 레이어 제외, seed 3개 평균 | gin-untrained__synth |
+| 2026-12-06 | retrieval | synth | GIN 4층 256차원 (SupCon, 합성 DXF) | p_at_5 1.000 [1.000, 1.000]; ap_at_10 1.000 [1.000, 1.000] | 260 | 합성 데이터만, SHEET 레이어 제외, seed 3개 평균 | gin__synth |
 
 ### 이 수치를 읽는 법
 
@@ -859,6 +863,149 @@ PYTHONUTF8=1 HF_HUB_OFFLINE=1 ../.venv/Scripts/python -m evalkit.textgold --sour
 PYTHONUTF8=1 HF_HUB_OFFLINE=1 ../.venv/Scripts/python -m evalkit.textgold --source hupd --embedder arctic-l-v2 --reranker bge-reranker-v2-m3 --expand-ko --name arctic-l-v2_bge-reranker-v2-m3_koexp__hupd
 PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_bge-reranker-v2-m3__hupd arctic-l-v2__hupd
 ```
+
+### 구조 채널 기준 (계획 6, 2026-12-06)
+
+**결론.** 이 절의 수치는 모두 합성 데이터만으로 잰 값이다.
+
+앱의 구조 채널 인코더(GIN)를 합성 DXF로 다시 학습했다. 표준 분할에서는 학습한 모델과 학습하지 않은 무작위 초기값이 모두 P@5 1.000 [1.000, 1.000]이고 차이가 0이다. 표준 분할은 천장이라 학습이 더한 것을 이 분할로는 볼 수 없다. 유형 보류 분할에서는 학습한 쪽이 P@5 0.449, 무작위 초기값이 0.377로 0.072 높지만, 차이의 구간이 [−0.099, +0.315]로 0을 걸쳐 학습의 이득을 확인하지 못했다. 해가 확인된 것도 아니다(상한이 0보다 크다). 그래서 "학습한 가중치를 쓸지" 규칙에 걸리지 않고, 넘길 가중치의 후보는 GIN의 표준·seed 0 가중치다. GINE와의 비교는 계획 6의 다음 과제가 한다. 관문 G1과 G2는 통과했고, G3은 "표준 분할은 천장"이다.
+
+**그래프.** 매니페스트의 `synth` 행 가운데 라벨이 있는 2,600행의 DXF로 만든다. SHEET 레이어의 엔티티를 빼고, 그 밖은 앱 빌더 그대로다(k-NN 8, 끝점 허용 오차 0.01). `dxf_path`가 없는 행, 읽지 못하는 DXF, 엔티티가 0개인 DXF는 오류로 멈춘다. 이번 측정에서 멈춘 행은 없다.
+
+**두 분할.**
+
+| 분할 | 학습에 쓰는 행 | 질의 | 색인 | 구간 |
+|---|---|---|---|---|
+| **표준** (설계 6.2) | train 2,080행, 유형 13개 | test 260 | train + val 2,340 | 질의 재추출 |
+| **유형 보류** | 아래 두 벌. 벌마다 유형 넷을 학습에서 뺀다 | test 가운데 유형이 둘인 카테고리의 160 | train + val에서 질의와 같은 유형을 뺀 것 | 카테고리(4개) 재추출 |
+
+- 벌 a: `adapter`, `bracket_mount`, `shaft_assembly`, `valve_body`를 학습에서 뺀다(train 1,440행).
+- 벌 b: `flange`, `bracket`, `shaft`, `valve`를 뺀다(train 1,440행).
+
+질의마다 그 질의의 유형을 학습에서 뺀 벌의 모델로 질의와 색인을 임베딩해 유형 제외 평가를 하고, 두 벌의 결과를 질의 160개로 합친다. 이미지 쪽 유형 제외 기록과 질의, 색인 구성, 관련성, 우연 수준이 같아서 `compare_runs`로 견줄 수 있다. 무작위 초기값은 학습하지 않으므로 벌이 없고, 유형 보류 기록도 seed마다 표준 폴더의 모델 하나로 잰다. 관련성은 두 분할 모두 카테고리 일치다.
+
+**고정 설정.** 결과를 보고 바꾼 값은 없다.
+
+| 항목 | 값 |
+|---|---|
+| 인코더 | hidden 128, 4층, 256차원, dropout 0.1 (앱 `GINEncoder` 기본값) |
+| 학습 라벨 | 유형(`raw_label`) |
+| 손실, 최적화 | SupCon 온도 0.07, AdamW lr 1e-3·weight decay 1e-4, cosine, 기울기 자르기 1.0, 노이즈 증강 0.01 |
+| 배치, 에폭당 표본 | 256, `min(n, max(512, 0.3 × n))` |
+| hard negative | 비율 0.3, k 32, 5번째 에폭부터 5에폭마다 갱신 |
+| 에폭 | 200, 조기 종료 없음, 마지막 에폭의 가중치 |
+| seed | 0, 1, 2. 수치는 질의별 평균 |
+| 장치 | CPU, `torch.set_num_threads(1)` |
+
+**값.** 대괄호는 95% 구간이다. 유형 보류의 우연 수준 P@5는 0.083이다(기록의 `config.chance_p_at_5`).
+
+| 기록 | 분할 | n | P@5 | mAP@10 | seed별 P@5 (0 · 1 · 2) |
+|---|---|---|---|---|---|
+| `gin-untrained__synth` | 표준 | 260 | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 1.000 · 1.000 · 1.000 |
+| `gin__synth` | 표준 | 260 | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 1.000 · 1.000 · 1.000 |
+| `gin-untrained__synth-lfo` | 유형 보류 | 160 | 0.377 [0.000, 0.753] | 0.370 [0.000, 0.740] | 0.370 · 0.280 · 0.480 |
+| `gin__synth-lfo` | 유형 보류 | 160 | 0.449 [0.000, 0.897] | 0.448 [0.000, 0.896] | 0.409 · 0.469 · 0.469 |
+
+**유형별 P@5 (유형 보류).** 유형 열은 그 유형의 질의 20개 평균이다(seed 평균을 낸 질의별 값으로 구했다). OpenCLIP 행은 "이미지 인코더 선택" 절의 값이고 참고로 둔다.
+
+| 모델 | P@5 | adapter | flange | bracket | bracket_mount | shaft | shaft_assembly | valve | valve_body |
+|---|---|---|---|---|---|---|---|---|---|
+| GIN 무작위 초기값 | 0.377 | 1.00 | 0.85 | 0.00 | 0.00 | 0.00 | 0.00 | 0.76 | 0.40 |
+| GIN 학습 | 0.449 | 0.84 | 0.75 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 1.00 |
+| OpenCLIP ViT-L-14 (참고) | 0.480 | 0.88 | 0.87 | 0.00 | 0.00 | 0.44 | 0.03 | 1.00 | 0.62 |
+
+- 학습하면 valves(valve, valve_body)는 1.00으로 오르고 flanges(adapter, flange)는 내려간다. brackets와 shafts는 학습 여부와 상관없이 0점이다.
+- 두 모델이 모두 0점인 카테고리가 둘(brackets, shafts)이라, 카테고리 재추출 구간의 하한은 0에서 올라가지 못한다.
+
+**비교.** `python -m evalkit.runs --compare A B [--metric ap_at_10]`의 출력이다.
+
+학습 − 무작위 초기값, 표준 분할:
+
+```
+gin__synth - gin-untrained__synth p_at_5: +0.0000 [+0.0000, +0.0000]
+gin__synth - gin-untrained__synth ap_at_10: +0.0000 [+0.0000, +0.0000]
+```
+
+학습 − 무작위 초기값, 유형 보류 분할:
+
+```
+gin__synth-lfo - gin-untrained__synth-lfo p_at_5: +0.0721 [-0.0988, +0.3150] (카테고리 단위)
+카테고리별: brackets +0.0000 · flanges -0.1317 · shafts +0.0000 · valves +0.4200
+gin__synth-lfo - gin-untrained__synth-lfo ap_at_10: +0.0777 [-0.0905, +0.3237] (카테고리 단위)
+카테고리별: brackets +0.0000 · flanges -0.1207 · shafts +0.0000 · valves +0.4316
+```
+
+구조 − 이미지, 유형 보류 분할:
+
+```
+gin__synth-lfo - openclip-vit-l-14__synth-lfo p_at_5: -0.0312 [-0.1762, +0.1225] (카테고리 단위)
+카테고리별: brackets +0.0000 · flanges -0.0800 · shafts -0.2350 · valves +0.1900
+gin__synth-lfo - openclip-vit-l-14__synth-lfo ap_at_10: +0.0097 [-0.1377, +0.1638] (카테고리 단위)
+카테고리별: brackets +0.0000 · flanges +0.0062 · shafts -0.1857 · valves +0.2184
+```
+
+- 구조 − 이미지는 P@5가 0.031 낮고 구간이 0을 걸친다. 우열을 가릴 수 없다. shafts는 이미지 쪽이 높고 valves는 구조 쪽이 높다. 아래 한계에 적은 대로 이 비교는 조건이 같지 않다.
+
+**관문.**
+
+| # | 조건 | 결과 | 근거 |
+|---|---|---|---|
+| G1 | 모든 학습 로그에서 첫 에폭 뒤의 최소 손실 < 첫 에폭 손실, (`gin__synth` − `gin-untrained__synth`)의 P@5 상한 ≥ 0 | 통과 | 로그 아홉 개 모두 손실이 내려갔다(아래 표). P@5 차이 +0.0000 [+0.0000, +0.0000], 상한 0 |
+| G2 | 표준·seed 0을 다른 폴더에 다시 학습해 임베딩이 비트 단위로 같다 | 통과 | `np.array_equal`이 참(2,600 × 256, float32). 체크포인트 sha256도 같다 |
+| G3 | `gin__synth`의 P@5 하한 ≥ 0.98이면 "표준 분할은 천장" | 천장 | P@5 1.000 [1.000, 1.000]. GIN이 1.000 [1.000, 1.000]이라 GINE 채택 규칙의 조건 A는 성립할 수 없다 |
+
+G1의 손실(`train_log.json`의 `epochs[i].loss`, 에폭 200개):
+
+| 모델 | 학습 행 | 첫 에폭 | 첫 에폭 뒤 최소 | 마지막 에폭 |
+|---|---|---|---|---|
+| std-s0 | 2,080 | 3.2176 | 2.6454 | 2.6576 |
+| std-s1 | 2,080 | 3.2353 | 2.6492 | 2.6799 |
+| std-s2 | 2,080 | 3.2205 | 2.6478 | 2.6610 |
+| hoa-s0 | 1,440 | 4.0245 | 3.3187 | 3.3223 |
+| hoa-s1 | 1,440 | 4.0243 | 3.3175 | 3.3350 |
+| hoa-s2 | 1,440 | 4.0124 | 3.3170 | 3.3301 |
+| hob-s0 | 1,440 | 3.9386 | 3.3192 | 3.3225 |
+| hob-s1 | 1,440 | 3.9671 | 3.3192 | 3.3352 |
+| hob-s2 | 1,440 | 3.9849 | 3.3169 | 3.3301 |
+
+**학습한 가중치를 쓸지.** (`gin__synth-lfo` − `gin-untrained__synth-lfo`)의 P@5 상한은 +0.315로 0보다 크다. 규칙에 걸리지 않는다. 계획 7에 넘길 후보는 GIN 표준·seed 0 가중치다. GINE를 채택하면 다음 과제에서 같은 규칙을 한 번 더 본다.
+
+**체크포인트.** `<데이터 루트>/derived/gnn/gin/std-s0/gnn_encoder.pt`, 756,818 B, sha256 `6d9358d7912a1570b262e01f42bd559578564f0f2b890d08bb0b37f81431a48c`. `train_log.json`의 `checkpoint_sha256`과 파일을 직접 해시한 값이 같다. git 밖이다.
+
+**걸린 시간**(CPU, 스레드 1개).
+
+| 항목 | 시간 | 잰 방법 |
+|---|---|---|
+| 모델 하나, 표준 | 65.7~89.2초 | 로그의 `seconds`(학습과 전체 2,600행 임베딩). 그래프 만들기와 파일 쓰기는 들어 있지 않다 |
+| 모델 하나, 유형 보류 | 41.7~61.1초 | 같음 |
+| 학습 전체(모델 아홉) | 572초 | 명령 하나의 벽시계 시간 |
+| 무작위 초기값 전체(모델 셋) | 42초 | 같음. 모델마다 `seconds`는 0.5~0.7초 |
+| 그래프 만들기(2,600개) | 약 40초 | 어림. 무작위 초기값 명령의 벽시계 42초에서 `seconds` 합 1.8초를 뺐다. 학습 명령에서도 572초 − `seconds` 합 530.2초 = 약 42초다. 둘 다 import와 파일 쓰기가 섞여 있고, 그래프 만들기만 따로 재지 않았다 |
+
+같은 모델(std-s0)을 G2에서 다시 학습했을 때 `seconds`는 67.1초였다(처음은 89.2초). 한 번 잰 시간은 같은 PC에서도 이만큼 흔들린다.
+
+**한계.**
+
+- 합성 데이터만이라 실제 도면보다 쉽게 나올 수 있다(설계 6.6). 합성 도면은 유형마다 노드 수가 거의 고정이다.
+- **조건이 같지 않다.** 이미지 인코더(OpenCLIP)는 합성 도면으로 학습한 적이 없다. 구조 쪽 벌 모델은 합성 유형 9개로 지도 학습했고, 그 가운데 질의와 같은 카테고리의 형제 유형이 들어 있다. 구조 쪽이 유리한 조건이다.
+- **넘기는 가중치의 값이 아니다.** 계획 7에 넘기는 가중치(표준·seed 0)는 유형 13개를 모두 봤다. 유형 보류 수치는 "같은 방법으로 학습한 모델이 본 적 없는 유형에서 얼마나 하는가"의 추정이다.
+- 유형 보류의 구간은 카테고리 4개를 다시 뽑은 거친 근사다.
+- seed 평균 기록의 구간은 질의(또는 카테고리)를 다시 뽑은 것이고, 학습 seed의 변동은 들어 있지 않다. seed의 변동은 `config.per_seed`로만 본다. 유형 보류에서 seed별 P@5는 무작위 초기값이 0.280~0.480, 학습한 쪽이 0.409~0.469다.
+- 옛 문서의 GNN 수치(R@5 0.765)와는 견주지 않는다. 데이터, 분할, 지표가 다르다.
+
+**명령.**
+
+```bash
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.candidates.gnn_train --arch gin --untrained --out ../datasets/derived/gnn
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.candidates.gnn_train --arch gin --out ../datasets/derived/gnn
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch gin-untrained
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch gin
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin__synth gin-untrained__synth
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin__synth-lfo gin-untrained__synth-lfo
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin__synth-lfo openclip-vit-l-14__synth-lfo
+```
+
+G2는 같은 학습 명령에 `--out <다른 폴더> --seeds 0 --holdouts none`을 주고, 두 `gin/std-s0/emb.npz`의 `emb`를 `np.array_equal`로 견줬다. 그 스크립트는 저장소에 없다.
 
 ### 지표 정의
 
