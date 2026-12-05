@@ -18,8 +18,10 @@ uv pip install --python <저장소>/01_CAD/.venv-yolo/Scripts/python.exe -r <저
 
 ```bash
 ../.venv/Scripts/python -m evalkit.export_yolo --task cls --out "<루트>/derived/yolo_cls"
-../.venv/Scripts/python -m evalkit.export_yolo --task det --out "<루트>/derived/yolo_det"
+../.venv/Scripts/python -m evalkit.export_yolo --task det --source synth --out "<루트>/derived/yolo_det"
 ```
+
+`--source synth`를 빼면 영역 라벨이 있는 모든 출처가 한 폴더에 섞인다. 계획 4가 `synth_layout`과 `synth_layout_ood`를 더한 뒤로는 이 옵션이 있어야 `yolov8s-det__synth`를 낸 것과 같은 데이터가 나온다.
 
 3. 라이브러리 설정을 저장소 밖에 둔다. 3~5단계는 한 셸에서 이어 실행하고, 아래 `export` 줄이 그 뒤의 모든 `<yolo-python>` 명령에 적용된다. 내려받는 가중치와 라이브러리 설정 파일이 저장소 밖에 남고, 실행 중에 패키지를 자동 설치하거나 사용 기록을 보내지 않게 하려는 것이다. 설정 파일에서 `sync`를 끄고 `datasets_dir`, `weights_dir`, `runs_dir`을 `<루트>/derived/yolo_runs` 아래로 옮긴다(기본값은 저장소 옆 폴더를 가리킨다).
 
