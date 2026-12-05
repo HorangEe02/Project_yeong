@@ -876,6 +876,11 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
 - 표준 분할의 구간은 질의(이미지)가 서로 독립이라고 보고 구한다. 실제로는 합성 질의가 거의 같은 도면 20장씩 13묶음(유형)이고 텍스트 질의는 한국어·영어 짝이라, 구간과 짝 차이의 구간이 데이터가 받쳐 주는 것보다 좁게 나온다. 1.000에서 폭이 0인 구간은 확실하다는 뜻이 아니다.
 - 유형 제외 분할(`python -m evalkit.retrieval … --leave-family-out`)은 색인에서 질의와 같은 유형을 뺀다. 구간과 비교는 카테고리 단위로 다시 뽑는다. 정의와 한계는 "이미지 인코더 선택" 절에 있다.
 - 두 기록의 비교(`evalkit.runs.compare_runs`, 명령은 `python -m evalkit.runs --compare A B [--metric 지표]`)는 부분집합 다이제스트와 id가 같을 때만 된다. 분할(표준, 유형 제외)이 다른 기록끼리도 비교하지 않는다. 탐지 기록은 이 명령으로 비교하지 않고(이미지별 점수가 기록에 없다) 위의 탐지 짝 비교를 예측 파일에 쓴다.
+- 텍스트 검색(계획 5): 질의는 정답셋의 글이고 문서는 한 출처의 글 전부다. 질의의 카테고리와 문서의 카테고리가 같으면 관련 있다고 본다. 지표는 P@5, nDCG@10, RR@10이고 정의는 위와 같다. 주 지표는 nDCG@10이다. 기록의 `summary`에는 전체 값 옆에 `_ko`와 `_en`이 따로 있다.
+- 텍스트 기록의 `config`: `by_category`(카테고리·언어별 nDCG@10 평균, 구간 없음), `docs_by_category`, `seconds`(임베딩과 리랭크 호출에 쓴 시간, 모델을 읽는 시간은 빼고), 그리고 질의 확장을 켰을 때의 `expand_changed`(확장으로 글이 바뀐 질의 수, 언어별), `expand_name_word_hits`(확장한 뒤에야 자기 카테고리의 이름 단어가 생긴 질의 수), `expand_sha256`(앱 사전 파일의 해시).
+- 텍스트의 언어별 짝 비교(`python -m evalkit.textgold --compare A B [--metric ndcg_at_10] [--margin 0.02]`): 두 기록의 질의별 점수 차이 A − B를 전체, 한국어 64개, 영어 64개로 따로 낸다. 구간은 각 묶음 안에서 질의를 2,000번 다시 뽑되 두 기록에 같은 재추출을 써서 구한다(seed 0). 다이제스트와 질의 id가 같은 기록끼리만 되고, 기록은 남기지 않는다.
+- 텍스트 판정의 두 조건. **비열등**: 두 언어 모두 A − B의 하한이 −0.02보다 크다. **우위**: 비열등이고, 적어도 한 언어에서 하한이 0보다 크다. 여유 0.02는 nDCG@10의 절대값이다. 둘 다 만점이거나 둘 다 0점이면 차이가 0이라 비열등은 통과하고 우위는 통과하지 못한다. "전체" 줄은 판정에 쓰지 않는다.
+- 리랭커 규칙이 쓰는 말. 한 언어에서 (리랭커 있음 − 없음)의 상한이 0보다 작으면 그 언어에서 **해가 확인됐다**, 하한이 0보다 크면 **이득이 확인됐다**고 한다. 구간이 0을 걸치면 둘 다 아니다. 해가 없다는 뜻이 아니라 확인하지 못했다는 뜻이다.
 
 ### 고정값
 
@@ -885,6 +890,9 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
 - 부분집합 다이제스트는 path, split, category만 해시한다. 이미지 내용과 영역 상자는 들어가지 않아서, 같은 id로 합성 이미지나 영역 라벨 파일을 다시 만들어도 다이제스트는 그대로다.
 - test는 260장(유형마다 20장), 검색 인덱스는 2,340장이다.
 - `training` 테스트는 794개가 통과한다(`../.venv/Scripts/python -m pytest`, 경고 없음, 307초, 2026-12-05, 계획 4의 과제 8까지). 계획 3 끝에는 596개였다.
+- 계획 5 뒤에는 881개가 통과한다(같은 명령, 경고 없음, 185초, 2026-12-05, 측정이 전부 끝난 뒤).
+- 텍스트(HUPD) 다이제스트 `2bca084963bcfd8963732a4292aca196f33bbf48928477cdea24893b8345386f`. 정답셋 파일의 해시와 문서 3,930건의 id, 카테고리, 글을 함께 해시한다. 이미지 쪽 부분집합 다이제스트와 달리 글 내용이 들어가서, 같은 출원 번호에 초록만 바뀌어도 값이 달라진다. 계획 5의 기록 9개가 이 값을 쓴다.
+- `results/runs`의 기록은 30개다(계획 4까지 21개, 계획 5가 9개). 앞의 21개는 바뀌지 않았다(`git diff --stat 9434d41 -- results/runs`가 새 파일 9개만 낸다). 매니페스트도 그대로다(계획 5는 행을 더하지 않았다).
 
 ### 보류
 
@@ -915,6 +923,20 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
 - 계획 4가 주 환경에 새로 설치한 패키지: onnx 1.23.2와 그 의존성 ml-dtypes 0.5.4(둘 다 Apache-2.0). `torch.onnx.export`가 onnx를 요구한다. numpy 1.26.4, onnxruntime 1.32.0(CPU 실행기), protobuf 7.36.2는 바뀌지 않았다. Smart App Control은 막지 않았다. 학습에는 이미 있던 transformers 4.57.6과 torchvision 0.20.1을 썼다.
 - D-FINE S 가중치: Hugging Face `ustc-community/dfine-small-coco`, 개정 `f79e65b5fbb33ceb9d3ebba042955d7410c608f8`. 받은 파일은 `config.json`과 `model.safetensors` 둘이고 약 41.5 MB다. 사용자 캐시에 있다. 코드와 가중치 모두 Apache-2.0이고 COCO로 학습한 체크포인트다. 접근 승인이 필요 없고 토큰을 보내지 않았다. 가중치와 ONNX는 저장소에 넣지 않는다.
 - YOLO 탐지 재학습(계획 4): 시작 가중치 `yolov8s.pt`는 계획 2 때 받은 것을 그대로 썼고 새로 받은 것이 없다. 명령은 `baseline/README.md`의 "배치 흔든 세트" 절에 있다.
+- 계획 5는 패키지를 설치하거나 올리지 않았다. 쓴 것은 이미 있던 sentence-transformers 2.7.0, transformers 4.57.6, tokenizers 0.22.2, huggingface_hub 0.36.2, onnxruntime 1.32.0(CPU 실행기), torch 2.5.1+cu124, numpy 1.26.4, loguru 0.8.0이다. `requirements-eval.txt`에 `loguru` 한 줄을 더했다(앱의 `core/ko_en_dict.py`가 import한다. 설치는 이미 돼 있었다). 내려받을 때 huggingface_hub가 `hf_xet`을 설치하라고 안내했지만 설치하지 않았다.
+- 계획 5가 받은 모델 여섯(합계 8.65 GB, 사용자의 Hugging Face 캐시). 전부 접근 승인이 필요 없고, 받을 때 `HF_HUB_DISABLE_IMPLICIT_TOKEN=1`로 토큰을 보내지 않았다. 받은 가중치는 safetensors와 ONNX뿐이고 pickle 파일(`*.bin`, `*.pt`, `*.pkl`, `*.msgpack`)은 받지 않았다. `trust_remote_code`는 쓰지 않았다. 측정은 전부 `HF_HUB_OFFLINE=1`로 돌렸다.
+
+| 키 | 저장소 | 개정 | 받은 것 | 크기 (B) | 가중치 라이선스 |
+|---|---|---|---|---|---|
+| `e5-small` | `intfloat/multilingual-e5-small` | `614241f622f53c4eeff9890bdc4f31cfecc418b3` | `model.safetensors`, 토크나이저, 설정 | 487,726,239 | MIT |
+| `ms-marco-minilm` | `cross-encoder/ms-marco-MiniLM-L6-v2` | `233902d25c440f23af6f7d6e94d2946bac0bee0a` | `model.safetensors`, 토크나이저, 설정 | 91,815,758 | Apache-2.0 |
+| `arctic-l-v2` | `Snowflake/snowflake-arctic-embed-l-v2.0` | `ac6544c8a46e00af67e330e85a9028c66b8cfd9a` | `model.safetensors`, 토크나이저, 설정 | 2,288,151,500 | Apache-2.0 |
+| `qwen3-emb-0.6b` | `Qwen/Qwen3-Embedding-0.6B` | `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` | `model.safetensors`, 토크나이저, 설정 | 1,207,470,234 | Apache-2.0 |
+| `bge-m3` | `BAAI/bge-m3` | `5617a9f61b028005a4858fdac845db406aefb181` | `onnx/model.onnx`, `onnx/model.onnx_data`, `onnx/Constant_7_attr__value`, `tokenizer.json` | 2,284,709,191 | MIT |
+| `bge-reranker-v2-m3` | `BAAI/bge-reranker-v2-m3` | `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` | `model.safetensors`, 토크나이저, 설정 | 2,288,173,057 | Apache-2.0 |
+
+- 앱 설정은 리랭커를 `cross-encoder/ms-marco-MiniLM-L-6-v2`로 적는다. 등록부의 `cross-encoder/ms-marco-MiniLM-L6-v2`와 같은 모델이고, 하이픈이 든 이름은 옛 이름이다.
+- HUPD: 데이터셋 `HUPD/hupd`, 개정 `f570a84b03663180b6034c1f7f4c15864f94385e`, CC BY-SA 4.0. 받은 파일 셋은 합계 5.57 GB(5,569,349,076 B)이고 데이터 루트의 `raw/hupd/data/`에 있다. 파일별 크기와 sha256은 "텍스트 벤치마크" 절에 있다. 데이터와 거기서 뽑은 글은 저장소에 넣지 않는다.
 
 ### 다음 계획으로 넘기는 것 (계획 2, 2026-12-05)
 
@@ -922,7 +944,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
   - 검색: `evalkit.retrieval.save_embeddings`로 쓴 npz → `python -m evalkit.retrieval --emb FILE --source synth --name <모델>__synth --model "<이름>"`
   - 분류: 한 줄에 `{"path", "top": [[카테고리, 확률], …]}`인 JSONL → `python -m evalkit.classification --pred FILE --source synth --name … --model …`
   - 탐지: `{"file_name", "category", "bbox": [x, y, w, h], "score"}` 목록 JSON(원본 이미지 픽셀) → `python -m evalkit.detection --pred FILE --source synth --name … --model …`
-  - 텍스트: `python -m evalkit.textgold --name … [--rerank]`. 다른 임베더는 `evaluate_text`에 질의·문서 임베딩 함수를 넘긴다.
+  - 텍스트: `python -m evalkit.textgold --name … [--rerank]`. 다른 임베더는 `evaluate_text`에 질의·문서 임베딩 함수를 넘긴다. → 계획 5에서 --source, --embedder, --reranker, --compare를 더했고 --rerank는 없앴다
   - 공통 옵션은 `--notes`, `--overwrite`, `--runs-dir`다. 기록 이름은 `<모델>__<출처>`로 쓴다.
   - 입력에 NaN이나 inf가 있거나, 분류·탐지에 잴 대상(test 행, 정답 상자)이 없으면 수치를 내지 않고 오류로 멈춘다.
 - 채택은 `evalkit.runs.compare_runs(a, b, 지표)`가 내는 차이의 구간으로 판단한다. 탐지는 짝 비교가 없으니 두 탐지기 각자의 구간을 본다. → 계획 4에서 탐지 짝 비교(`python -m evalkit.detection --compare`)를 더했다.
@@ -959,3 +981,51 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
 - 사용자 결정(2026-12-05): 다시 학습해도 판정이 유지되는지는 계획 7에서 탐지기를 앱에 넣기 전에 확인한다. 계획 4에서는 하지 않았다. 순서는 seed 고정 한 줄, 같은 재시도 설정으로 한두 번 더 학습, 같은 짝 비교다. 여러 번의 결과를 어떻게 합쳐 판정할지는 돌리기 전에 정한다. YOLO 기준선도 한 번 학습한 값이라는 점을 그때 같이 본다.
 - 다른 탐지기 후보를 잴 때: 예측 JSON만 내면 `python -m evalkit.detection --compare <후보 예측> <데이터 루트>/derived/yolo_runs/det_layout_test_preds.json --source synth_layout --margin 0.02`와, 같은 명령에 `det_layout_ood_test_preds.json`과 `--source synth_layout_ood`를 넣은 것으로 같은 판정을 한다. D-FINE S의 예측은 `derived/detr/dfine-s__synth_layout-r2/preds_{val,test,ood}.json`에 있다.
 - 데이터 루트에 새로 생긴 것(전부 git 무시): `images/synth_layout`, `images/synth_layout_ood`, `dxf/synth_layout`, `dxf/synth_layout_ood`, `labels/synth_layout_regions.coco.json`, `labels/synth_layout_ood_regions.coco.json`, `derived/det_prior/`(위치 사전분포 예측 둘), `derived/yolo_det_layout`, `derived/yolo_det_layout_ood`(YOLO용 내보내기 사본), `derived/yolo_runs` 아래의 `det_layout_*`·`det_oldfit_layout_*` 예측과 `train_det_layout.log`, `derived/detr/`(두 설정의 `best`, `onnx`, `log.jsonl`, `run.json`, 예측 파일, 학습 로그), `derived/manifest_before_plan4.json`(계획 4 전의 매니페스트 사본).
+
+### 다음 계획으로 넘기는 것 (계획 5, 2026-12-05)
+
+- 결정 셋. 전부 측정 전에 적어 둔 규칙이 낸 것이고, 사용자에게 물어 정한 것은 없다. 앱 코드는 계획 5에서 건드리지 않았다.
+  - 텍스트 임베딩: `intfloat/multilingual-e5-small`에서 `Snowflake/snowflake-arctic-embed-l-v2.0`으로 바꾼다. nDCG@10이 한국어 0.300 → 0.557, 영어 0.661 → 0.767이다.
+  - 리랭커: `cross-encoder/ms-marco-MiniLM-L6-v2`에서 `BAAI/bge-reranker-v2-m3`로 바꿔서 둔다. arctic 위에서 한국어 +0.063, 영어 +0.021이다. GPU에서 질의 하나에 0.47초를 쓰므로, 켠 채로 둘지는 앱의 응답 시간을 보고 계획 7에서 정한다.
+  - 한국어 질의 확장(`core/ko_en_dict.py`의 `expand_query`): 지금대로 켜 둔다. 켠 것과 끈 것의 차이를 확인하지 못했다(한국어 −0.009 [−0.039, +0.021]).
+  - 최종 조합(arctic + bge-reranker, 확장 끔)은 한국어 0.620, 영어 0.789다. 지금 앱의 조합(e5-small + ms-marco)은 한국어 0.295, 영어 0.726이었다.
+- 고른 모델의 계약.
+  - 임베딩: `Snowflake/snowflake-arctic-embed-l-v2.0`, 개정 `ac6544c8a46e00af67e330e85a9028c66b8cfd9a`, 1024차원, CLS 풀링(저장소의 `1_Pooling/config.json`), L2 정규화 뒤 코사인. 측정은 512 토큰에서 잘랐다. 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
+  - 리랭커: `BAAI/bge-reranker-v2-m3`, 개정 `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e`. 원점수에 시그모이드를 한 번 걸고, 임베딩 상위 30건에 `0.7 × 리랭커 + 0.3 × 코사인`. 측정은 512 토큰에서 잘랐다. 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
+  - 접두어 규칙(네 모델):
+
+| 모델 | 질의 앞 | 문서 앞 |
+|---|---|---|
+| `intfloat/multilingual-e5-small` | `query: ` | `passage: ` |
+| `Snowflake/snowflake-arctic-embed-l-v2.0` | `query: ` | 없음 |
+| `BAAI/bge-m3` | 없음 | 없음 |
+| `Qwen/Qwen3-Embedding-0.6B` | `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:` (뒤에 공백 없이 질의) | 없음 |
+
+- 앱에서 고칠 곳과 이유.
+  - `core/embeddings.py:208-` `TextEmbedder`: 접두어를 모델별 규칙으로 바꾼다. 지금의 `_E5_PREFIXES`(218줄)는 모델 이름이 `intfloat/e5-`나 `intfloat/multilingual-e5-`로 시작할 때만 접두어를 붙인다. 이름만 arctic으로 바꾸면 질의에 `query: `가 붙지 않는다. arctic 저장소의 설정에는 `prompts: {"query": "query: "}`가 있지만 `default_prompt_name`이 null이라 저절로 붙지도 않는다. arctic은 질의에만 `query: `를 붙이고 문서(`embed_passage`)에는 아무것도 붙이지 않는다. 주석의 "384차원"도 고친다.
+  - `config/settings.py:71` `text_embedding_model`을 실제로 연결한다. 설정값은 있는데 `TextEmbedder()`를 인자 없이 만드는 곳이 다섯 군데라 기본값(e5-small)이 쓰인다: `core/pipeline.py:212`, `core/benchmark.py:316`, `scripts/enhance_embeddings.py:115`, `scripts/rebuild_embeddings.py:147`, `scripts/reindex_embeddings.py:130`. 모델 이름이 박힌 곳이 더 있다: `core/embeddings.py:220`(기본 인자), `scripts/preload_models.py:26-29`.
+  - `core/reranker.py:134-137`: `predict(pairs, activation_fct=torch.nn.Identity())`로 원점수를 받아 시그모이드를 한 번만 건다. 지금 코드는 `predict(pairs)`의 결과에 시그모이드를 건다. ms-marco는 기본 출력이 원점수라 한 번이지만, bge-reranker는 기본 출력에 이미 시그모이드가 걸려 있어서 모델 이름만 바꾸면 두 번 걸린다. 두 번 건 기록은 한 번 건 것보다 한국어 nDCG@10이 0.020 낮았다(−0.037에서 −0.004).
+  - 리랭커 이름이 적힌 곳: `config/settings.py:116`, `core/pipeline.py:193`, `core/reranker.py:44`. 셋 다 옛 이름 `cross-encoder/ms-marco-MiniLM-L-6-v2`다. `core/reranker.py:62`는 `CrossEncoder`에 `max_length`를 주지 않는다. 두 새 모델의 토크나이저 한계는 8,192 토큰이라, 측정과 맞추려면 512를 준다(앱의 글은 OCR 300~500자라 평소에는 닿지 않는다).
+  - `core/reranker.py:74-100` `_build_document_text`: 리랭커 문서 글 맨 앞에 카테고리명을 넣는다. `core/pipeline.py:370-393` `_build_rich_text`: 색인하는 글이 OCR + 카테고리명 + 카테고리 키워드다. 설계 6.5대로 OCR + 출처 메타데이터(특허는 제목·초록)로 바꾸고 카테고리명과 키워드는 뺀다. `core/pipeline.py:919-921`은 질의에 카테고리 키워드를 붙인다. 함께 비울 것: `app/data/category_keywords.json`, `CATEGORY_MATERIAL_MAP`(`core/pipeline.py:39`), `core/category_prompts.py`. 이 계획의 수치는 전부 이런 보강 없이 잰 값이다.
+  - 그대로 두면 되는 것: 질의 확장은 임베딩에 넣는 질의에만 쓰고(`core/pipeline.py:912-913`) 리랭커에는 원래 질의를 준다(`core/pipeline.py:941`). 측정도 그렇게 했다.
+  - 차원이 384에서 1024로 바뀐다. 텍스트 컬렉션(`core/vector_store.py:49-52`, 이름은 `<chroma_collection_name>_text`이고 기본은 `drawings_text`)을 다시 만들어야 한다. 컬렉션 메타데이터에 모델 이름과 개정을 넣는다(계획 3의 인계와 같다). 문서 쪽 접두어가 `passage: `에서 없음으로 바뀌므로 옛 임베딩을 섞어 쓸 수 없다.
+  - 환경: 고른 두 모델은 safetensors라 앱의 핀(`torch>=2.0.0,<2.6.0`, `sentence-transformers>=2.2.0,<3.0.0`) 안에서 읽힌다. ONNX 실행이나 torch 2.6은 필요 없다(그것은 BGE-M3를 골랐을 때의 일이었다). 측정한 판은 sentence-transformers 2.7.0과 transformers 4.57.6이다. arctic의 설정이 2.7.0.dev0으로 만들어져 있어 읽을 때 판이 다르다는 안내가 stderr에 한 줄 찍힌다(결과에는 영향이 없었다). 앱의 `requirements.txt`에는 transformers 줄이 없고 sentence-transformers의 하한이 2.2.0이라, 더 낮은 판에서 arctic이 읽히는지는 확인하지 않았다.
+  - 앱 시험 `tests/test_embeddings.py`는 모델 이름으로 접두어 규칙을 시험한다. 규칙을 바꾸면 같이 고친다.
+  - 크기와 속도: 두 모델 모두 2.27 GB다(지금은 0.47 GB와 0.09 GB). GPU에서 arctic은 질의 하나 5 ms, 문서 3,930건 33~38초였다. CPU 속도와 GPU 메모리는 재지 않았다.
+- 재지 못한 것.
+  - 한국어 문서. 말뭉치가 영어뿐이라 한국어 질의의 수치는 전부 "한국어로 영어 문서 찾기"다.
+  - OCR 글이 든 문서. 앱이 실제로 색인하는 짧고 깨진 글에서 순위가 같을지는 모른다. 합성 도면의 글로 하는 평가도 하지 않았다(매니페스트에 글이 없다). OCR 글이 생기면 `meta/<출처>.jsonl` 형식(`doc_id`, `title`, `abstract`, `ipc`)으로 넣고 `evalkit/textgold.py`의 `TEXT_SOURCES`에 출처 이름을 더해 같은 평가기로 잰다.
+  - 같은 카테고리 안의 세부 순서. 리랭커의 본래 일이지만 정답셋이 카테고리 수준이다.
+  - USPTO 실데이터. `--source uspto`는 여전히 "보류"를 낸다.
+  - BGE-M3의 torch 값. ONNX 파일로만 쟀다.
+  - e5-small 위에서 질의 확장이 돕는지, 리랭커의 CPU 속도, 후보 수 30과 가중 0.7 말고 다른 값.
+- 알고 넘기는 약점: 한국어 `brakes`, `clutches_couplings`, `gears`, `wheels` 질의는 최종 조합에서도 0.28~0.40이다. 한국어 brakes 질의 `ko:026`은 arctic을 쓴 다섯 조합 모두에서 0점이고, `ko:027`은 bge-reranker를 붙인 세 조합에서 0점이다. 정답셋의 질의 글을 실제 문서와 대조해 본 적이 없어서, 모델의 한계인지 질의의 문제인지 가르지 못했다.
+- 닫지 못한 것: MS MARCO 약관(비상업 연구용 데이터)이 그것으로 학습한 가중치에 어디까지 미치는가. 법률 판단이라 닫지 못했다. 고른 리랭커 bge-reranker-v2-m3는 BGE-M3에서 출발했고 BGE-M3의 학습 자료 목록에 MS MARCO가 있으므로 여기에 해당한다. 고른 임베딩 arctic은 모델 카드가 학습 데이터를 밝히지 않아 해당하는지 모른다("없다"가 확인된 것이 아니다). 바꾸기 전의 두 모델(e5-small, ms-marco 리랭커)도 해당하므로 이 결정으로 새로 생긴 문제는 아니다. 확인한 것은 배포자가 가중치에 Apache-2.0을 명시했다는 데까지다.
+- 같은 기록으로 판정만 다시 하는 법. 다시 잴 필요가 없다.
+  - 임베딩 순서를 바꾼다(예: Qwen3 먼저). arctic과 Qwen3는 서로 우위가 아니므로 먼저 둔 쪽이 남는다.
+  - 여유를 바꾼다: `--compare A B --margin 0.01`.
+  - 리랭커를 "이득이 보일 때만 둔다"로 바꿔도 결론은 같다(두 언어 모두 이득이 확인됐다).
+- 다른 후보를 재는 법: `evalkit/text_models.py`의 등록부에 한 줄을 더하고(저장소, 40자 개정, 차원, 접두어, 받을 파일), 내려받기 승인을 받은 뒤 `python -m evalkit.text_models --fetch KEY`, `--check KEY`, `python -m evalkit.textgold --source hupd --embedder KEY --name KEY__hupd`, `--compare KEY__hupd arctic-l-v2__hupd` 순으로 돌린다. 받기는 `HF_HUB_DISABLE_IMPLICIT_TOKEN=1`, 측정은 `HF_HUB_OFFLINE=1`로 한다.
+- 새로 생긴 것(전부 git 밖).
+  - 데이터 루트: `raw/hupd/data/`의 tar 셋(5.57 GB. 말뭉치를 다시 만들 일이 없으면 지워도 된다. `meta/hupd.source.json`에 sha256이 있다), `meta/hupd.jsonl`(3.5 MB, 측정에 필요하다), `meta/hupd.source.json`.
+  - Hugging Face 캐시(`~/.cache/huggingface/hub/`) 아래 `models--intfloat--multilingual-e5-small`, `models--cross-encoder--ms-marco-MiniLM-L6-v2`, `models--Snowflake--snowflake-arctic-embed-l-v2.0`, `models--Qwen--Qwen3-Embedding-0.6B`, `models--BAAI--bge-m3`, `models--BAAI--bge-reranker-v2-m3`. 합계 8.65 GB다. 앱에 쓸 것은 arctic과 bge-reranker 둘이고, 떨어진 후보 둘(Qwen3 1.21 GB, BGE-M3 2.28 GB)은 폴더째 지워도 된다.
