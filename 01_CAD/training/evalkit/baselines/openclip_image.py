@@ -23,15 +23,17 @@ def embed_rows(index: ManifestIndex, rows: list[ManifestRow], regions: RegionInd
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     model, _, preprocess = open_clip.create_model_and_transforms(MODEL_NAME, pretrained=PRETRAINED)
     model = model.eval().to(device)
-    out = []
+    out, res = [], ""
     with torch.no_grad():
         for i in range(0, len(rows), batch_size):
             imgs = [load_eval_image(r, index.root, regions) for r in rows[i:i + batch_size]]
             batch = torch.stack([preprocess(im) for im in imgs]).to(device)
+            res = str(batch.shape[-1])  # 변환이 실제로 낸 한 변 크기
             f = model.encode_image(batch).float()
             out.append((f / f.norm(dim=-1, keepdim=True)).cpu().numpy())
     emb = np.concatenate(out) if out else np.zeros((0, 0))
-    return Embeddings([r.path for r in rows], emb.astype(np.float32))
+    meta = {"encoder": f"open_clip/{MODEL_NAME}", "resolution": res, "revision": PRETRAINED}
+    return Embeddings([r.path for r in rows], emb.astype(np.float32), meta)
 
 
 def main(argv: list[str] | None = None) -> int:

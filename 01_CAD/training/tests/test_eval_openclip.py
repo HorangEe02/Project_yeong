@@ -55,6 +55,8 @@ def test_embed_rows_order_shape_and_norm(tmp_path, fake_clip):
     np.testing.assert_allclose(e.emb, want / np.linalg.norm(want, axis=1, keepdims=True), atol=1e-6)
     assert fake_clip.calls["name"] == "ViT-L-14" and fake_clip.calls["pretrained"] == "datacomp_xl_s13b_b90k"
     assert fake_clip.calls["device"] == "cpu"
+    # 해상도는 변환이 실제로 낸 크기(가짜 변환은 8×8)다. 선형 헤드가 이 세 키를 요구한다.
+    assert e.meta == {"encoder": "open_clip/ViT-L-14", "resolution": "8", "revision": "datacomp_xl_s13b_b90k"}
 
 
 def test_embed_rows_passes_masked_images(tmp_path, fake_clip):
