@@ -6,6 +6,10 @@ torch-geometric mock 기반으로 외부 의존성 없이 테스트 가능하도
 """
 
 import math
+import os
+import subprocess
+import sys
+import zlib
 import pytest
 import numpy as np
 import torch
@@ -82,11 +86,15 @@ class TestEntityToFeatures:
         features = self.builder._entity_to_features(entity, self.bbox)
         assert features[10] == pytest.approx(0.5, abs=0.01)
 
-    def test_layer_hash(self):
-        """레이어 해시가 [0, 1] 범위인지 확인"""
+    def test_layer_hash_is_crc32(self):
         entity = EntityInfo(entity_type="LINE", centroid=(50, 50), size=10, layer="Dimension")
         features = self.builder._entity_to_features(entity, self.bbox)
-        assert 0.0 <= features[13] <= 1.0
+        assert features[13] == pytest.approx((zlib.crc32(b"Dimension") % 8) / 8.0)
+
+    def test_layer_feature_known_values(self):
+        for layer, want in (("PART", 0.25), ("DIM", 0.875), ("0", 0.125)):
+            entity = EntityInfo(entity_type="LINE", centroid=(50, 50), size=10, layer=layer)
+            assert self.builder._entity_to_features(entity, self.bbox)[13] == want
 
     def test_unknown_entity_type(self):
         """알 수 없는 엔티티 타입 → OTHER"""
@@ -385,3 +393,13 @@ class TestDXFParsing:
         entity.dxf.start = None  # AttributeError 유발
         info = builder._extract_entity(entity)
         assert info is None
+
+
+def test_layer_feature_same_across_hash_seeds():
+    code = ("from core.gnn import BBox, DXFGraphBuilder, EntityInfo;"
+            "print(DXFGraphBuilder()._entity_to_features("
+            "EntityInfo(entity_type='LINE', centroid=(0, 0), size=1.0, layer='PART'), BBox(0, 0, 1, 1))[13])")
+    app_dir = Path(__file__).resolve().parents[1]
+    outs = {subprocess.run([sys.executable, "-c", code], cwd=app_dir, check=True, capture_output=True, text=True,
+                           env={**os.environ, "PYTHONHASHSEED": seed}).stdout.strip() for seed in ("1", "2", "3")}
+    assert outs == {"0.25"}

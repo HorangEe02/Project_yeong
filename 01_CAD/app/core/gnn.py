@@ -7,6 +7,7 @@ ChromaDB 3번째 컬렉션에 저장하여 구조적 유사도 검색에 사용�
 """
 
 import math
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -277,8 +278,8 @@ class DXFGraphBuilder:
         # 종횡비 (12): [0, 10] → [0, 1]
         features[NUM_ENTITY_TYPES + 4] = min(entity.aspect_ratio / 10.0, 1.0)
 
-        # 레이어 해시 (13): [0, 1]
-        features[NUM_ENTITY_TYPES + 5] = (hash(entity.layer) % 8) / 8.0
+        # 레이어 crc32 (13): 프로세스와 무관
+        features[NUM_ENTITY_TYPES + 5] = (zlib.crc32(entity.layer.encode("utf-8")) % 8) / 8.0
 
         return features
 
