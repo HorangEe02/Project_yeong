@@ -991,7 +991,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.textgold --compare arctic-l-v2_b
   - 최종 조합(arctic + bge-reranker, 확장 끔)은 한국어 0.620, 영어 0.789다. 지금 앱의 조합(e5-small + ms-marco)은 한국어 0.295, 영어 0.726이었다.
   - 앱이 실제로 돌릴 구성(확장 켬, `arctic-l-v2_bge-reranker-v2-m3_koexp__hupd`)의 nDCG@10은 전체 0.700, 한국어 0.611, 영어 0.789다. 위의 확장 끈 값(전체 0.704, 한국어 0.620)과 구간이 겹쳐 차이를 읽을 수 없다.
 - 고른 모델의 계약.
-  - 임베딩: `Snowflake/snowflake-arctic-embed-l-v2.0`, 개정 `ac6544c8a46e00af67e330e85a9028c66b8cfd9a`, 1024차원, CLS 풀링(저장소의 `1_Pooling/config.json`), L2 정규화 뒤 코사인. 측정은 512 토큰에서 잘랐다(`evalkit/text_models.py:9, 115`의 `max_seq_length = 512`). arctic 저장소에는 `sentence_bert_config.json`이 없어서 앱이 그대로 읽으면 토크나이저 한계 8,192 토큰이 쓰인다. 앱도 임베더에 `max_seq_length = 512`를 준다. 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
+  - 임베딩: `Snowflake/snowflake-arctic-embed-l-v2.0`, 개정 `ac6544c8a46e00af67e330e85a9028c66b8cfd9a`, 1024차원, CLS 풀링(저장소의 `1_Pooling/config.json`), L2 정규화 뒤 코사인. 측정은 512 토큰에서 잘랐다(`evalkit/text_models.py:9, 115`의 `max_seq_length = 512`). arctic 저장소에는 `sentence_bert_config.json`이 없어서 앱이 그대로 읽으면 토크나이저 한계 8,192 토큰이 쓰인다. 측정과 맞추려면 앱도 임베더에 `max_seq_length = 512`를 줘야 한다(지금 앱은 주지 않는다. `core/embeddings.py:238`은 `SentenceTransformer(self.model_name)`만 부른다). 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
   - 리랭커: `BAAI/bge-reranker-v2-m3`, 개정 `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e`. 원점수에 시그모이드를 한 번 걸고, 임베딩 상위 30건에 `0.7 × 리랭커 + 0.3 × 코사인`. 측정은 512 토큰에서 잘랐다. 앱의 식은 다르다. 0.3을 하이브리드 점수(이미지+텍스트+GNN)에 걸고(`core/reranker.py:139-154`, `config/settings.py:117`) 후보는 하이브리드 순위의 `top_k × 3`이다(`core/pipeline.py:928, 940-941`). 측정은 텍스트 코사인만으로 했고 앱의 식은 이 측정으로 잰 것이 아니다. 이 측정을 근거로 앱의 식을 코사인으로 바꾸지 않는다. 가중치는 `model.safetensors` 2.27 GB, Apache-2.0.
   - 접두어 규칙(네 모델):
 
