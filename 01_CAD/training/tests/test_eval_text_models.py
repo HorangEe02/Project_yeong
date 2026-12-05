@@ -332,7 +332,7 @@ class _FakeEmb:
     def embed_passages(self, texts):
         out = np.stack([self._vec(t) for t in texts])
         if self.skew and len(texts) > 1:
-            out[0] = out[0][::-1]
+            out[0, 2] += 0.3  # 짝 코사인은 무관보다 높게 남기고 단독과만 어긋나게 한다
         return out
 
 
@@ -344,7 +344,8 @@ def test_check_embedder_passes_on_sane_model(monkeypatch):
 
 def test_check_embedder_fails_on_batch_mismatch(monkeypatch):
     monkeypatch.setattr(tm, "make_embedder", lambda key: _FakeEmb(1024, skew=True))
-    assert tm.check("bge-m3")[0] is False
+    ok, msg = tm.check("bge-m3")
+    assert ok is False and "배치·단독" in msg
 
 
 def test_check_embedder_fails_on_wrong_dim(monkeypatch):
