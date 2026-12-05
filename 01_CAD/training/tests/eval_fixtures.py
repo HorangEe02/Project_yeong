@@ -35,6 +35,16 @@ def make_index(tmp_path, specs: list[tuple[str, ...]]) -> ManifestIndex:
     return ManifestIndex.load(root)
 
 
+def write_text_meta(root, source: str, docs: list[tuple[str, str, str, str]]) -> Path:
+    """텍스트 전용 출처의 meta/{source}.jsonl. docs: (doc_id, title, abstract, ipc)."""
+    path = Path(root) / "meta" / f"{source}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps({"doc_id": d, "title": t, "abstract": a, "ipc": ipc,
+                                        "filing_date": "2020-01-01", "file": f"{d}.json"}, ensure_ascii=False) + "\n"
+                            for d, t, a, ipc in docs), encoding="utf-8")
+    return path
+
+
 def make_synth_index(tmp_path, specs: list[tuple[str, str]], px_long_side: int = 600) -> ManifestIndex:
     """specs: (family, split). 진짜 생성기로 표본과 COCO를 만든다. id와 시드는 specs 위치에서 정한다."""
     root = Path(tmp_path)

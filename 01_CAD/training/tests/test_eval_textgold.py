@@ -1,14 +1,17 @@
 import json
 import math
+import re
 from collections import Counter
 
 import numpy as np
 import pytest
 
 from evalkit import textgold
+from evalkit.runs import RunRecord
 from evalkit.textgold import (CATEGORY_NAME_WORDS, GOLD_PATH, RERANK_CANDIDATES, TEXT_CATEGORIES, GoldQuery,
-                              TextDoc, build_corpus, evaluate_text, load_gold, text_digest)
-from tests.eval_fixtures import make_index
+                              TextDoc, build_corpus, compare_text, corpus_for, evaluate_text, load_app_expander,
+                              load_gold, load_meta_corpus, name_word_hits, text_digest, verdict)
+from tests.eval_fixtures import make_index, write_text_meta
 
 
 def _gold_with(tmp_path, *extra: dict):
@@ -39,6 +42,16 @@ def _run(gold, corpus, vectors, **kw):
     eq, ep = _embedders(vectors)
     return evaluate_text(gold, corpus, eq, ep, name="t", model="fake", config={"k": 1}, notes="", date="2026-12-05",
                          digest="d", **kw)
+
+
+class FakeEmbedder:
+    info: dict = {}
+
+    def embed_queries(self, texts):
+        return np.ones((len(texts), 2), dtype=np.float32)
+
+    def embed_passages(self, texts):
+        return np.ones((len(texts), 2), dtype=np.float32)
 
 
 def test_real_gold_file_is_valid():
@@ -159,7 +172,9 @@ def test_evaluate_text_known_ranking():
     assert run.per_item["ndcg_at_10"] == [pytest.approx((1 / math.log2(3) + 1 / math.log2(5) + 1 / math.log2(6)) / idcg)]
     assert run.per_item["rr_at_10"] == [pytest.approx(1 / 2)]
     assert run.ids == ["en:000"] and run.task == "text" and run.source == "uspto" and run.subset_digest == "d"
-    assert run.config == {"k": 1, "n_queries": 1, "skipped_queries": 0, "n_docs": 6, "rerank": False}
+    by_category = run.config.pop("by_category")
+    assert run.config == {"k": 1, "n_queries": 1, "skipped_queries": 0, "n_docs": 6, "rerank": False, "expand": False}
+    assert by_category == {"bearings": {"en": pytest.approx(run.per_item["ndcg_at_10"][0])}}
     assert set(run.summary) == {"p_at_5", "ndcg_at_10", "rr_at_10", "p_at_5_en", "ndcg_at_10_en", "rr_at_10_en"}
     assert run.summary["p_at_5"] == pytest.approx([0.6, 0.6, 0.6])
 
@@ -239,12 +254,12 @@ def test_empty_corpus_is_error_and_main_returns_2(tmp_path, monkeypatch, capsys)
     def boom(*a, **k):
         raise AssertionError("model constructed")
 
-    monkeypatch.setattr(textgold, "E5Embedder", boom)
-    monkeypatch.setattr(textgold, "MsMarcoReranker", boom)
+    monkeypatch.setattr(textgold, "make_embedder", boom)
+    monkeypatch.setattr(textgold, "make_reranker", boom)
     make_index(tmp_path / "data", [("kaggle_airbag", "", "train")])
     monkeypatch.setenv("CAD_DATA_ROOT", str(tmp_path / "data"))
     runs = tmp_path / "runs"
-    assert textgold.main(["--name", "e5-small__uspto", "--rerank", "--runs-dir", str(runs)]) == 2
+    assert textgold.main(["--name", "e5-small__uspto", "--reranker", "ms-marco-minilm", "--runs-dir", str(runs)]) == 2
     assert capsys.readouterr().out.startswith("보류: uspto 행이 없다")
     assert not runs.exists()
 
@@ -253,26 +268,17 @@ def test_main_writes_run_with_fake_models(tmp_path, monkeypatch, capsys):
     idx = make_index(tmp_path / "data", [("uspto", c, "train") for c in sorted(textgold.IPC_SUBCLASSES)])
     monkeypatch.setenv("CAD_DATA_ROOT", str(idx.root))
 
-    class Fake:
-        def embed_queries(self, texts):
-            return np.ones((len(texts), 2), dtype=np.float32)
-
-        def embed_passages(self, texts):
-            return np.ones((len(texts), 2), dtype=np.float32)
-
-        def __call__(self, query, docs):
-            return np.zeros(len(docs))
-
-    monkeypatch.setattr(textgold, "E5Embedder", Fake)
-    monkeypatch.setattr(textgold, "MsMarcoReranker", Fake)
+    monkeypatch.setattr(textgold, "make_embedder", lambda key: FakeEmbedder())
+    monkeypatch.setattr(textgold, "make_reranker", lambda key: lambda query, docs: np.zeros(len(docs)))
     runs = tmp_path / "runs"
-    assert textgold.main(["--name", "x__uspto", "--rerank", "--runs-dir", str(runs), "--notes", "n"]) == 0
+    assert textgold.main(["--name", "x__uspto", "--reranker", "ms-marco-minilm", "--runs-dir", str(runs),
+                          "--notes", "n"]) == 0
     rec = json.loads((runs / "x__uspto.json").read_text(encoding="utf-8"))
-    assert rec["model"] == textgold.E5_MODEL + " + " + textgold.RERANK_MODEL
+    assert rec["model"] == textgold.describe("e5-small") + " + " + textgold.describe("ms-marco-minilm")
     assert rec["subset_digest"] == text_digest(idx) and rec["notes"] == "n"
     assert rec["config"]["n_docs"] == 14 and rec["config"]["rerank"] is True
     assert len(rec["ids"]) == len(load_gold())
-    assert capsys.readouterr().out.startswith("x__uspto: ")
+    assert capsys.readouterr().out.startswith("x__uspto: uspto 텍스트 nDCG@10 ")
 
 
 def test_text_digest_changes_with_gold_or_rows(tmp_path):
@@ -317,13 +323,13 @@ def test_main_checks_name_before_building_models(tmp_path, monkeypatch, capsys, 
     def boom(*a, **k):
         raise AssertionError("model constructed")
 
-    monkeypatch.setattr(textgold, "E5Embedder", boom)
-    monkeypatch.setattr(textgold, "MsMarcoReranker", boom)
+    monkeypatch.setattr(textgold, "make_embedder", boom)
+    monkeypatch.setattr(textgold, "make_reranker", boom)
     runs = tmp_path / "runs"
     if existing:
         runs.mkdir()
         (runs / f"{name}.json").write_text("old", encoding="utf-8")
-    assert textgold.main(["--name", name, "--rerank", "--runs-dir", str(runs)]) == 2
+    assert textgold.main(["--name", name, "--reranker", "ms-marco-minilm", "--runs-dir", str(runs)]) == 2
     assert msg in capsys.readouterr().err
     if existing:
         assert (runs / f"{name}.json").read_text(encoding="utf-8") == "old"
@@ -336,3 +342,297 @@ def test_text_digest_covers_corpus_text(tmp_path):
     meta = idx.root / "meta" / "uspto.jsonl"
     meta.write_text(meta.read_text(encoding="utf-8").replace("abstract 1", "abstract one"), encoding="utf-8")
     assert text_digest(idx) != base
+
+
+def _hupd_env(tmp_path, monkeypatch, with_corpus=True):
+    idx = make_index(tmp_path / "data", [("kaggle_airbag", "", "train")])
+    monkeypatch.setenv("CAD_DATA_ROOT", str(idx.root))
+    if with_corpus:
+        write_text_meta(idx.root, "hupd", [(f"hupd:{i}", f"T{i}", f"A{i}", sub + "0000")
+                                           for i, sub in enumerate(sorted(textgold.IPC_SUBCLASSES))])
+    return idx
+
+
+def _patch_fakes(monkeypatch):
+    built = []
+    monkeypatch.setattr(textgold, "make_embedder", lambda key: built.append(key) or FakeEmbedder())
+    monkeypatch.setattr(textgold, "make_reranker", lambda key: built.append(key) or (lambda q, docs: np.zeros(len(docs))))
+    return built
+
+
+def test_load_meta_corpus_maps_ipc_to_category(tmp_path):
+    write_text_meta(tmp_path, "hupd", [("hupd:2", "T2", "A2", "F16C1000"), ("hupd:1", "T", "A", "F16K3102")])
+    assert load_meta_corpus(tmp_path, "hupd") == [TextDoc("hupd:1", "valves", "T\nA"),
+                                                  TextDoc("hupd:2", "bearings", "T2\nA2")]
+
+
+def test_meta_corpus_text_is_title_and_abstract_only(tmp_path):
+    write_text_meta(tmp_path, "hupd", [("hupd:1", "T1", "A1", "F16K3102"), ("hupd:2", "T2", "A2", "B60R0100")])
+    docs = load_meta_corpus(tmp_path, "hupd")
+    assert [d.text for d in docs] == ["T1\nA1", "T2\nA2"]
+    for d in docs:
+        assert d.category not in d.text and "F16K" not in d.text and "B60R" not in d.text
+
+
+def test_load_meta_corpus_unknown_subclass_is_error(tmp_path):
+    write_text_meta(tmp_path, "hupd", [("hupd:1", "T", "A", "G06F1730"), ("hupd:2", "T", "A", "F16K3102")])
+    with pytest.raises(ValueError, match=r"1 .*hupd:1"):
+        load_meta_corpus(tmp_path, "hupd")
+
+
+def test_load_meta_corpus_duplicate_id_is_error(tmp_path):
+    write_text_meta(tmp_path, "hupd", [("hupd:1", "T", "A", "F16K3102"), ("hupd:1", "T2", "A2", "F16C3000")])
+    with pytest.raises(ValueError, match=r"1 .*hupd:1"):
+        load_meta_corpus(tmp_path, "hupd")
+
+
+def test_load_meta_corpus_missing_file_is_empty(tmp_path):
+    assert load_meta_corpus(tmp_path, "hupd") == []
+
+
+def test_corpus_for_rejects_unknown_source(tmp_path):
+    idx = make_index(tmp_path, [("uspto", "F16C", "train")])
+    with pytest.raises(ValueError, match="synth"):
+        corpus_for("synth", idx)
+    assert corpus_for("uspto", idx) == build_corpus(idx)
+    write_text_meta(idx.root, "hupd", [("hupd:1", "T", "A", "F16K3102")])
+    assert corpus_for("hupd", idx) == [TextDoc("hupd:1", "valves", "T\nA")]
+
+
+def test_evaluate_text_records_source():
+    corpus = [TextDoc("hupd:a", "gears", "a")]
+    run = _run([GoldQuery("q", "en", ("gears",))], corpus, {"a": [1.0, 0.0], "q": [1.0, 0.0]}, source="hupd")
+    assert run.source == "hupd"
+
+
+def test_expand_changes_embedding_query_only():
+    corpus = [TextDoc("uspto:a", "gears", "a"), TextDoc("uspto:b", "valves", "b")]
+    vectors = {"a": [1.0, 0.0], "b": [0.0, 1.0], "q X": [1.0, 0.0]}
+    seen, reranked = {}, []
+    eq, ep = _embedders(vectors, seen)
+
+    def rerank(query, docs):
+        reranked.append(query)
+        return np.zeros(len(docs))
+
+    run = evaluate_text([GoldQuery("q", "en", ("gears",))], corpus, eq, ep, rerank=rerank, expand=lambda q: q + " X",
+                        name="t", model="fake", config={}, notes="", date="2026-12-05", digest="d")
+    assert seen["q"] == [["q X"]] and reranked == ["q"]
+    assert run.config["expand"] is True
+
+
+def test_by_category_in_config():
+    corpus = [TextDoc("uspto:a", "wheels", "a"), TextDoc("uspto:b", "gears", "b")]
+    vectors = {"a": [1.0, 0.0], "b": [0.0, 1.0], "qk": [1.0, 0.0], "qe": [0.0, 1.0]}
+    run = _run([GoldQuery("qk", "ko", ("wheels",)), GoldQuery("qe", "en", ("wheels",))], corpus, vectors)
+    assert run.config["by_category"] == {"wheels": {"ko": 1.0, "en": pytest.approx(0.6309297535714574)}}
+    # 영어 질의가 없는 카테고리는 영어 칸이 없다
+    only_ko = _run([GoldQuery("qk", "ko", ("wheels",))], corpus, vectors)
+    assert only_ko.config["by_category"] == {"wheels": {"ko": 1.0}}
+
+
+def test_by_category_counts_each_relevant_category():
+    corpus = [TextDoc("uspto:a", "wheels", "a"), TextDoc("uspto:b", "tires", "b")]
+    vectors = {"a": [1.0, 0.0], "b": [0.0, 1.0], "q": [1.0, 0.0]}
+    run = _run([GoldQuery("q", "en", ("wheels", "tires"))], corpus, vectors)
+    ndcg = run.per_item["ndcg_at_10"][0]
+    assert run.config["by_category"] == {"wheels": {"en": ndcg}, "tires": {"en": ndcg}}
+
+
+def test_text_digest_hupd_changes(tmp_path):
+    idx = make_index(tmp_path, [("kaggle_airbag", "", "train")])
+    docs = [("hupd:1", "T", "abstract", "F16K3102"), ("hupd:2", "T2", "A2", "F16C3000")]
+    write_text_meta(idx.root, "hupd", docs)
+    gold = tmp_path / "gold.json"
+    gold.write_bytes(GOLD_PATH.read_bytes())
+    base = text_digest(idx, gold, "hupd")
+    assert text_digest(idx, gold, "hupd") == base
+    write_text_meta(idx.root, "hupd", [("hupd:1", "T", "abstracu", "F16K3102"), docs[1]])
+    assert text_digest(idx, gold, "hupd") != base
+    write_text_meta(idx.root, "hupd", [("hupd:1", "T", "abstract", "F16C3000"), docs[1]])
+    assert text_digest(idx, gold, "hupd") != base
+    write_text_meta(idx.root, "hupd", docs)
+    assert text_digest(idx, gold, "hupd") == base
+    gold.write_bytes(GOLD_PATH.read_bytes().replace(b'"3.0"', b'"3.1"'))
+    assert text_digest(idx, gold, "hupd") != base
+
+
+def test_text_digest_differs_by_source(tmp_path):
+    idx = make_index(tmp_path, [("uspto", "F16K", "train", "US1")])
+    write_text_meta(idx.root, "hupd", [("uspto:US1", "title 0", "abstract 0", "F16K3102")])
+    assert text_digest(idx, source="uspto") != text_digest(idx, source="hupd")
+
+
+def _rec(name, ids, ndcg, digest="d"):
+    return RunRecord(name=name, task="text", source="hupd", model="m", config={}, subset_digest=digest, ids=ids,
+                     per_item={"ndcg_at_10": ndcg}, summary={}, notes="", date="2026-12-05")
+
+
+def test_compare_text_per_language():
+    ids = ["ko:000", "ko:001", "en:064", "en:065"]
+    cmp = compare_text(_rec("a", ids, [1, 1, .5, .5]), _rec("b", ids, [.5, .5, .5, .5]))
+    assert set(cmp) == {"all", "ko", "en"}
+    assert cmp["ko"] == pytest.approx([0.5, 0.5, 0.5]) and cmp["en"] == pytest.approx([0, 0, 0])
+    assert cmp["all"][0] == pytest.approx(0.25)
+
+
+def test_compare_text_single_language():
+    ids = ["en:064", "en:065", "en:066"]
+    cmp = compare_text(_rec("a", ids, [1, .5, .5]), _rec("b", ids, [.5, .5, .5]))
+    assert set(cmp) == {"all", "en"}
+    assert set(verdict(cmp)) == {"non_inferior", "superior"}
+
+
+def test_compare_text_rejects_different_digest():
+    ids = ["en:064"]
+    with pytest.raises(ValueError, match="subset differs"):
+        compare_text(_rec("a", ids, [1.0], "d1"), _rec("b", ids, [1.0], "d2"))
+
+
+@pytest.mark.parametrize("ko, en, non_inferior, superior", [
+    ([.05, .01, .09], [0, -.01, .01], True, True),
+    ([.05, -.01, .11], [0, -.01, .01], True, False),
+    ([-.05, -.09, -.01], [.10, .05, .15], False, False),
+    ([0.0, -0.02, 0.05], [0, 0, 0], False, False),
+])
+def test_verdict_rules(ko, en, non_inferior, superior):
+    cmp = {"all": [0.0, 0.0, 0.0], "ko": ko, "en": en}
+    assert verdict(cmp, 0.02) == {"non_inferior": non_inferior, "superior": superior}
+
+
+def test_verdict_equal_runs():
+    ids = ["ko:000", "ko:001", "en:064", "en:065"]
+    r = _rec("a", ids, [.2, .4, .6, .8])
+    cmp = compare_text(r, r)
+    assert all(v == [0, 0, 0] for v in cmp.values())
+    assert verdict(cmp) == {"non_inferior": True, "superior": False}
+
+
+def test_name_word_hits_counted():
+    gold = [GoldQuery("shaft support that spins", "en", ("bearings",)),
+            GoldQuery("shaft support that turns", "en", ("bearings",))]
+    expand = lambda q: q + (" bearing" if "spins" in q else " round")  # noqa: E731
+    assert name_word_hits(gold, expand) == 1
+
+
+def test_load_app_expander_uses_app_dictionary():
+    expand = load_app_expander()
+    assert "flange" in expand("플랜지 체결")
+    assert expand("round steel disc") == "round steel disc"
+
+
+def test_main_hupd_writes_run_with_fake_models(tmp_path, monkeypatch, capsys):
+    _hupd_env(tmp_path, monkeypatch)
+    _patch_fakes(monkeypatch)
+    runs = tmp_path / "runs"
+    assert textgold.main(["--source", "hupd", "--embedder", "arctic-l-v2", "--reranker", "bge-reranker-v2-m3",
+                          "--name", "x__hupd", "--runs-dir", str(runs)]) == 0
+    rec = json.loads((runs / "x__hupd.json").read_text(encoding="utf-8"))
+    assert rec["source"] == "hupd"
+    assert rec["model"] == textgold.describe("arctic-l-v2") + " + " + textgold.describe("bge-reranker-v2-m3")
+    c = rec["config"]
+    assert (c["embedder"], c["reranker"], c["max_tokens"], c["double_sigmoid"]) == (
+        "arctic-l-v2", "bge-reranker-v2-m3", 512, False)
+    assert c["gold"] == GOLD_PATH.name and c["embedder_info"] == {} and "expand_sha256" not in c
+    assert c["docs_by_category"] == {cat: 1 for cat in sorted(TEXT_CATEGORIES)}
+    assert set(c["seconds"]) == {"passages", "queries", "rerank"} and all(v >= 0 for v in c["seconds"].values())
+    assert capsys.readouterr().out.startswith("x__hupd: hupd 텍스트 nDCG@10 ")
+
+
+def test_main_hupd_without_corpus_returns_2_and_builds_no_model(tmp_path, monkeypatch, capsys):
+    _hupd_env(tmp_path, monkeypatch, with_corpus=False)
+
+    def boom(*a, **k):
+        raise AssertionError("model constructed")
+
+    monkeypatch.setattr(textgold, "make_embedder", boom)
+    monkeypatch.setattr(textgold, "make_reranker", boom)
+    assert textgold.main(["--source", "hupd", "--name", "x__hupd", "--runs-dir", str(tmp_path / "runs")]) == 2
+    assert "meta/hupd.jsonl" in capsys.readouterr().out
+
+
+def test_main_expand_ko_records_sha_hits_and_changed(tmp_path, monkeypatch):
+    _hupd_env(tmp_path, monkeypatch)
+    _patch_fakes(monkeypatch)
+    runs = tmp_path / "runs"
+    assert textgold.main(["--source", "hupd", "--expand-ko", "--name", "x__hupd", "--runs-dir", str(runs)]) == 0
+    c = json.loads((runs / "x__hupd.json").read_text(encoding="utf-8"))["config"]
+    expand = load_app_expander()
+    changed = sum(expand(g.query) != g.query for g in load_gold() if g.lang == "ko")
+    assert c["expand"] is True and re.fullmatch("[0-9a-f]{64}", c["expand_sha256"])
+    assert isinstance(c["expand_name_word_hits"], int)
+    assert c["expand_changed"] == {"ko": changed, "en": 0} and changed > 0
+
+
+def test_main_output_line_single_language(tmp_path, monkeypatch, capsys):
+    _hupd_env(tmp_path, monkeypatch)
+    _patch_fakes(monkeypatch)
+    en = [g for g in load_gold() if g.lang == "en"]
+    monkeypatch.setattr(textgold, "load_gold", lambda: en)
+    assert textgold.main(["--source", "hupd", "--name", "x__hupd", "--runs-dir", str(tmp_path / "runs")]) == 0
+    out = capsys.readouterr().out
+    assert re.fullmatch(r"x__hupd: hupd 텍스트 nDCG@10 \d\.\d{3} \(한 - · 영 \d\.\d{3}\) P@5 \d\.\d{3} "
+                        r"MRR@10 \d\.\d{3} \(n=\d+, 건너뜀 0\)\n", out)
+
+
+def test_main_double_sigmoid_requires_reranker(tmp_path, monkeypatch):
+    _hupd_env(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as e:
+        textgold.main(["--source", "hupd", "--double-sigmoid", "--name", "x__hupd", "--runs-dir", str(tmp_path / "r")])
+    assert e.value.code == 2
+
+
+def test_double_sigmoid_squashes_scores(tmp_path, monkeypatch):
+    _hupd_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(textgold, "make_embedder", lambda key: FakeEmbedder())
+    monkeypatch.setattr(textgold, "make_reranker", lambda key: lambda q, docs: np.resize([0.0, 1.0], len(docs)))
+    seen = []
+    real = textgold.evaluate_text
+
+    def spy(*args, rerank, **kw):
+        seen.append(rerank("q", ["a", "b"]))
+        return real(*args, rerank=rerank, **kw)
+
+    monkeypatch.setattr(textgold, "evaluate_text", spy)
+    runs = tmp_path / "runs"
+    assert textgold.main(["--source", "hupd", "--reranker", "ms-marco-minilm", "--double-sigmoid", "--name", "x__hupd",
+                          "--runs-dir", str(runs)]) == 0
+    assert seen[0].tolist() == pytest.approx([0.5, 0.7310586])
+    assert json.loads((runs / "x__hupd.json").read_text(encoding="utf-8"))["config"]["double_sigmoid"] is True
+
+
+def test_main_unknown_embedder_is_usage_error(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        textgold.main(["--embedder", "nope", "--name", "x__hupd", "--runs-dir", str(tmp_path)])
+    assert e.value.code == 2
+
+
+def _save(runs, name):
+    from evalkit.runs import save_run
+
+    save_run(_rec(name, ["ko:000", "ko:001", "en:064", "en:065"], [.2, .4, .6, .8]), runs)
+
+
+def test_main_compare_prints_verdict(tmp_path, capsys):
+    _save(tmp_path, "x__hupd")
+    assert textgold.main(["--compare", "x__hupd", "x__hupd", "--runs-dir", str(tmp_path)]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "x__hupd - x__hupd ndcg_at_10"
+    assert out[1:] == ["all: +0.0000 [+0.0000, +0.0000]", "ko: +0.0000 [+0.0000, +0.0000]",
+                       "en: +0.0000 [+0.0000, +0.0000]", "비열등(여유 0.0200): 통과", "우위: 통과 못 함"]
+
+
+def test_main_compare_missing_record_returns_2(tmp_path, capsys):
+    _save(tmp_path, "x__hupd")
+    assert textgold.main(["--compare", "x__hupd", "nope", "--runs-dir", str(tmp_path)]) == 2
+    assert "nope" in capsys.readouterr().err
+
+
+def test_main_compare_with_name_is_usage_error(tmp_path):
+    for extra in (["--name", "n"], ["--source", "hupd"], ["--expand-ko"], ["--embedder", "bge-m3"]):
+        with pytest.raises(SystemExit) as e:
+            textgold.main(["--compare", "a", "b", "--runs-dir", str(tmp_path), *extra])
+        assert e.value.code == 2
+    with pytest.raises(SystemExit) as e:
+        textgold.main(["--name", "n", "--metric", "p_at_5", "--runs-dir", str(tmp_path)])
+    assert e.value.code == 2
