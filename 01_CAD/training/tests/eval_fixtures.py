@@ -90,6 +90,19 @@ def tiny_dfine():
     return model
 
 
+def tiny_dfine_for_export():
+    """tiny_dfine에서 BatchNorm 감마만 1로. 기본 감마(~0.01)는 인코더 출력을 1e-8까지 줄여, 쿼리 제안의 선택이
+    수치 잡음에 달리고 torch와 onnxruntime이 다른 제안을 고른다."""
+    import torch
+
+    model = tiny_dfine()
+    with torch.no_grad():
+        for m in model.modules():
+            if isinstance(m, torch.nn.BatchNorm2d):
+                m.weight.fill_(1.0)
+    return model
+
+
 def assert_box_whitened(orig: Image.Image, masked: Image.Image, box: tuple[float, float, float, float]) -> None:
     """상자 (x, y, w, h) 안의 픽셀이 가린 뒤 모두 흰색이고, 가리기 전에는 흰색이 아닌 픽셀이 있었다."""
     x, y, w, h = box

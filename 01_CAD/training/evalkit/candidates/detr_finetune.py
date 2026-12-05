@@ -88,11 +88,12 @@ def load_model(model_id: str, classes: tuple[str, ...], revision: str | None = N
         label2id={c: i for i, c in enumerate(classes)}, ignore_mismatched_sizes=True)
 
 
-def decode(logits: torch.Tensor, pred_boxes: torch.Tensor, sizes: torch.Tensor
+def decode(logits: torch.Tensor, pred_boxes: torch.Tensor, sizes: torch.Tensor, num_queries: int | None = None
            ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """쿼리×클래스 점수에서 위로 Q개. labels (N, Q), boxes (N, Q, 4) xyxy 픽셀, scores (N, Q). sizes는 (N, 2)의 (W, H)."""
+    """쿼리×클래스 점수에서 위로 Q개. labels (N, Q), boxes (N, Q, 4) xyxy 픽셀, scores (N, Q). sizes는 (N, 2)의 (W, H).
+    num_queries는 ONNX 추적 때 Q를 파이썬 정수로 고정하려고 준다(shape에서 얻으면 Q 축이 기호 차원이 된다)."""
     n, q, c = logits.shape
-    scores, idx = logits.sigmoid().flatten(1).topk(q, dim=1)
+    scores, idx = logits.sigmoid().flatten(1).topk(q if num_queries is None else num_queries, dim=1)
     query = idx // c
     cx, cy, w, h = pred_boxes.gather(1, query.unsqueeze(-1).expand(-1, -1, 4)).unbind(-1)
     xyxy = torch.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], dim=-1)
