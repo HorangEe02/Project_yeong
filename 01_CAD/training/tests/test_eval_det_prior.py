@@ -46,8 +46,8 @@ def test_prior_scores_follow_density(tmp_path):
     preds = prior_predictions(index, regions, "synth", "synth")
     dense = [p.score for p in preds if p.bbox == _A]
     lone = [p.score for p in preds if p.bbox == far]
-    assert len(dense) == 9 and len(lone) == 1
-    assert min(dense) > max(lone)
+    assert len(dense) == 1 and len(lone) == 1  # 같은 자리 9개는 한 상자로 합쳐진다
+    assert dense[0] > lone[0]
     assert all(0.0 <= p.score <= 1.0 for p in preds)
 
 
@@ -59,7 +59,7 @@ def test_prior_uses_only_train_split(tmp_path):
 
 
 def test_prior_is_perfect_on_fixed_layout(tmp_path):
-    index = make_synth_index(tmp_path, [("shaft", "train")] + [("shaft", "test")] * 3, px_long_side=300)
+    index = make_synth_index(tmp_path, [("shaft", "train")] * 3 + [("shaft", "test")] * 3, px_long_side=300)
     regions = RegionIndex.load(index.root)
     preds = prior_predictions(index, regions, "synth", "synth")
     run = evaluate_detection(index, "synth", regions, preds, name="p", model="m", config={}, notes="",
@@ -78,11 +78,19 @@ def test_prior_does_not_open_images(tmp_path, monkeypatch):
 
 
 def test_prior_caps_per_class_deterministically(tmp_path):
-    boxes = [("title_block", (float(i), 0.0, 10.0, 10.0)) for i in range(30)]
-    index, regions, _ = _hand(tmp_path, ["train", "test"], [(100, 100)] * 2, [boxes, []])
+    boxes = [("title_block", (i * 30.0, 0.0, 10.0, 10.0)) for i in range(30)]
+    index, regions, _ = _hand(tmp_path, ["train", "test"], [(1000, 100)] * 2, [boxes, []])
     a = prior_predictions(index, regions, "synth", "synth", per_class=5)
     assert len(a) == 5 and a == prior_predictions(index, regions, "synth", "synth", per_class=5)
     assert a != prior_predictions(index, regions, "synth", "synth", per_class=5, seed=1)
+
+
+def test_prior_merges_overlapping_boxes(tmp_path):
+    b1, b2, b3, far = (0.0, 0.0, 10.0, 10.0), (1.0, 0.0, 10.0, 10.0), (2.0, 0.0, 10.0, 10.0), (50.0, 50.0, 10.0, 10.0)
+    index, regions, _ = _hand(tmp_path, ["train", "test"], [(100, 100)] * 2,
+                              [[("title_block", b) for b in (b1, b2, b3, far)], []])
+    preds = prior_predictions(index, regions, "synth", "synth")
+    assert sorted(p.bbox for p in preds) == sorted([b2, far])  # b2의 평균 IoU가 가장 높다
 
 
 def test_prior_rejects_empty_inputs(tmp_path):
