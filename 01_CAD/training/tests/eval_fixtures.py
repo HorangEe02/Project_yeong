@@ -65,6 +65,31 @@ def make_layout_index(tmp_path, specs: list[tuple[str, str, str]], px_long_side:
     return ManifestIndex.load(root)
 
 
+def tiny_dfine():
+    """무작위 가중치의 작은 D-FINE. 3클래스, 쿼리 20개."""
+    import torch
+    from transformers import DFineConfig, DFineForObjectDetection, HGNetV2Config
+
+    torch.manual_seed(0)
+    backbone = HGNetV2Config(
+        stem_channels=[3, 8, 8], stage_in_channels=[8, 16, 32, 64], stage_mid_channels=[8, 8, 16, 16],
+        stage_out_channels=[16, 32, 64, 128], stage_num_blocks=[1, 1, 1, 1],
+        stage_downsample=[False, True, True, True], stage_light_block=[False, False, True, True],
+        stage_kernel_size=[3, 3, 5, 5], stage_numb_of_layers=[1, 1, 1, 1],
+        hidden_sizes=[16, 32, 64, 128], depths=[1, 1, 1, 1], out_features=["stage2", "stage3", "stage4"])
+    cfg = DFineConfig(backbone_config=backbone, encoder_in_channels=[32, 64, 128], encoder_hidden_dim=32,
+                      encoder_ffn_dim=64, encoder_attention_heads=2, d_model=32, decoder_in_channels=[32, 32, 32],
+                      decoder_ffn_dim=64, decoder_attention_heads=2, decoder_layers=2, num_queries=20, num_denoising=10,
+                      lqe_hidden_dim=16, num_labels=3,
+                      id2label=dict(enumerate(REGION_CLASSES)), label2id={c: i for i, c in enumerate(REGION_CLASSES)})
+    model = DFineForObjectDetection(cfg)
+    # 기본 초기화는 층마다 활성값이 줄어 eval 출력이 입력과 무관한 상수가 된다
+    for m in model.modules():
+        if isinstance(m, torch.nn.Conv2d):
+            torch.nn.init.kaiming_normal_(m.weight, nonlinearity="relu")
+    return model
+
+
 def assert_box_whitened(orig: Image.Image, masked: Image.Image, box: tuple[float, float, float, float]) -> None:
     """상자 (x, y, w, h) 안의 픽셀이 가린 뒤 모두 흰색이고, 가리기 전에는 흰색이 아닌 픽셀이 있었다."""
     x, y, w, h = box
