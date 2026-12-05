@@ -11,6 +11,7 @@ from evalkit.regions import RegionIndex
 from evalkit.runs import use_utf8_stdout
 
 _Norm = tuple[float, float, float, float]
+MERGE_IOU = 0.5  # 정답 하나에 TP는 하나뿐이라, 겹치는 예측은 오탐만 늘린다
 
 
 def _train_boxes(index: ManifestIndex, regions: RegionIndex, source: str) -> dict[str, list[_Norm]]:
@@ -32,18 +33,24 @@ def prior_predictions(index: ManifestIndex, regions: RegionIndex, train_source: 
     if not tests:
         raise ValueError(f"no test images with region labels for source {test_source!r}")
 
-    chosen: list[tuple[str, _Norm, float]] = []
+    merged: list[tuple[str, _Norm, float]] = []
     for name, boxes in train.items():
         if len(boxes) > per_class:
             boxes = random.Random(f"{seed}|{name}").sample(boxes, per_class)
+        scored = []
         for i, b in enumerate(boxes):
             others = [iou_xywh(b, o) for j, o in enumerate(boxes) if j != i]
-            chosen.append((name, b, min(sum(others) / len(others), 1.0) if others else 0.0))  # 부동소수 합이 1을 넘을 수 있다
+            scored.append((b, min(sum(others) / len(others), 1.0) if others else 0.0))  # 부동소수 합이 1을 넘을 수 있다
+        kept: list[tuple[_Norm, float]] = []
+        for b, score in sorted(scored, key=lambda t: -t[1]):  # 안정 정렬: 동점은 뽑힌 순서
+            if all(iou_xywh(b, k) < MERGE_IOU for k, _ in kept):
+                kept.append((b, score))
+        merged += [(name, b, score) for b, score in kept]
 
     preds = []
     for path in tests:
         w, h = regions.size(path)
-        preds += [Box(path, name, (x * w, y * h, bw * w, bh * h), score) for name, (x, y, bw, bh), score in chosen]
+        preds += [Box(path, name, (x * w, y * h, bw * w, bh * h), score) for name, (x, y, bw, bh), score in merged]
     return preds
 
 
