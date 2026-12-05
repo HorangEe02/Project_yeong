@@ -4,5 +4,5 @@ torch>=2.0
 numpy>=1.24
 Pillow>=10.0
 open-clip-torch>=2.24   # train_clip*.py (CLIP fine-tuning)
-torch-geometric>=2.4    # train_gnn.py (GIN 구조 임베딩)
+torch-geometric>=2.4    # evalkit/candidates/gnn_train.py (GIN 구조 임베딩)
 tqdm>=4.66
