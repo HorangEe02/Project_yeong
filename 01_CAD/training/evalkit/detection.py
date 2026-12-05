@@ -263,9 +263,9 @@ def compare_detections(index: ManifestIndex, source: str, regions: RegionIndex, 
 def operating_point(index: ManifestIndex, source: str, regions: RegionIndex, preds: list[Box], *,
                     split: str, threshold: float | None = None, iou: float = 0.5) -> dict[str, float]:
     """모든 클래스를 합쳐 센 정밀도·재현율·F1. threshold가 없으면 F1이 가장 큰 예측 점수(동점은 높은 쪽)를 고른다."""
-    targets, norm, gt, present = _prepare(index, source, regions, preds, split)
-    # 점수 내림차순 그리디 매칭이라 문턱 아래 예측을 먼저 걸러 내도 남는 예측의 TP 여부는 같다
-    scored = [(s, tp) for c in present for _, es in _by_image(gt, norm, c, iou).values() for s, _, tp in es]
+    targets, norm, gt, _ = _prepare(index, source, regions, preds, split)
+    # 정답 없는 클래스의 예측도 모두 오탐으로 센다. 점수 내림차순 그리디 매칭이라 문턱 아래 예측을 먼저 걸러 내도 남는 예측의 TP 여부는 같다
+    scored = [(s, tp) for c in regions.class_names() for _, es in _by_image(gt, norm, c, iou).values() for s, _, tp in es]
     n_gt = len(gt)
 
     def at(t: float) -> dict[str, float]:

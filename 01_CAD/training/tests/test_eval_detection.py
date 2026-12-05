@@ -348,6 +348,14 @@ def test_operating_point_at_given_threshold(tmp_path):
     assert got["threshold"] == 0.9 and got["precision"] == 1.0 and got["recall"] == 0.5
 
 
+def test_operating_point_counts_predictions_of_classes_without_gt(tmp_path):
+    index, regions, p = _two_gt(tmp_path)  # 정답은 title_block 2개뿐
+    preds = [Box(p, "title_block", _UNIT, 0.9), Box(p, "title_block", (100.0, 0.0, 10.0, 10.0), 0.8),
+             Box(p, "parts_table", _UNIT, 0.95)]
+    got = operating_point(index, "synth", regions, preds, split="test")
+    assert got["threshold"] == 0.8 and got["precision"] == pytest.approx(2 / 3) and got["f1"] == pytest.approx(0.8)
+
+
 def test_operating_point_no_predictions(tmp_path):
     assert _op(tmp_path, []) == {"threshold": 1.0, "f1": 0.0, "precision": 0.0, "recall": 0.0, "n_images": 1}
 
