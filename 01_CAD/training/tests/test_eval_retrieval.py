@@ -4,7 +4,15 @@ import numpy as np
 import pytest
 
 from cadset.manifest import ManifestError, ManifestIndex
-from evalkit.retrieval import Embeddings, evaluate_retrieval, load_embeddings, main, save_embeddings
+from evalkit.metrics import cluster_bootstrap_ci
+from evalkit.retrieval import (
+    Embeddings,
+    evaluate_retrieval,
+    labeled_units,
+    load_embeddings,
+    main,
+    save_embeddings,
+)
 from evalkit.runs import load_run, subset_digest
 from tests.eval_fixtures import make_index
 
@@ -169,3 +177,148 @@ def test_non_finite_embedding_is_error(tmp_path, bad):
     m[[1, 3], 0] = bad
     with pytest.raises(ValueError, match=r"2 rows .*not finite.*" + e.paths[1]):
         _run(index, Embeddings(e.paths, m))
+
+
+BR, BM, VA, VB, GE = "bracket", "bracket_mount", "valve", "valve_body", "gear"  # brackets 둘, valves 둘, gears 하나
+
+
+def _synth_specs(counts, queries=(BR, VA)):
+    return ([("synth", f, "train") for f, n in counts.items() for _ in range(n)]
+            + [("synth", q, "test") for q in queries])
+
+
+_FIVE = {BR: 5, BM: 5, VA: 5, VB: 5, GE: 5}
+
+
+def _vec(**near):
+    """유형마다 단위 축 하나. near={"gear": "bracket"}면 gear 벡터를 bracket 쪽으로 살짝 기운 위치에 둔다."""
+    axis = {f: i for i, f in enumerate([BR, BM, VA, VB, GE])}
+
+    def vec(r):
+        v = np.zeros(5)
+        v[axis[r.raw_label]] = 1.0
+        if r.raw_label in near:
+            v[axis[near[r.raw_label]]] = 3.0
+        return v
+    return vec
+
+
+def _lfo(index, emb, **kw):
+    return evaluate_retrieval(index, "synth", emb, name="t", model="m", config={}, notes="", date="2026-12-05",
+                              leave_family_out=True, **kw)
+
+
+def test_embeddings_meta_roundtrip(tmp_path):
+    meta = {"encoder": "dinov3", "resolution": "448", "revision": "abc"}
+    save_embeddings(Embeddings(["a.png"], np.ones((1, 2), dtype=np.float32), meta), tmp_path / "m.npz")
+    assert load_embeddings(tmp_path / "m.npz").meta == meta
+    np.savez(tmp_path / "old.npz", paths=np.array(["a.png"]), emb=np.ones((1, 2), dtype=np.float32))
+    assert load_embeddings(tmp_path / "old.npz").meta == {}
+
+
+def test_labeled_units_sorted_and_normalized(tmp_path):
+    index = make_index(tmp_path, _specs(3, 3))
+    order = list(reversed(index.rows))
+    e = Embeddings([r.path for r in order], np.array([[3, 4, 0]] * len(order), dtype=np.float32) * np.arange(1, 9)[:, None])
+    rows, m = labeled_units(index, "uspto", e)
+    assert [r.path for r in rows] == sorted(r.path for r in rows) and len(rows) == 8
+    assert m.shape == (8, 3) and np.allclose(np.linalg.norm(m, axis=1), 1.0)
+    assert np.allclose(m, [0.6, 0.8, 0.0])
+
+
+def test_lfo_removes_own_family(tmp_path):
+    index = make_index(tmp_path, _synth_specs(_FIVE))
+    emb = _emb(index, _vec(gear=BR))  # gear가 bracket에 붙어 있고 bracket_mount는 멀다
+    assert _item(_run(index, emb, "synth"), index, BR, "p_at_5") == 1.0
+    assert _item(_lfo(index, emb), index, BR, "p_at_5") == 0.0
+
+
+def test_lfo_finds_sibling(tmp_path):
+    index = make_index(tmp_path, _synth_specs(_FIVE))
+    run = _lfo(index, _emb(index, _vec(bracket_mount=BR)))
+    assert _item(run, index, BR, "p_at_5") == 1.0
+
+
+def test_lfo_relevant_count_is_sibling_rows(tmp_path):
+    index = make_index(tmp_path, _synth_specs({**_FIVE, BM: 3}))
+    run = _lfo(index, _emb(index, _vec(bracket_mount=BR)))
+    assert _item(run, index, BR, "p_at_5") == pytest.approx(0.6)
+    assert _item(run, index, BR, "ap_at_10") == pytest.approx(1.0)
+
+
+def test_lfo_skips_categories_with_one_family(tmp_path):
+    index = make_index(tmp_path, _synth_specs(_FIVE, queries=(BR, VA, GE, GE)))
+    run = _lfo(index, _emb(index, _vec()))
+    assert run.config["skipped_queries"] == 2 and run.config["n_queries"] == 4
+    assert not any("gear" in i for i in run.ids)
+
+
+def test_lfo_record_fields(tmp_path):
+    counts = {BR: 5, BM: 3, VA: 4, VB: 5, GE: 5}
+    index = make_index(tmp_path, _synth_specs(counts))
+    emb = _emb(index, _vec())
+    run, std = _lfo(index, emb), _run(index, emb, "synth")
+    paths = {r.path: r for r in index.rows}
+    assert run.task == "retrieval" and run.config["protocol"] == "leave_family_out"
+    assert run.config["clusters"] == [paths[i].category for i in run.ids]
+    assert run.config["families"] == [paths[i].raw_label for i in run.ids]
+    assert sorted(set(run.config["families"])) == [BR, VA]
+    n = sum(counts.values())
+    assert run.config["chance_p_at_5"] == pytest.approx((counts[BM] / (n - counts[BR]) + counts[VB] / (n - counts[VA])) / 2)
+    assert run.subset_digest == std.subset_digest
+
+
+def test_lfo_summary_uses_category_clusters(tmp_path):
+    index = make_index(tmp_path, _synth_specs(_FIVE, queries=(BR, BR, VA, VA)))
+    run = _lfo(index, _emb(index, _vec(bracket_mount=BR)))
+    assert len(set(run.config["clusters"])) == 2
+    for m in ("p_at_5", "ap_at_10"):
+        assert run.summary[m] == list(cluster_bootstrap_ci(run.per_item[m], run.config["clusters"]))
+
+
+def test_lfo_source_without_sibling_families_is_error(tmp_path):
+    index = make_index(tmp_path, _specs(6, 6))
+    with pytest.raises(ValueError, match="sibling"):
+        evaluate_retrieval(index, "uspto", _emb(index), name="t", model="m", config={}, notes="", date="d",
+                           leave_family_out=True)
+
+
+def test_lfo_one_scored_category_is_error(tmp_path):
+    index = make_index(tmp_path, _synth_specs({BR: 5, BM: 5, VA: 5, GE: 5}))  # valves는 유형이 하나뿐
+    with pytest.raises(ValueError, match="clusters"):
+        _lfo(index, _emb(index, _vec()))
+
+
+def test_standard_record_has_no_protocol_key(tmp_path):
+    index = make_index(tmp_path, _specs(6, 6))
+    run = _run(index, _emb(index))
+    assert set(run.config) == {"n_queries", "n_index", "skipped_queries", "n_categories"}
+
+
+def test_main_puts_embedding_meta_in_config(tmp_path, monkeypatch):
+    root = tmp_path / "data"
+    index = make_index(root, _specs(6, 6))
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    e = _emb(index)
+    meta = {"encoder": "dinov3", "resolution": "448", "revision": "abc"}
+    save_embeddings(Embeddings(e.paths, e.emb, meta), tmp_path / "with.npz")
+    np.savez(tmp_path / "without.npz", paths=np.array(e.paths), emb=e.emb)
+    for stem in ("with", "without"):
+        assert main(["--emb", str(tmp_path / f"{stem}.npz"), "--source", "uspto", "--name", stem, "--model", "m",
+                     "--runs-dir", str(tmp_path / "runs")]) == 0
+    cfg = load_run(tmp_path / "runs" / "with.json").config
+    assert {k: cfg[k] for k in meta} == meta
+    assert not set(meta) & set(load_run(tmp_path / "runs" / "without.json").config)
+
+
+def test_main_leave_family_out(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "data"
+    index = make_index(root, _synth_specs(_FIVE))
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    save_embeddings(_emb(index, _vec(bracket_mount=BR)), tmp_path / "e.npz")
+    assert main(["--emb", str(tmp_path / "e.npz"), "--source", "synth", "--name", "lfo", "--model", "m",
+                 "--leave-family-out", "--runs-dir", str(tmp_path / "runs")]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert load_run(tmp_path / "runs" / "lfo.json").config["protocol"] == "leave_family_out"
+    assert "유형 제외" in out[0] and "건너뜀 0" in out[0]
+    assert out[1].startswith("유형별 P@5: bracket ") and " · valve " in out[1]
