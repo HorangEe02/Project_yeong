@@ -3,3 +3,5 @@ sentence-transformers
 PyYAML
 transformers>=4.56
 scikit-learn
+scipy
+torchvision
