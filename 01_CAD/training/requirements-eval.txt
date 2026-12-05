@@ -2,3 +2,4 @@ open-clip-torch
 sentence-transformers
 PyYAML
 transformers>=4.56
+scikit-learn
