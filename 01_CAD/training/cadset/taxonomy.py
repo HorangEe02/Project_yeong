@@ -33,6 +33,10 @@ _FAMILY_TO_CATEGORY: dict[str, str] = {
     "cover_plate": "covers",
 }
 
+# 배치를 흔든 합성 출처의 프리셋. 학습용과 시험 전용(OOD)이 겹치지 않는다.
+LAYOUT_PRESETS: tuple[str, ...] = ("br_grid", "bl_grid", "br_compact", "bottom_strip", "tr_grid", "a2_br_grid")
+LAYOUT_OOD_PRESETS: tuple[str, ...] = ("tl_grid", "bc_compact", "a2_br_stack", "a2_portrait_strip")
+
 IPC_SUBCLASSES: tuple[str, ...] = tuple(_IPC_TO_CATEGORY)
 SYNTH_FAMILIES: tuple[str, ...] = tuple(_FAMILY_TO_CATEGORY)
 
@@ -45,6 +49,8 @@ _WHOLE_SOURCE: dict[str, str] = {
 _BY_LABEL: dict[str, dict[str, str]] = {
     "uspto": _IPC_TO_CATEGORY,
     "synth": _FAMILY_TO_CATEGORY,
+    "synth_layout": dict.fromkeys(LAYOUT_PRESETS, ""),
+    "synth_layout_ood": dict.fromkeys(LAYOUT_OOD_PRESETS, ""),
 }
 
 CATEGORIES: frozenset[str] = frozenset(_IPC_TO_CATEGORY.values()) | frozenset(
@@ -53,7 +59,7 @@ CATEGORIES: frozenset[str] = frozenset(_IPC_TO_CATEGORY.values()) | frozenset(
 
 
 def category_for(source: str, raw_label: str) -> str:
-    """모르는 source, 또는 uspto·synth의 모르는 원라벨이면 KeyError."""
+    """모르는 source, 또는 uspto·synth·배치 출처의 모르는 원라벨이면 KeyError."""
     if source in _WHOLE_SOURCE:
         return _WHOLE_SOURCE[source]
     return _BY_LABEL[source][raw_label]

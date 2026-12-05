@@ -6,7 +6,7 @@ from PIL import Image
 
 from evalkit.export_yolo import export_cls, export_det, flat_name, main
 from evalkit.regions import MASK_CLASSES, RegionIndex
-from tests.eval_fixtures import assert_box_whitened, make_index, make_synth_index
+from tests.eval_fixtures import assert_box_whitened, make_index, make_synth_index, write_region_file
 
 NAMES = ("title_block", "dimension_area", "parts_table")
 SPLITS = ("train", "val", "test")
@@ -145,3 +145,41 @@ def test_main_prints_counts(tmp_path, monkeypatch, capsys):
     assert "train=1" in out and "val=1" in out and "test=1" in out
     assert main(["--task", "det", "--out", str(tmp_path / "d")]) == 0
     assert "train=1" in capsys.readouterr().out
+
+
+def _layout_setup(tmp_path):
+    index = make_index(tmp_path, [("synth_layout", "br_grid", "train"), ("synth_layout", "br_grid", "val"),
+                                  ("synth_layout_ood", "tl_grid", "test")])
+    for source in ("synth_layout", "synth_layout_ood"):
+        paths = [r.path for r in index.select(source=source)]
+        write_region_file(index.root, source, {p: (8, 8) for p in paths}, {p: [("title_block", (1, 1, 4, 4))] for p in paths})
+    return index, RegionIndex.load(index.root)
+
+
+def test_export_det_source_filter(tmp_path):
+    index, regions = _layout_setup(tmp_path / "root")
+    out = tmp_path / "out"
+    assert export_det(index, regions, out, source="synth_layout") == {"train": 1, "val": 1, "test": 0}
+    mapped = json.loads((out / "files.json").read_text(encoding="utf-8")).values()
+    assert set(mapped) == {r.path for r in index.select(source="synth_layout")}
+
+
+def test_export_det_default_exports_all(tmp_path):
+    index, regions = _layout_setup(tmp_path / "root")
+    out = tmp_path / "out"
+    assert export_det(index, regions, out) == {"train": 1, "val": 1, "test": 1}
+    assert set(json.loads((out / "files.json").read_text(encoding="utf-8")).values()) == {r.path for r in index.rows}
+
+
+def test_export_det_test_only_source(tmp_path):
+    index, regions = _layout_setup(tmp_path / "root")
+    out = tmp_path / "out"
+    assert export_det(index, regions, out, source="synth_layout_ood") == {"train": 0, "val": 0, "test": 1}
+    assert len(list((out / "images" / "test").iterdir())) == 1
+    assert not (out / "images" / "train").exists() and not (out / "images" / "val").exists()
+
+
+def test_main_source_with_cls_is_error(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        main(["--task", "cls", "--source", "synth", "--out", str(tmp_path / "c")])
+    assert e.value.code == 2

@@ -6,6 +6,8 @@ import random
 
 from cadset.manifest import ManifestRow
 
+TEST_ONLY_SOURCES: frozenset[str] = frozenset({"synth_layout_ood"})  # 분포 밖 시험용이라 학습에 쓰지 않는다
+
 
 def assign_splits(
     rows: list[ManifestRow], seed: int = 42, ratios: tuple[float, float, float] = (0.8, 0.1, 0.1)
@@ -27,6 +29,9 @@ def assign_splits(
 
     split_of: dict[tuple[str, str], str] = {}
     for (source, label), groups in strata.items():
+        if source in TEST_ONLY_SOURCES:
+            split_of.update(((source, g), "test") for g in groups)
+            continue
         groups.sort()
         random.Random(f"{seed}|{source}|{label}").shuffle(groups)
         n = len(groups)

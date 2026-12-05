@@ -6,7 +6,8 @@ import pytest
 from PIL import Image
 
 from cadset.build_manifest import build, main, scan
-from cadset.manifest import ManifestError, ManifestIndex
+from cadset.manifest import ManifestError, ManifestIndex, ManifestRow
+from cadset.paths import regions_rel
 from cadset.sources import archive_tm
 from cadset.synth.generate import COCO_REL
 
@@ -48,6 +49,17 @@ def add_synth(root: Path, family: str, sample: str, dxf: bool = True) -> None:
     coco = json.loads(coco_path.read_text(encoding="utf-8")) if coco_path.exists() else {"images": []}
     coco["images"].append({"id": len(coco["images"]) + 1, "file_name": rel})
     touch(root, COCO_REL.as_posix(), json.dumps(coco))
+
+
+def add_layout(root: Path, source: str, preset: str, sample: str, dxf: bool = True, coco: bool = True) -> None:
+    rel = png(root, f"images/{source}/{preset}/{sample}.png")
+    if dxf:
+        touch(root, f"dxf/{source}/{preset}/{sample}.dxf")
+    if coco:
+        coco_path = root / regions_rel(source)
+        data = json.loads(coco_path.read_text(encoding="utf-8")) if coco_path.exists() else {"images": []}
+        data["images"].append({"id": len(data["images"]) + 1, "file_name": rel})
+        touch(root, regions_rel(source).as_posix(), json.dumps(data))
 
 
 def add_kaggle(root: Path, source: str, rels, files=None, license_="CC0-1.0", slug="own/set") -> None:
@@ -362,3 +374,73 @@ def test_real_writers_feed_the_scan(root, tmp_path):
         ("kaggle_airbag", "CC-BY-4.0"): 1, ("synth", "own"): 2,
     }
     assert ManifestIndex.load(root).rows == rows
+
+
+def test_scan_layout_sources(root):
+    add_layout(root, "synth_layout", "br_grid", "br_grid_00000")
+    add_layout(root, "synth_layout_ood", "tl_grid", "tl_grid_00000")
+    assert scan(root) == [
+        ManifestRow("images/synth_layout/br_grid/br_grid_00000.png", "synth_layout", "br_grid_00000", "", "own",
+                    "br_grid", "", "train", "br_grid_00000", "dxf/synth_layout/br_grid/br_grid_00000.dxf"),
+        ManifestRow("images/synth_layout_ood/tl_grid/tl_grid_00000.png", "synth_layout_ood", "tl_grid_00000", "", "own",
+                    "tl_grid", "", "train", "tl_grid_00000", "dxf/synth_layout_ood/tl_grid/tl_grid_00000.dxf"),
+    ]
+
+
+def test_scan_layout_unknown_preset_is_error(root):
+    add_layout(root, "synth_layout", "nope", "nope_00000")
+    with pytest.raises(ManifestError, match="nope"):
+        scan(root)
+
+
+def test_scan_layout_ood_preset_under_wrong_source_is_error(root):
+    add_layout(root, "synth_layout", "tl_grid", "tl_grid_00000")
+    with pytest.raises(ManifestError, match="tl_grid"):
+        scan(root)
+
+
+def test_layout_without_coco_file_is_error(root):
+    add_layout(root, "synth_layout", "br_grid", "br_grid_00000", coco=False)
+    with pytest.raises(ManifestError, match="synth_layout_regions.coco.json"):
+        scan(root)
+
+
+@pytest.mark.parametrize("change", ["extra", "missing"])
+def test_layout_coco_must_list_exactly_its_pngs(root, change):
+    add_layout(root, "synth_layout_ood", "tl_grid", "tl_grid_00000")
+    add_layout(root, "synth_layout_ood", "bc_compact", "bc_compact_00000")
+    coco_path = root / regions_rel("synth_layout_ood")
+    coco = json.loads(coco_path.read_text(encoding="utf-8"))
+    if change == "extra":
+        coco["images"].append({"id": 9, "file_name": "images/synth_layout_ood/tl_grid/tl_grid_00099.png"})
+    else:
+        coco["images"].pop()
+    coco_path.write_text(json.dumps(coco), encoding="utf-8")
+    with pytest.raises(ManifestError, match="synth_layout_ood_regions.coco.json"):
+        scan(root)
+
+
+def test_synth_scan_unchanged_by_layout_sources(root):
+    """기대값은 이 과제의 코드를 고치기 전에 뽑은 것."""
+    add_synth(root, "shaft", "shaft_00000")
+    add_synth(root, "gear", "gear_00001")
+    assert scan(root) == [
+        ManifestRow("images/synth/gear/gear_00001.png", "synth", "gear_00001", "", "own", "gear", "gears", "train",
+                    "gear_00001", "dxf/synth/gear/gear_00001.dxf"),
+        ManifestRow("images/synth/shaft/shaft_00000.png", "synth", "shaft_00000", "", "own", "shaft", "shafts", "train",
+                    "shaft_00000", "dxf/synth/shaft/shaft_00000.dxf"),
+    ]
+
+
+def test_synth_scan_problems_unchanged_by_layout_sources(tmp_path):
+    add_synth(tmp_path, "shaft", "shaft_00000", dxf=False)
+    add_synth(tmp_path, "nope", "nope_00000")
+    png(tmp_path, "images/synth/shaft/sub/x.png")
+    with pytest.raises(ManifestError) as e:
+        scan(tmp_path)
+    assert str(e.value).splitlines() == [
+        "images/synth/shaft/sub/x.png: labels/synth_regions.coco.json에 없음",
+        "images/synth/nope/nope_00000.png: 합성 부품 유형 'nope'를 모름",
+        "images/synth/shaft/shaft_00000.png: 짝이 되는 dxf/synth/shaft/shaft_00000.dxf가 없음",
+        "images/synth/shaft/sub/x.png: images/synth/{family}/{sample_id}.png 꼴이 아님",
+    ]

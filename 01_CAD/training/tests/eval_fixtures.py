@@ -5,7 +5,8 @@ from pathlib import Path
 from PIL import Image
 
 from cadset.manifest import ALLOWED_LICENSE, ManifestIndex, ManifestRow, write_manifest
-from cadset.synth.generate import COCO_REL, generate_one, write_coco
+from cadset.paths import regions_rel
+from cadset.synth.generate import COCO_REL, REGION_CLASSES, generate_one, write_coco
 from cadset.taxonomy import category_for
 
 
@@ -54,3 +55,21 @@ def assert_box_whitened(orig: Image.Image, masked: Image.Image, box: tuple[float
     white = {(255, 255, 255)}
     assert set(masked.convert("RGB").crop(crop).getdata()) == white
     assert set(orig.convert("RGB").crop(crop).getdata()) != white
+
+
+def write_region_file(root: Path, source: str, images: dict[str, tuple[int, int]],
+                      boxes: dict[str, list[tuple[str, tuple[float, float, float, float]]]]) -> Path:
+    """손으로 만든 작은 COCO 영역 라벨 파일. images: file_name -> (너비, 높이), boxes: file_name -> [(클래스, (x, y, w, h))]."""
+    ids = {name: i for i, name in enumerate(images, start=1)}
+    anns = [{"id": 0, "image_id": ids[name], "category_id": REGION_CLASSES.index(cls) + 1, "bbox": list(box),
+             "area": box[2] * box[3], "iscrowd": 0}
+            for name, items in boxes.items() for cls, box in items]
+    for n, a in enumerate(anns, start=1):
+        a["id"] = n
+    coco = {"images": [{"id": ids[n], "file_name": n, "width": w, "height": h} for n, (w, h) in images.items()],
+            "annotations": anns,
+            "categories": [{"id": i, "name": n} for i, n in enumerate(REGION_CLASSES, start=1)]}
+    path = Path(root) / regions_rel(source)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(coco, ensure_ascii=False), encoding="utf-8")
+    return path

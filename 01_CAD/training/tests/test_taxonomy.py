@@ -1,7 +1,7 @@
 import pytest
 
 from cadset.manifest import ALLOWED_LICENSE
-from cadset.taxonomy import CATEGORIES, IPC_SUBCLASSES, SYNTH_FAMILIES, category_for
+from cadset.taxonomy import CATEGORIES, IPC_SUBCLASSES, LAYOUT_OOD_PRESETS, LAYOUT_PRESETS, SYNTH_FAMILIES, category_for
 
 # 설계 6.1 초안 매핑표: (source, raw_label, category)
 TABLE = [
@@ -91,6 +91,28 @@ def test_unknown_source_raises():
 
 
 def test_every_manifest_source_is_accepted():
-    valid = {"uspto": "F16K", "synth": "valve"}
+    valid = {"uspto": "F16K", "synth": "valve", "synth_layout": "br_grid", "synth_layout_ood": "tl_grid"}
     for source in ALLOWED_LICENSE:
         category_for(source, valid.get(source, ""))
+
+
+def test_layout_presets_have_empty_category():
+    assert len(LAYOUT_PRESETS) + len(LAYOUT_OOD_PRESETS) == 10
+    assert all(category_for("synth_layout", p) == "" for p in LAYOUT_PRESETS)
+    assert all(category_for("synth_layout_ood", p) == "" for p in LAYOUT_OOD_PRESETS)
+
+
+def test_layout_unknown_preset_is_key_error():
+    with pytest.raises(KeyError):
+        category_for("synth_layout", "nope")
+
+
+def test_layout_preset_under_wrong_source_is_key_error():
+    with pytest.raises(KeyError):
+        category_for("synth_layout", "tl_grid")
+    with pytest.raises(KeyError):
+        category_for("synth_layout_ood", "br_grid")
+
+
+def test_layout_presets_are_disjoint():
+    assert set(LAYOUT_PRESETS) & set(LAYOUT_OOD_PRESETS) == set()

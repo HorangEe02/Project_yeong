@@ -4,6 +4,7 @@ import shutil
 import pytest
 
 from cadset.manifest import (
+    ALLOWED_LICENSE,
     ManifestError,
     ManifestIndex,
     ManifestRow,
@@ -262,3 +263,7 @@ def test_interrupted_write_keeps_previous_manifest(tmp_path):
         write_manifest([rows[0], "not a row"], tmp_path)
     assert (tmp_path / "manifest.csv").read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["images", "manifest.csv"]
+
+
+def test_layout_sources_are_own_license():
+    assert ALLOWED_LICENSE["synth_layout"] == ALLOWED_LICENSE["synth_layout_ood"] == "own"
