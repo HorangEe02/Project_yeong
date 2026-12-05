@@ -144,6 +144,41 @@ def test_main_writes_run(tmp_path, monkeypatch, capsys):
     assert rec.config["predictions"] == "pred.jsonl" and rec.config["n_test"] == 4
 
 
+def _main_args(tmp_path, pred):
+    return ["--pred", str(pred), "--source", "uspto", "--name", "c1", "--model", "m", "--runs-dir", str(tmp_path / "runs")]
+
+
+def test_main_without_sidecar_config_has_no_predictor(tmp_path, monkeypatch):
+    root = tmp_path / "data"
+    index = _setup(root)
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    assert main(_main_args(tmp_path, _write(tmp_path, _perfect(index)))) == 0
+    assert set(load_run(tmp_path / "runs" / "c1.json").config) == {"predictions", "n_test", "n_categories"}
+
+
+def test_main_puts_sidecar_in_config_predictor(tmp_path, monkeypatch):
+    root = tmp_path / "data"
+    index = _setup(root)
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    pred = _write(tmp_path, _perfect(index))
+    meta = {"embeddings": "e.npz", "method": "knn", "k": "10"}
+    (tmp_path / "pred.jsonl.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    assert main(_main_args(tmp_path, pred)) == 0
+    assert load_run(tmp_path / "runs" / "c1.json").config["predictor"] == meta
+
+
+@pytest.mark.parametrize("bad", ['["a"]', '{"k": 10}'])
+def test_main_rejects_sidecar_that_is_not_string_object(tmp_path, monkeypatch, bad):
+    root = tmp_path / "data"
+    index = _setup(root)
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    pred = _write(tmp_path, _perfect(index))
+    (tmp_path / "pred.jsonl.meta.json").write_text(bad, encoding="utf-8")
+    with pytest.raises(ValueError, match="meta.json"):
+        main(_main_args(tmp_path, pred))
+    assert not (tmp_path / "runs").exists()
+
+
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), 1.5, -0.1])
 def test_bad_probability_is_error(tmp_path, bad):
     index = _setup(tmp_path)

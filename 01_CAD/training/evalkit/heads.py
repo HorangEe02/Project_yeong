@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import sys
+import warnings
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,11 +11,11 @@ from pathlib import Path
 import numpy as np
 
 from cadset.manifest import ManifestIndex
-from evalkit.retrieval import Embeddings, labeled_units, load_embeddings
+from evalkit.classification import pred_meta_path
+from evalkit.retrieval import META_KEYS, Embeddings, labeled_units, load_embeddings
 from evalkit.runs import subset_digest, use_utf8_stdout
 
 C_GRID = (0.1, 1.0, 10.0, 100.0)
-META_KEYS = ("encoder", "resolution", "revision")  # 임베딩에서 헤드로 물려받고, 예측 때 대조하는 키
 Preds = dict[str, list[tuple[str, float]]]  # path -> [(카테고리, 확률)] 최대 5개, 확률 내림차순
 
 
@@ -57,8 +58,9 @@ def knn_predict(index: ManifestIndex, source: str, emb: Embeddings, *, k: int = 
 
 def fit_linear_head(index: ManifestIndex, source: str, emb: Embeddings, *,
                     c_grid: tuple[float, ...] = C_GRID) -> LinearHead:
-    if "encoder" not in emb.meta:
-        raise ValueError("embeddings have no 'encoder' in meta; the head must record which encoder it was fitted on")
+    if missing := [k for k in META_KEYS if k not in emb.meta]:
+        raise ValueError(f"embeddings meta lacks {missing}; the head must record which embeddings it was fitted on")
+    from sklearn.exceptions import ConvergenceWarning
     from sklearn.linear_model import LogisticRegression
 
     rows, units = labeled_units(index, source, emb)
@@ -72,7 +74,12 @@ def fit_linear_head(index: ManifestIndex, source: str, emb: Embeddings, *,
 
     best = None  # (val Top-1, -C, model): 같으면 작은 C
     for c in c_grid:
-        model = LogisticRegression(C=c, max_iter=2000).fit(units[train], cats[train])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ConvergenceWarning)
+            try:
+                model = LogisticRegression(C=c, max_iter=2000).fit(units[train], cats[train])
+            except ConvergenceWarning:
+                raise ValueError(f"logistic regression did not converge at C={c}") from None
         top1 = float((model.predict(units[val]) == cats[val]).mean())
         if best is None or (top1, -c) > best[:2]:
             best = (top1, -c, model)
@@ -120,6 +127,11 @@ def write_predictions(preds: Preds, path: Path) -> None:
             f.write(json.dumps({"path": p, "top": [[c, q] for c, q in preds[p]]}, ensure_ascii=False) + "\n")
 
 
+def _write_pred_meta(path: Path, emb_path: Path, e: Embeddings, method: str, **extra: str) -> None:
+    meta = {"embeddings": emb_path.name, "method": method, **{k: e.meta[k] for k in META_KEYS if k in e.meta}, **extra}
+    path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8", newline="\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     use_utf8_stdout()
     ap = argparse.ArgumentParser(description="임베딩 위 kNN·선형 헤드 분류")
@@ -133,7 +145,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.method == "linear" and args.head_out is None:
         ap.error("--method linear needs --head-out")
-    outs = [args.pred_out] + ([args.head_out] if args.method == "linear" else [])
+    meta_out = pred_meta_path(args.pred_out)
+    outs = [args.pred_out, meta_out] + ([args.head_out] if args.method == "linear" else [])
     for o in outs:
         if o.exists() and not args.overwrite:
             print(f"{o}: 이미 있음 (--overwrite로 덮어쓴다)", file=sys.stderr)
@@ -142,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.method == "knn":
         preds = knn_predict(index, args.source, e, k=args.k)
         write_predictions(preds, args.pred_out)
+        _write_pred_meta(meta_out, args.emb, e, "knn", k=str(args.k))
         print(f"{len(preds)}행 -> {args.pred_out.name} (k={args.k})")
         return 0
     head = fit_linear_head(index, args.source, e)
@@ -149,6 +163,8 @@ def main(argv: list[str] | None = None) -> int:
     save_head(head, args.head_out)
     write_predictions(preds, args.pred_out)
     digest = hashlib.sha256(args.head_out.read_bytes()).hexdigest()
+    _write_pred_meta(meta_out, args.emb, e, "linear", c=head.meta["c"], val_top1=head.meta["val_top1"],
+                     head_sha256=digest)
     print(f"{len(preds)}행 -> {args.pred_out.name}\n"
           f"C {head.meta['c']} val Top-1 {float(head.meta['val_top1']):.3f} {args.head_out.name} sha256 {digest}")
     return 0

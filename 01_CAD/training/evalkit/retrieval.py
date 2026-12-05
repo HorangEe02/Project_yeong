@@ -11,6 +11,9 @@ from evalkit.metrics import average_precision_at_k, bootstrap_ci, cluster_bootst
 from evalkit.runs import RUNS_DIR, RunRecord, save_run, subset_digest, use_utf8_stdout
 
 
+META_KEYS = ("encoder", "resolution", "revision")  # 임베딩 meta 가운데 기록·헤드가 이어받는 키
+
+
 @dataclass(frozen=True)
 class Embeddings:
     paths: list[str]  # 매니페스트 path
@@ -20,8 +23,9 @@ class Embeddings:
 
 def save_embeddings(e: Embeddings, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(path, paths=np.array(e.paths, dtype=str), emb=np.asarray(e.emb, dtype=np.float32),
-             meta=json.dumps(e.meta, ensure_ascii=False))
+    with open(path, "wb") as f:  # 경로 문자열이면 np.savez가 .npz를 덧붙일 수 있다
+        np.savez(f, paths=np.array(e.paths, dtype=str), emb=np.asarray(e.emb, dtype=np.float32),
+                 meta=json.dumps(e.meta, ensure_ascii=False))
 
 
 def load_embeddings(path: Path) -> Embeddings:
@@ -118,7 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     e = load_embeddings(args.emb)
     run = evaluate_retrieval(
         ManifestIndex.load(), args.source, e, name=args.name, model=args.model,
-        config={"embeddings": args.emb.name, "dim": int(e.emb.shape[1]), **e.meta},
+        config={"embeddings": args.emb.name, "dim": int(e.emb.shape[1]),
+                **{k: e.meta[k] for k in META_KEYS if k in e.meta}},
         notes=args.notes, date=datetime.date.today().isoformat(), leave_family_out=args.leave_family_out,
     )
     save_run(run, args.runs_dir, overwrite=args.overwrite)

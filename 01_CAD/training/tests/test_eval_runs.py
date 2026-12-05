@@ -212,11 +212,12 @@ def test_main_compare(tmp_path, capsys):
     _pair(tmp_path, lfo=False)
     assert main(["--dir", str(tmp_path), "--compare", "a", "b"]) == 0
     assert capsys.readouterr().out.splitlines() == ["a - b p_at_5: +0.1000 [+0.1000, +0.1000]"]
-    _pair(tmp_path / "lfo", lfo=True)
+    for name, vals in (("a", [0.3, 0.5, 0.4, 0.6]), ("b", [0.2, 0.4, 0.1, 0.3])):  # x는 +0.1, y는 +0.3
+        save_run(_lfo_run(name, vals, ["x", "x", "y", "y"]), tmp_path / "lfo")
     assert main(["--dir", str(tmp_path / "lfo"), "--compare", "a", "b"]) == 0
     first, second = capsys.readouterr().out.splitlines()
-    assert first == "a - b p_at_5: +0.1000 [+0.1000, +0.1000] (카테고리 단위)"
-    assert second == "카테고리별: x +0.1000 · y +0.1000"
+    assert first.startswith("a - b p_at_5: +0.2000 [") and first.endswith("] (카테고리 단위)")
+    assert second == "카테고리별: x +0.1000 · y +0.3000"
 
 
 def test_main_compare_unknown_record_returns_2(tmp_path, capsys):

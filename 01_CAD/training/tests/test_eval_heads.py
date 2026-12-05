@@ -1,6 +1,7 @@
 import hashlib
 import json
 import re
+import warnings
 
 import numpy as np
 import pytest
@@ -141,6 +142,29 @@ def test_linear_head_needs_encoder_meta(tmp_path):
         fit_linear_head(index, "uspto", emb)
 
 
+def test_linear_head_needs_all_meta_keys(tmp_path):
+    index, emb = _separable(tmp_path, meta={"encoder": "enc-a"})
+    with pytest.raises(ValueError, match="resolution"):
+        fit_linear_head(index, "uspto", emb)
+
+
+def test_linear_head_convergence_failure_is_error(tmp_path, monkeypatch):
+    import sklearn.linear_model
+    from sklearn.exceptions import ConvergenceWarning
+
+    class NeverConverges:
+        def __init__(self, C, max_iter):
+            pass
+
+        def fit(self, x, y):
+            warnings.warn("lbfgs failed to converge", ConvergenceWarning)
+
+    monkeypatch.setattr(sklearn.linear_model, "LogisticRegression", NeverConverges)
+    index, emb = _separable(tmp_path)
+    with pytest.raises(ValueError, match=r"converge.*0\.1|0\.1.*converge"):
+        fit_linear_head(index, "uspto", emb)
+
+
 def test_linear_head_one_train_category_is_error(tmp_path):
     counts = {("bearings", "train"): 4, ("gears", "val"): 2, ("bearings", "val"): 2, ("bearings", "test"): 1}
     index, emb = _make(tmp_path, _blobs(counts), META)
@@ -246,6 +270,37 @@ def test_main_refuses_existing_outputs(tmp_path, monkeypatch, capsys):
     assert pred.read_text(encoding="utf-8") == "keep-pred"
     assert main(["--method", "knn", *base, "--pred-out", str(pred), "--overwrite"]) == 0
     assert pred.read_text(encoding="utf-8") != "keep-pred"
+
+
+def test_main_knn_writes_sidecar(tmp_path, monkeypatch):
+    _main_setup(tmp_path, monkeypatch)
+    pred = tmp_path / "knn.jsonl"
+    assert main(["--method", "knn", "--emb", str(tmp_path / "e.npz"), "--source", "uspto", "--pred-out", str(pred),
+                 "--k", "7"]) == 0
+    assert json.loads((tmp_path / "knn.jsonl.meta.json").read_text(encoding="utf-8")) == {
+        "embeddings": "e.npz", "method": "knn", "k": "7", **META}
+
+
+def test_main_linear_writes_sidecar(tmp_path, monkeypatch):
+    _main_setup(tmp_path, monkeypatch)
+    pred, head = tmp_path / "lin.jsonl", tmp_path / "h.npz"
+    assert main(["--method", "linear", "--emb", str(tmp_path / "e.npz"), "--source", "uspto",
+                 "--pred-out", str(pred), "--head-out", str(head)]) == 0
+    meta = json.loads((tmp_path / "lin.jsonl.meta.json").read_text(encoding="utf-8"))
+    assert meta == {"embeddings": "e.npz", "method": "linear", **META, "c": meta["c"], "val_top1": meta["val_top1"],
+                    "head_sha256": hashlib.sha256(head.read_bytes()).hexdigest()}
+    assert meta["c"] == load_head(head).meta["c"] and meta["val_top1"] == load_head(head).meta["val_top1"]
+
+
+def test_main_refuses_existing_sidecar(tmp_path, monkeypatch, capsys):
+    _main_setup(tmp_path, monkeypatch)
+    pred = tmp_path / "p.jsonl"
+    side = tmp_path / "p.jsonl.meta.json"
+    side.write_text("{}", encoding="utf-8")
+    assert main(["--method", "knn", "--emb", str(tmp_path / "e.npz"), "--source", "uspto",
+                 "--pred-out", str(pred)]) == 1
+    assert not pred.exists() and side.read_text(encoding="utf-8") == "{}"
+    assert "--overwrite" in capsys.readouterr().err
 
 
 def test_main_linear_requires_head_out(tmp_path):
