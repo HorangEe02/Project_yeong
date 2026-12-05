@@ -6,7 +6,7 @@ python -m cadset.synth.generate --per-family 200 --seed 0 [--root PATH]
 import argparse
 import json
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import ezdxf
@@ -49,6 +49,9 @@ class SynthSample:
     png_path: Path
     image_size: tuple[int, int]  # (W, H) 픽셀
     regions: tuple[tuple[str, Box], ...]
+    sheet: Sheet = field(default_factory=Sheet)
+    unlabeled: tuple[Box, ...] = ()  # 라벨 없는 잉크 영역(주기 문단, 치수 지운 뷰). COCO에 쓰지 않는다
+    extra: dict = field(default_factory=dict)  # COCO images 항목에 그대로 실린다
 
 
 def _render(doc, sheet: Sheet, png_path: Path, px_long_side: int) -> tuple[int, int]:
@@ -123,14 +126,15 @@ def generate_one(sample_id: str, family: str, seed: int, root: Path, px_long_sid
 
 
 def write_coco(samples: list[SynthSample], out_path: Path, root: Path) -> None:
-    sheet = Sheet()
     ordered = sorted(samples, key=lambda s: s.png_path.relative_to(root).as_posix())
     images, annotations = [], []
     for image_id, s in enumerate(ordered, start=1):
         w, h = s.image_size
-        images.append({"id": image_id, "file_name": s.png_path.relative_to(root).as_posix(), "width": w, "height": h})
+        images.append(
+            {"id": image_id, "file_name": s.png_path.relative_to(root).as_posix(), "width": w, "height": h, **s.extra}
+        )
         for name, box in s.regions:
-            x, y, bw, bh = to_coco_bbox(box, sheet, w, h)
+            x, y, bw, bh = to_coco_bbox(box, s.sheet, w, h)
             annotations.append(
                 {
                     "id": len(annotations) + 1,

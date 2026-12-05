@@ -7,7 +7,8 @@ from PIL import Image
 from cadset.manifest import ALLOWED_LICENSE, ManifestIndex, ManifestRow, write_manifest
 from cadset.paths import regions_rel
 from cadset.synth.generate import COCO_REL, REGION_CLASSES, generate_one, write_coco
-from cadset.taxonomy import category_for
+from cadset.synth.generate_layout import generate_layout_one
+from cadset.taxonomy import SYNTH_FAMILIES, category_for
 
 
 def make_index(tmp_path, specs: list[tuple[str, ...]]) -> ManifestIndex:
@@ -44,6 +45,22 @@ def make_synth_index(tmp_path, specs: list[tuple[str, str]], px_long_side: int =
                         s.family, category_for("synth", s.family), split, s.sample_id,
                         s.dxf_path.relative_to(root).as_posix())
             for s, (_, split) in zip(samples, specs)]
+    write_manifest(rows, root)
+    return ManifestIndex.load(root)
+
+
+def make_layout_index(tmp_path, specs: list[tuple[str, str, str]], px_long_side: int = 600) -> ManifestIndex:
+    """specs: (source, preset, split). 진짜 생성기로 표본을 만들고 specs에 나온 출처마다 라벨 파일 하나와 매니페스트를 쓴다.
+    id와 시드는 specs 위치에서 정한다."""
+    root = Path(tmp_path)
+    samples = [generate_layout_one(f"{preset}_{i:05d}", source, preset, SYNTH_FAMILIES[i % len(SYNTH_FAMILIES)], i, root,
+                                   px_long_side)
+               for i, (source, preset, _) in enumerate(specs)]
+    for source in dict.fromkeys(source for source, _, _ in specs):
+        write_coco([s for s, spec in zip(samples, specs) if spec[0] == source], root / regions_rel(source), root)
+    rows = [ManifestRow(s.png_path.relative_to(root).as_posix(), source, s.sample_id, "", ALLOWED_LICENSE[source],
+                        preset, category_for(source, preset), split, s.sample_id, s.dxf_path.relative_to(root).as_posix())
+            for s, (source, preset, split) in zip(samples, specs)]
     write_manifest(rows, root)
     return ManifestIndex.load(root)
 

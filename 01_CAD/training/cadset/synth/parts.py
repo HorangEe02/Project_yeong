@@ -643,10 +643,15 @@ _FAMILIES: dict[str, Callable[[object, random.Random], list[list]]] = {
 }
 
 
-def draw_part(msp, family: str, rng: random.Random, area: Box) -> list[Box]:
-    """치수가 붙은 투상 뷰마다 Box 하나(뷰 형상과 치수선·치수 문자를 모두 감싸는 최소 상자)."""
+def draw_views(msp, family: str, rng: random.Random) -> list[list]:
+    """뷰마다 엔티티 목록. 배치하기 전이라 위치는 유형 함수가 그린 그대로다."""
     try:
         draw = _FAMILIES[family]
     except KeyError:
         raise ValueError(f"unknown part family: {family!r}") from None
-    return place_views(draw(msp, rng), rng, area)
+    return draw(msp, rng)
+
+
+def draw_part(msp, family: str, rng: random.Random, area: Box) -> list[Box]:
+    """치수가 붙은 투상 뷰마다 Box 하나(뷰 형상과 치수선·치수 문자를 모두 감싸는 최소 상자)."""
+    return place_views(draw_views(msp, family, rng), rng, area)

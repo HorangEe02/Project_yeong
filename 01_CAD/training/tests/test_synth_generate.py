@@ -1,3 +1,4 @@
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -7,7 +8,8 @@ import pytest
 from PIL import Image
 
 from cadset.synth.generate import REGION_CLASSES, generate_one, new_document, write_coco
-from cadset.synth.parts import _FAMILIES, draw_part
+from cadset.synth.parts import _FAMILIES, draw_part, draw_views, place_views
+from cadset.taxonomy import SYNTH_FAMILIES
 from cadset.synth.sheet import LAYER_PART, Sheet, drawing_area
 from tests.synth_asserts import (
     assert_entities_on_known_layers,
@@ -166,6 +168,23 @@ def test_main_removes_old_coco_before_generating(root, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         generate.main(["--root", str(root), "--per-family", "1"])
     assert not coco.exists()
+
+
+def test_synth_coco_bytes_unchanged(root):
+    # 배치 생성기를 더하기 전(2d3eebd)에 같은 입력으로 쓴 파일의 sha256
+    samples = [generate_one("a", SYNTH_FAMILIES[0], 1, root, 600), generate_one("b", SYNTH_FAMILIES[1], 2, root, 600)]
+    out = root / "labels" / "synth_regions.coco.json"
+    write_coco(samples, out, root)
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == "2c5ef069d9a0fe9ab0832d7581330af4c97bc2065c2983f7f5e537d1005a1b7e"
+
+
+@pytest.mark.parametrize("family", sorted(_FAMILIES))
+def test_draw_views_matches_draw_part(family):
+    area = drawing_area(Sheet(), True)
+    a = draw_part(new_document().modelspace(), family, random.Random(7), area)
+    rng = random.Random(7)
+    b = place_views(draw_views(new_document().modelspace(), family, rng), rng, area)
+    assert a == b
 
 
 def test_render_size_check_raises_not_asserts(root, monkeypatch):
