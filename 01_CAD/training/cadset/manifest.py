@@ -11,6 +11,8 @@ ALLOWED_LICENSE: dict[str, str] = {
     "kaggle_2d": "CC0",
     "kaggle_airbag": "CC-BY-4.0",
     "synth": "own",
+    "synth_layout": "own",
+    "synth_layout_ood": "own",
 }
 BANNED_MARKERS: tuple[str, ...] = ("misumi", "grabcad", "partcommunity")
 SPLITS: tuple[str, ...] = ("train", "val", "test")

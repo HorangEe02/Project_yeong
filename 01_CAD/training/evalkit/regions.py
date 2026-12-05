@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 from cadset.manifest import ManifestRow
-from cadset.paths import COCO_REL
+from cadset.paths import REGION_SOURCES, regions_rel
 
 MASK_CLASSES: tuple[str, ...] = ("title_block", "parts_table")
 MASKED_SOURCES: frozenset[str] = frozenset({"synth"})
@@ -23,15 +23,29 @@ class RegionIndex:
 
     @classmethod
     def load(cls, root: Path) -> "RegionIndex":
-        coco = json.loads((Path(root) / COCO_REL).read_text(encoding="utf-8"))
-        cats = {c["id"]: c["name"] for c in sorted(coco["categories"], key=lambda c: c["id"])}
-        files = {im["id"]: im["file_name"] for im in coco["images"]}
-        sizes = {im["file_name"]: (im["width"], im["height"]) for im in coco["images"]}
-        boxes: dict[str, list[tuple[str, Box]]] = {name: [] for name in sizes}
-        for a in coco["annotations"]:
-            x, y, w, h = a["bbox"]
-            boxes[files[a["image_id"]]].append((cats[a["category_id"]], (x, y, w, h)))
-        return cls(sizes, boxes, tuple(cats.values()))
+        """REGION_SOURCES의 라벨 파일 가운데 있는 것을 모두 합친다. 하나도 없으면 FileNotFoundError."""
+        paths = [p for p in (Path(root) / regions_rel(s) for s in REGION_SOURCES) if p.is_file()]
+        if not paths:
+            raise FileNotFoundError(f"영역 라벨 파일이 없음: {root}")
+        sizes: dict[str, tuple[int, int]] = {}
+        boxes: dict[str, list[tuple[str, Box]]] = {}
+        names: tuple[str, ...] | None = None
+        for path in paths:
+            coco = json.loads(path.read_text(encoding="utf-8"))
+            cats = {c["id"]: c["name"] for c in sorted(coco["categories"], key=lambda c: c["id"])}
+            if names is not None and tuple(cats.values()) != names:
+                raise ValueError(f"{path.name}: categories가 다른 라벨 파일과 다름: {tuple(cats.values())} != {names}")
+            names = tuple(cats.values())
+            files = {im["id"]: im["file_name"] for im in coco["images"]}
+            for im in coco["images"]:
+                if im["file_name"] in sizes:
+                    raise ValueError(f"{path.name}: 이미지가 라벨 파일 둘에 나옴: {im['file_name']}")
+                sizes[im["file_name"]] = (im["width"], im["height"])
+                boxes[im["file_name"]] = []
+            for a in coco["annotations"]:
+                x, y, w, h = a["bbox"]
+                boxes[files[a["image_id"]]].append((cats[a["category_id"]], (x, y, w, h)))
+        return cls(sizes, boxes, names)
 
     def __contains__(self, path: str) -> bool:
         return path in self._sizes

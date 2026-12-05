@@ -8,7 +8,7 @@ from PIL import Image
 
 from cadset.synth.generate import COCO_REL
 from evalkit.regions import MASK_CLASSES, RegionIndex, load_eval_image, mask_regions
-from tests.eval_fixtures import assert_box_whitened, make_index, make_synth_index
+from tests.eval_fixtures import assert_box_whitened, make_index, make_synth_index, write_region_file
 
 
 def test_mask_whitens_box_and_leaves_rest():
@@ -118,3 +118,44 @@ def test_regions_import_does_not_load_drawing_stack():
     out = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
                          capture_output=True, text=True, check=True).stdout
     assert out.strip() == "[]"
+
+
+A, B = "images/synth/a.png", "images/synth_layout/br_grid/b.png"
+
+
+def test_region_index_merges_source_files(tmp_path):
+    write_region_file(tmp_path, "synth", {A: (100, 50)}, {A: [("title_block", (1, 2, 3, 4))]})
+    write_region_file(tmp_path, "synth_layout", {B: (200, 80)}, {B: [("parts_table", (5, 6, 7, 8))]})
+    regions = RegionIndex.load(tmp_path)
+    assert A in regions and B in regions
+    assert (regions.size(A), regions.size(B)) == ((100, 50), (200, 80))
+    assert regions.boxes(A) == [("title_block", (1, 2, 3, 4))]
+    assert regions.boxes(B) == [("parts_table", (5, 6, 7, 8))]
+
+
+def test_region_index_loads_when_only_layout_file_exists(tmp_path):
+    write_region_file(tmp_path, "synth_layout", {B: (200, 80)}, {B: []})
+    regions = RegionIndex.load(tmp_path)
+    assert B in regions and A not in regions
+
+
+def test_region_index_no_files_is_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        RegionIndex.load(tmp_path)
+
+
+def test_region_index_category_mismatch_is_error(tmp_path):
+    write_region_file(tmp_path, "synth", {A: (10, 10)}, {A: []})
+    path = write_region_file(tmp_path, "synth_layout", {B: (10, 10)}, {B: []})
+    coco = json.loads(path.read_text(encoding="utf-8"))
+    coco["categories"][0]["name"] = "other"
+    path.write_text(json.dumps(coco), encoding="utf-8")
+    with pytest.raises(ValueError, match="categories"):
+        RegionIndex.load(tmp_path)
+
+
+def test_region_index_duplicate_image_is_error(tmp_path):
+    write_region_file(tmp_path, "synth", {A: (10, 10)}, {A: []})
+    write_region_file(tmp_path, "synth_layout", {A: (10, 10)}, {A: []})
+    with pytest.raises(ValueError, match="images/synth/a.png"):
+        RegionIndex.load(tmp_path)

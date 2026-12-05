@@ -12,10 +12,9 @@ from collections import Counter
 from pathlib import Path
 
 from cadset.manifest import ALLOWED_LICENSE, ManifestError, ManifestRow, SPLITS, validate_manifest, write_manifest
-from cadset.paths import data_root
+from cadset.paths import data_root, regions_rel
 from cadset.sources import archive_tm
 from cadset.sources.kaggle_sets import EXPECTED_LICENSE
-from cadset.synth.generate import COCO_REL
 from cadset.split import assign_splits
 from cadset.taxonomy import CATEGORIES, category_for
 
@@ -138,11 +137,12 @@ def _scan_kaggle(root: Path, source: str, problems: list[str]) -> list[ManifestR
     return rows
 
 
-def _check_coco(root: Path, pngs: set[str], problems: list[str]) -> None:
+def _check_coco(root: Path, source: str, pngs: set[str], problems: list[str]) -> None:
     """영역 라벨 파일이 합성 PNG를 빠짐없이, 그리고 그것만 나열하는지."""
-    coco = COCO_REL.as_posix()
+    rel = regions_rel(source)
+    coco = rel.as_posix()
     try:
-        names = {im["file_name"] for im in json.loads((root / COCO_REL).read_text(encoding="utf-8"))["images"]}
+        names = {im["file_name"] for im in json.loads((root / rel).read_text(encoding="utf-8"))["images"]}
     except FileNotFoundError:
         problems.append(f"{coco}: 합성 이미지 {len(pngs)}개가 있는데 파일이 없음")
         return
@@ -155,28 +155,29 @@ def _check_coco(root: Path, pngs: set[str], problems: list[str]) -> None:
         problems.append(f"{coco}: 없는 합성 이미지를 나열함: {rel}")
 
 
-def _scan_synth(root: Path, problems: list[str]) -> list[ManifestRow]:
-    images = _find_images(root, "synth")
+def _scan_synth(root: Path, problems: list[str], source: str = "synth") -> list[ManifestRow]:
+    images = _find_images(root, source)
     if images:
-        _check_coco(root, {_rel(root, p) for p in images}, problems)
+        _check_coco(root, source, {_rel(root, p) for p in images}, problems)
+    unit, kind = ("family", "부품 유형") if source == "synth" else ("preset", "배치 프리셋")
     rows = []
     for p in images:
         rel = _rel(root, p)
-        parts = p.relative_to(root / "images" / "synth").parts
+        parts = p.relative_to(root / "images" / source).parts
         if len(parts) != 2 or p.suffix != ".png":
-            problems.append(f"{rel}: images/synth/{{family}}/{{sample_id}}.png 꼴이 아님")
+            problems.append(f"{rel}: images/{source}/{{{unit}}}/{{sample_id}}.png 꼴이 아님")
             continue
         family, sample = parts[0], p.stem
-        dxf = f"dxf/synth/{family}/{sample}.dxf"
+        dxf = f"dxf/{source}/{family}/{sample}.dxf"
         if not (root / dxf).is_file():
             problems.append(f"{rel}: 짝이 되는 {dxf}가 없음")
             continue
         try:
-            category = category_for("synth", family)
+            category = category_for(source, family)
         except KeyError:
-            problems.append(f"{rel}: 합성 부품 유형 {family!r}를 모름")
+            problems.append(f"{rel}: 합성 {kind} {family!r}를 모름")
             continue
-        rows.append(ManifestRow(rel, "synth", sample, "", ALLOWED_LICENSE["synth"], family, category, "train", sample, dxf))
+        rows.append(ManifestRow(rel, source, sample, "", ALLOWED_LICENSE[source], family, category, "train", sample, dxf))
     return rows
 
 
@@ -192,6 +193,8 @@ def scan(root: Path) -> list[ManifestRow]:
         "kaggle_2d": lambda: _scan_kaggle(root, "kaggle_2d", problems),
         "kaggle_airbag": lambda: _scan_kaggle(root, "kaggle_airbag", problems),
         "synth": lambda: _scan_synth(root, problems),
+        "synth_layout": lambda: _scan_synth(root, problems, "synth_layout"),
+        "synth_layout_ood": lambda: _scan_synth(root, problems, "synth_layout_ood"),
     }
     for entry in sorted(images.iterdir()):
         if not entry.is_dir():

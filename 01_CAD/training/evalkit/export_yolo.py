@@ -42,14 +42,14 @@ def export_cls(index: ManifestIndex, regions: RegionIndex | None, out_dir: Path)
     return counts
 
 
-def export_det(index: ManifestIndex, regions: RegionIndex, out_dir: Path) -> dict[str, int]:
+def export_det(index: ManifestIndex, regions: RegionIndex, out_dir: Path, source: str | None = None) -> dict[str, int]:
     out_dir = Path(out_dir)
     _prepare(out_dir)
     names = regions.class_names()
     counts = dict.fromkeys(SPLITS, 0)
     files: dict[str, str] = {}
     for row in index.rows:
-        if row.path not in regions:
+        if row.path not in regions or (source is not None and row.source != source):
             continue
         flat = flat_name(row.path)
         rel = f"images/{row.split}/{flat}"
@@ -75,7 +75,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="YOLO 형식 데이터 내보내기")
     ap.add_argument("--task", choices=("cls", "det"), required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--source", help="det에서 이 출처의 이미지만 내보냄")
     args = ap.parse_args(argv)
+    if args.task == "cls" and args.source is not None:
+        ap.error("--source는 --task det에서만 쓴다")
     index = ManifestIndex.load()
     if args.task == "cls":
         try:
@@ -84,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
             regions = None
         counts = export_cls(index, regions, args.out)
     else:
-        counts = export_det(index, RegionIndex.load(index.root), args.out)
+        counts = export_det(index, RegionIndex.load(index.root), args.out, args.source)
     print(" ".join(f"{s}={n}" for s, n in counts.items()))
     return 0
 

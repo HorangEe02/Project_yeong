@@ -100,3 +100,23 @@ def test_keeps_order_and_does_not_mutate_input():
     assert [r.path for r in out] == [r.path for r in rows]
     assert rows == snapshot
     assert all(r.split == "train" for r in rows)
+
+
+def test_ood_source_is_all_test():
+    out = assign_splits(make_rows(30, per_group=1, source="synth_layout_ood", raw_label="tl_grid"))
+    assert {r.split for r in out} == {"test"}
+
+
+def test_layout_source_splits_per_preset():
+    out = assign_splits(make_rows(20, per_group=1, source="synth_layout", raw_label="br_grid"))
+    assert group_counts(out) == {"train": 16, "val": 2, "test": 2}
+
+
+def test_other_sources_keep_their_split_when_layout_rows_are_added():
+    old = make_rows(10, per_group=1) + make_rows(10, per_group=1, source="synth", raw_label="shaft")
+    assert "".join({"train": "a", "val": "v", "test": "e"}[r.split] for r in assign_splits(old)) == "avaaaeaaaaaaaavaaaae"  # 고치기 전 값
+    new = make_rows(20, per_group=1, source="synth_layout", raw_label="br_grid") + make_rows(
+        30, per_group=1, source="synth_layout_ood", raw_label="tl_grid"
+    )
+    mixed = assign_splits(new[:20] + old + new[20:])
+    assert [r.split for r in mixed if r.source in ("uspto", "synth")] == [r.split for r in assign_splits(old)]
