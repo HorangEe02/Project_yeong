@@ -1,9 +1,127 @@
-# 📐 CAD Vision v5.6
+# 📐 CAD Vision v6.0
 
 **AI 기반 산업 도면 검색 및 분류 시스템**
 Engineering Drawing Retrieval & Classification System powered by Open-Source Multimodal LLM
 
+> **v6.0에서 모델 구성이 바뀌었다.** 이 문서의 "기·승·전·결" 이하(개발 여정, 시행착오, 정량적 성과, Phase M~O, 프로젝트 구조의 옛 파일 이름)는 v5.6까지의 기록이다. 거기 적힌 수치는 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없다. 지금 구성은 이 절부터 "알려진 한계"까지가 기준이다. 측정값과 근거는 [`../training/RESULTS.md`](../training/RESULTS.md)에 있다.
+
+## v6.0 모델 구성
+
+| 용도 | 모델 | 비고 |
+|---|---|---|
+| 이미지 임베딩 | OpenCLIP ViT-L/14 (`datacomp_xl_s13b_b90k`) | 768차원. 가중치는 v5.6과 같다 |
+| 텍스트 임베딩 | `Snowflake/snowflake-arctic-embed-l-v2.0` | 1024차원, 개정 고정, 질의에만 `query: `를 붙이고 512 토큰에서 자른다 |
+| 리랭커 | `BAAI/bge-reranker-v2-m3` | 개정 고정. 후보 `top_k × 3`을 다시 정렬하고 `0.7 × 리랭커 + 0.3 × 하이브리드`로 섞는다 |
+| 분류 | 이미지 임베딩 위 선형 헤드(`models/cls_head.npz`) | 합성 도면 9개 카테고리. 신뢰도 문턱 0.5 |
+| 영역 탐지 | D-FINE S ONNX(`models/detector.onnx`, 곁 파일 `detector.json`) | 클래스 셋: `title_block`, `dimension_area`, `parts_table`. 탐지 임계값 0.889 |
+| 구조 | GIN 인코더(`models/gnn_encoder.pt`) | 256차원, DXF 그래프(k-NN 8). 카테고리 라벨로 학습 |
+| OCR | PaddleOCR 3.x | 기본 모드와 빠른 모드. 둘 다 CPU(`enable_mkldnn=False`) |
+| 도면 분석 LLM | Ollama (Gemma 4 / Qwen3.5) | v5.6과 같다 |
+
+채널 가중치는 이미지 0.21, 텍스트 0.60, 구조 0.19다(합성 데이터만으로 정한 대략의 규칙이다. 근거는 RESULTS.md "채널 가중치 (계획 7)"). 분류 헤드·탐지기·구조 인코더는 파일의 sha256을 읽을 때 대조하고, 어긋나면 멈춘다. 텍스트 임베딩과 리랭커는 개정을 고정해 받는다. 벡터DB는 컬렉션마다 모델 이름·개정·차원을 적어 두고, 다른 모델로 연 저장소는 `IndexModelMismatch`로 멈춘다.
+
+앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
+
+앱 시험은 681개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
+
+## 모델 두기
+
+직접 학습한 세 모델은 저장소에 없다(`01_CAD/app/models/`의 파일은 git이 무시한다). `01_CAD/datasets/`도 git에 없고, 이 파일들은 `01_CAD/training`의 학습 절차가 `datasets/derived/` 아래에 만든 것이다. 저장소 루트에서 복사한다.
+
+```bash
+cp 01_CAD/datasets/derived/detr/dfine-s__synth_layout-r2/onnx/detector.onnx 01_CAD/datasets/derived/detr/dfine-s__synth_layout-r2/onnx/detector.json 01_CAD/app/models/
+cp 01_CAD/datasets/models/cls_head/openclip-vit-l-14__synth9.npz 01_CAD/app/models/cls_head.npz
+cp 01_CAD/datasets/derived/gnn/gin-cat/std-s0/gnn_encoder.pt 01_CAD/app/models/
+```
+
+복사한 뒤 `sha256sum 01_CAD/app/models/*`로 확인한다. 이 값은 `config/settings.py`의 기대값과 같고, 다르면 앱이 해당 모델을 읽지 않고 멈춘다.
+
+| 파일 | sha256 |
+|---|---|
+| `detector.onnx` | `240a53e7971ad55769f899a9e90bb236220393563abc82a6130db92e77395e9d` |
+| `cls_head.npz` | `4a53a39e4698fb1f8708966e8c6bbfc6569dbea7a9f968a174a39bfcb193d4da` |
+| `gnn_encoder.pt` | `351fb3d238763e18ec9597d55e99415e41b124b271e82e2afa410d7c4712dfa7` |
+
+`detector.json`은 `detector.onnx`와 같이 두어야 한다. 앱은 이 곁 파일로 클래스 순서와 입력 계약을 대조한다. OpenCLIP, 텍스트 임베딩, 리랭커, OCR 모델은 처음 쓸 때 Hugging Face에서 받는다(`scripts/preload_models.py`가 미리 받는다).
+
+## 색인 만들기
+
+`01_CAD/app`에서 돌린다(설정의 경로가 `./models/…`, `./data/vector_store`라서다). 지금 색인은 `synth` 2,340장 전부(train·val)와 `archive_tm` 500장이다. `archive_tm`은 train·val 3,801장 가운데 `--source-limit`이 seed 0으로 뽑은 것이다. 전부(6,141장)는 약 28시간으로 예상돼 줄였다. 실제 건수와 걸린 시간은 RESULTS.md의 "색인 (계획 7)" 절을 본다.
+
+```bash
+python scripts/build_index.py --data-root ../datasets --sources synth archive_tm --splits train val --source-limit archive_tm=500 --reset
+python scripts/build_index.py --data-root ../datasets --sources synth archive_tm --splits train val --source-limit archive_tm=500 --verify
+```
+
+- `--reset`은 `records.db`와 곁 파일(`-wal`, `-shm`), `records.json`을 지우고 세 컬렉션을 비운다. `--reset` 없이 다시 돌리면 이미 넣은 행을 건너뛰고 이어서 한다.
+- `--verify`는 색인을 고치지 않고 검증만 한다. 색인을 만들 때와 같은 인자로 돌려야 같은 행과 대조한다.
+- 모델을 바꾸면 저장소를 열 때 `IndexModelMismatch`가 나고, `--reset`으로 다시 만든다.
+- 그 밖의 인자: `--limit N`(앞에서 N행만), `--time-only N`(출처마다 N장을 임시 저장소에서 재기만 한다), `--no-gnn`(구조 채널을 끈다).
+- 색인은 빠른 OCR 모드로 만든다. API로 등록하는 도면은 기본 OCR 모드를 거친다.
+
+## 라이선스
+
+이 저장소의 코드는 MIT License다. 쓰는 모델, 데이터, 주요 라이브러리의 라이선스와 출처는 [`../NOTICE.md`](../NOTICE.md)에 표로 있다. 거기 적히지 않은 것은 확인하지 못한 것이다.
+
+| 구분 | 내용 | 라이선스 |
+|---|---|---|
+| 텍스트 임베딩, 리랭커, 탐지기 시작 가중치, OCR 모델 | arctic-embed-l-v2.0, bge-reranker-v2-m3, dfine-small-coco, PaddleOCR 모델 | Apache-2.0 |
+| 이미지 임베딩, LLM | OpenCLIP ViT-L/14, Ollama 모델 | 확인하지 못함 |
+| 분류 헤드, 구조 인코더 | 직접 학습 | 직접 만든 것 |
+| 데이터 | 합성 도면(직접 생성), Archive.org 미 육군 기술 매뉴얼(퍼블릭 도메인) | `own`, `PD` |
+
+MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평가에만 썼고 배포물에 없다. 리랭커의 MS MARCO 약관 문제는 닫지 못했다(NOTICE.md).
+
+## 알려진 한계
+
+**측정의 범위**
+
+- 수치는 합성 데이터와 특허 글에서 나온 것이다. 실제 도면으로 잰 것이 없다.
+- 분류기는 합성 9개 카테고리만 안다. 그 밖의 도면도 9개 중 하나로 답한다.
+- 탐지 임계값은 실제 도면의 검증 세트 없이 정했다.
+- 탐지기는 처음 보는 배치의 부품표가 약하다.
+- 앱의 탐지기는 계획 4에서 채택한 가중치다. 같은 설정으로 다시 학습했을 때 결과가 유지되지 않았다(학습이 seed에 민감하다). 값은 RESULTS.md의 "탐지기 재학습 안정성 (계획 7, 2026-12-06)" 절에 있다.
+- 구조 채널이 본 적 없는 유형에서 무작위 초기값보다 낫다는 것을 확인하지 못했다. 구조 채널의 수치는 합성 데이터만으로 잰 것이다.
+- 합성 도면은 파일 이름과 표제란에 유형 이름이 있다. 그래서 합성 도면을 텍스트로 찾은 결과의 카테고리는 성능 근거가 아니다.
+
+**채널 가중치와 점수**
+
+- 채널 가중치는 대략의 규칙이다. 이미지와 구조의 P@5 구간이 크게 겹친다(합성 데이터만).
+- `image_weight`는 텍스트 질의 경로(텍스트→이미지 점수)에도 쓰인다. 그 경로의 이미지 비중이 0.10에서 0.21로 올랐는데 그 경로는 다시 재지 않았다.
+- 점수를 채널 수로 나누지 않는다. DXF를 질의로 줄 때 DXF가 없는 도면(`archive_tm` 전부)에는 구조 점수가 붙지 않아, 혼합 점수가 DXF 있는 도면보다 낮게 나온다.
+- 유사 도면 알림은 DXF 없이 등록한 도면의 점수가 0.81을 넘지 못해 문턱 0.85에 닿지 않는다. 고치지 않았다.
+- k-NN 동점 순서는 환경에 따라 달라질 수 있다.
+
+**속도와 환경**
+
+- 리랭커와 텍스트 임베딩 모델은 GPU 없이는 느릴 수 있다(재지 않았다).
+- OCR은 CPU에서 돈다. 이 PC의 실측으로 빠른 모드가 장당 약 11~18초였다. `enable_mkldnn=False`라 oneDNN을 쓸 때보다 느릴 수 있다. 이 PC의 paddlepaddle 3.3.1 CPU 빌드가 oneDNN 실행기에서 `predict`를 낼 때 `NotImplementedError`로 죽어서 껐다.
+- GPU판 paddle은 설치해 봤으나 Windows Smart App Control이 그 빌드의 `libpaddle.pyd`를 막아 쓰지 못했다. 우회하지 않고 CPU판으로 되돌렸다.
+- 빠른 OCR 모드는 `lang`이 무엇이든 한국어 인식 모델(`korean_PP-OCRv5_mobile_rec`)과 `PP-OCRv5_mobile_det`를 쓴다.
+- 설치: `paddlex`가 `PyYAML==6.0.2`를 요구해 PyYAML이 6.0.2다. `pip check`가 `kubernetes … requires PyYAML>=6.0.3` 한 줄을 낸다(chromadb의 전이 의존성이고 앱은 영향받지 않는다).
+- Docker: `docker-compose.yml`의 `app` 서비스가 옛 모델 경로(`YOLO_CLS_MODEL_PATH=/app/models/yolo_cls_v2_best.pt`, `YOLO_DET_MODEL_PATH=/app/models/yolo_det_best.pt`)와 옛 가중치(`GNN_WEIGHT=0.3`, `IMAGE_WEIGHT=0.1`, `TEXT_WEIGHT=0.6`)를 환경 변수로 정하고, `Dockerfile`도 `ENV`로 같은 두 경로를 정한다. Docker로 띄우면 v6 기본값을 덮는다. Docker 파일은 고치지 않았다.
+
+**이름에 `yolo`가 남은 것** (v6에는 YOLO 모델이 없다. 이름은 바꾸지 않았다)
+
+- 설정 키: `yolo_cls_model_path`, `yolo_cls_confidence_threshold`, `yolo_cls_enabled`, `yolo_cls_device`, `yolo_cls_sha256`, `yolo_det_model_path`, `yolo_det_confidence_threshold`, `yolo_det_enabled`, `yolo_det_device`, `yolo_det_iou_threshold`, `yolo_det_sha256`.
+- 도면 기록 필드: `DrawingRecord.yolo_confidence`, `yolo_needs_review`, `yolo_top_k` 등 `yolo_`로 시작하는 필드.
+- 통계 응답의 `yolo_classifier`, `yolo_detector`.
+
+### 후속
+
+- `scripts/evaluate_ocr_accuracy.py`: `--det-model` 기본값이 옛 `./models/yolo_det_best.pt`다. v6 탐지기는 `./models/detector.onnx`다.
+- `scripts/evaluate_search.py`: 옛 MiSUMi 말뭉치의 정답 파일(`data/ground_truth_misumi.json`)과 옛 E5 기준선 수치를 쓴다. 지금 색인과 맞지 않는다.
+- `scripts/register_new_datasets.py`: 옛 외장 드라이브의 `staged` 폴더와 옛 모델 설정(`clip_model` `ViT-B/32`, `qwen3-vl:8b`)을 직접 적었다.
+- `scripts/prepare_cls_dataset.py`: 옛 MiSUMi·Unit_bearing 폴더로 분류 데이터를 만든다. 지금 분류기는 `training`에서 학습한 헤드다.
+- `scripts/incremental_register.py`, `scripts/migrate_to_sqlite.py`는 이 계획에서 고치지 않았다.
+- `core/benchmark.py`는 옛 SentenceTransformer 모델(`paraphrase-multilingual-MiniLM-L12-v2`)을 내려받아 시간을 잰다. 앱이 쓰는 모델이 아니다.
+- `training/scripts/run_step5.sh`는 지운 스크립트(`train_clip.py`, `evaluate_models.py`)를 부른다. 스크립트 위에 같은 안내를 적었다.
+- `training/baseline/train_yolo_det.py`는 지운 `prepare_det_dataset.py`와 옛 `./data/det_dataset` 경로를 안내 문구로 출력한다(옮기기만 하고 내용은 고치지 않았다).
+- 옛 임베딩 재생성 스크립트 넷(`register_gnn_embeddings.py`, `rebuild_embeddings.py`, `reindex_embeddings.py`, `enhance_embeddings.py`)을 지웠다. 색인은 `scripts/build_index.py`로만 만든다. `register_gnn_embeddings.py`가 자기 캐시를 `weights_only=False`로 읽던 줄도 함께 없어졌다.
+- `data/category_keywords.json`은 비어 있다(`keywords`가 빈 사전). 코드가 파일을 읽기는 하지만 검색에는 쓰지 않는다.
+
 ---
+
 
 ## 기 (起) — 왜 만들었는가
 
@@ -44,7 +162,7 @@ Engineering Drawing Retrieval & Classification System powered by Open-Source Mul
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│                         CAD Vision v5.6                                  │
+│                         CAD Vision v6.0                                  │
 ├──────────────────────────────────────────────────────────────────────────┤
 │                                                                          │
 │  ┌──────────────────┐   ┌──────────────┐   ┌─────────────────────────┐  │
@@ -72,14 +190,14 @@ Engineering Drawing Retrieval & Classification System powered by Open-Source Mul
 │  ├───────────────────────────────────────────────────────────────────┤  │
 │  │                    Python ML Pipeline                              │  │
 │  │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────────────────┐   │  │
-│  │  │ OpenCLIP │ │ E5-small │ │PaddleOCR │ │ YOLO-cls v2        │   │  │
-│  │  │ViT-L/14 │ │ 384차원  │ │ Korean   │ │ 81카테고리          │   │  │
-│  │  │ 768차원  │ │ 다국어   │ │ 텍스트   │ │ 정확도 93.87%       │   │  │
+│  │  │ OpenCLIP │ │ arctic-l │ │PaddleOCR │ │ 선형 헤드          │   │  │
+│  │  │ViT-L/14 │ │ 1024차원  │ │ Korean   │ │ 9개 카테고리       │   │  │
+│  │  │ 768차원  │ │ 다국어   │ │ 텍스트   │ │ (합성 도면)        │   │  │
 │  │  └──────────┘ └──────────┘ └──────────┘ └────────────────────┘   │  │
 │  │  ┌──────────┐ ┌──────────┐ ┌──────────────────────────────────┐  │  │
-│  │  │ YOLO-det │ │GNN (GIN) │ │ DXF Reranker + ko_en_dict       │  │  │
+│  │  │ D-FINE S │ │GNN (GIN) │ │ DXF Reranker + ko_en_dict       │  │  │
 │  │  │ 영역탐지 │ │DXF 구조  │ │ 한/영 동의어 + 구조 리랭킹      │  │  │
-│  │  │ mAP=0.55 │ │R@5=0.765 │ │                                  │  │  │
+│  │  │ (ONNX)   │ │ 256차원  │ │                                  │  │  │
 │  │  └──────────┘ └──────────┘ └──────────────────────────────────┘  │  │
 │  └───────────────────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────────────────────┘
@@ -91,19 +209,22 @@ Engineering Drawing Retrieval & Classification System powered by Open-Source Mul
 |---|---|---|
 | 멀티모달 LLM | Ollama + Gemma 4 / Qwen3.5 (RAM+설치 모델 자동선택) | 도면 분석, 설명 생성, Q&A (Settings에서 수동 전환 가능) |
 | 이미지 임베딩 | OpenCLIP ViT-L/14 | 도면 이미지 → 768차원 벡터 (datacomp_xl_s13b_b90k) |
-| 텍스트 임베딩 | intfloat/multilingual-e5-small | OCR 텍스트 → 384차원 벡터 |
-| GNN 임베딩 | GIN Encoder (자체 학습) | DXF 구조 → 256차원 벡터 (R@5=0.765) |
-| OCR | PaddleOCR (Korean) | 도면 내 부품번호, 치수, 재질 추출 |
-| 도면 분류 | YOLO-cls v2 (자체 학습) | 81 카테고리 자동 분류 (정확도 93.87%) |
-| 객체 탐지 | YOLO-det (자체 학습) | 표제란, 부품표, 치수 영역 탐지 (mAP50=0.552) |
+| 텍스트 임베딩 | Snowflake/snowflake-arctic-embed-l-v2.0 | OCR 텍스트 → 1024차원 벡터 |
+| 리랭커 | BAAI/bge-reranker-v2-m3 | 1차 검색 결과 재정렬 |
+| GNN 임베딩 | GIN Encoder (자체 학습) | DXF 구조 → 256차원 벡터 |
+| OCR | PaddleOCR 3.x (Korean) | 도면 내 부품번호, 치수, 재질 추출 |
+| 도면 분류 | OpenCLIP 임베딩 위 선형 헤드 (자체 학습) | 합성 9개 카테고리 분류 |
+| 객체 탐지 | D-FINE S ONNX (자체 학습) | 표제란, 부품표, 치수 영역 탐지 |
 | CAD 포맷 | CAD Router (8포맷) | PNG/JPG/DXF/DWG/STEP/IGES/STL + 비지원 포맷 안내 |
-| 벡터 DB | ChromaDB (3채널) | image 61,475 + text 68,649 + gnn 61,451건 |
+| 벡터 DB | ChromaDB (3채널) | image + text + gnn. 건수는 RESULTS.md "색인 (계획 7)"에 있다 |
 | 프론트엔드 (Legacy) | Streamlit (Engineering Terminal) | 7페이지 + 6개 컴포넌트 (다크 테마, 블루프린트 그리드) |
 | 프론트엔드 (v5.5) | Next.js 16 + React 19 + Tailwind v4 | 다크/라이트 모드, Settings 패널, 3D 뷰어 (Three.js) |
 | 컨테이너 | Docker + docker-compose | 2-서비스 배포 (app + ollama, ChromaDB 임베디드) |
-| 테스트 | pytest | **540+** 테스트 케이스 |
+| 테스트 | pytest | 앱 681개 |
 
 ### 개발 여정 (Phase A → K)
+
+> v5.6의 기록이다. 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없다.
 
 #### Phase A: 환경 구축 및 코드 정비
 
@@ -231,6 +352,8 @@ Docker 환경에서 발생한 빌드/런타임 이슈를 해결했다:
 
 ## 전 (轉) — 부딪힌 벽과 극복
 
+> v5.6의 기록이다. 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없다.
+
 ### 시행착오 1: CLIP은 도면을 이해하지 못했다
 
 처음에는 CLIP 이미지 임베딩이 검색의 핵심이 될 것이라 기대했다. "비슷한 형상의 도면은 비슷한 벡터를 가질 것"이라는 가설이었다.
@@ -333,7 +456,7 @@ docker-compose (2 서비스)
 │  app (cad-vision-app)      │────▶│  ollama                │
 │  Streamlit :8501           │     │  (cad-vision-ollama)   │
 │  Python 3.11 + ML Models   │     │  Qwen3.5:9b (6.6GB)   │
-│  CLIP + E5 + PaddleOCR     │     │  :11434                │
+│  CLIP + arctic + PaddleOCR │     │  :11434                │
 └──────────┬────────────────┘     └────────────┬───────────┘
            │                                    │
     ./data/ (bind mount)              ollama_data (named volume)
@@ -352,21 +475,15 @@ docker-compose (2 서비스)
 
 ### 정량적 성과
 
-| 항목 | 수치 |
+> v5.6까지의 기록 가운데 모델 성능과 데이터 건수는 지웠다. 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없다. v6의 수치는 `../training/RESULTS.md`에 있다.
+
+| 항목 | 내용 |
 |---|---|
-| 등록 도면 수 | **68,649건** (81 카테고리) |
-| 벡터 DB | **3채널** — Image 61,475 + Text 68,649 + GNN 61,451건 |
-| 검색 채널 | Image(OpenCLIP 768d) + Text(E5 384d) + GNN(GIN 256d) |
-| GNN 구조 검색 | **R@5=0.765** (DXF 그래프 유사도, 54,722 DXF 학습) |
-| 검색 응답 시간 | **0.104초** (목표 3초의 29배) |
-| 도면 분류 정확도 | **93.87%** (YOLO-cls v2, 81 카테고리 Top-1) |
-| 객체 탐지 성능 | **mAP50=0.552** (YOLO-det, 표제란/부품표/치수) |
+| 검색 채널 | Image(OpenCLIP 768d) + Text(arctic 1024d) + 구조(GIN 256d) |
 | LLM | **Qwen3.5** (RAM 자동선택: 27b/9b/4b) |
-| LLM 분석 시간 | **<20초** (텍스트 전용 모드) |
 | DXF 지원 | DXF 업로드 → PNG 자동 변환 + 구조 검색 |
-| 테스트 케이스 | **540+** |
+| 테스트 케이스 | 앱 681개 |
 | 보안 테스트 | **60개** (SSRF, 프롬프트 인젝션, 레이트 리미팅 등) |
-| ML 학습 데이터셋 | **72,730장** (9개 소스, 34GB) |
 
 ### 프로젝트 구조
 
@@ -375,14 +492,14 @@ drawing-llm/
 ├── app/
 │   └── streamlit_app.py          # Streamlit 4페이지 UI (CAD Vision 테마)
 ├── core/
-│   ├── embeddings.py             # OpenCLIP ViT-L/14 + E5 임베딩 엔진
+│   ├── embeddings.py             # OpenCLIP ViT-L/14 + arctic 텍스트 임베딩 엔진
 │   ├── vector_store.py           # ChromaDB 3채널 (이미지/텍스트/GNN)
 │   ├── gnn.py                    # GIN Encoder + DXFGraphBuilder (DXF 구조 임베딩)
 │   ├── dxf_renderer.py           # DXF → PNG 렌더링 + 메타데이터 추출
 │   ├── llm.py                    # Ollama Qwen3.5 + AnalysisContext + HallucinationDetector
 │   ├── ocr.py                    # PaddleOCR 한국어 OCR (부품번호/재질/치수 패턴)
-│   ├── classifier.py             # YOLO-cls v2 도면 분류기 (81 카테고리, 93.87%)
-│   ├── detector.py               # YOLO-det 객체 탐지기 (표제란/부품표/치수)
+│   ├── classifier.py             # 임베딩 위 선형 헤드 도면 분류기 (합성 9개 카테고리)
+│   ├── detector.py               # D-FINE S ONNX 객체 탐지기 (표제란/부품표/치수)
 │   ├── pipeline.py               # 등록/검색/분석 파이프라인 (3채널 + DXF)
 │   ├── evaluation.py             # IR 지표 평가 (Recall, MRR, mAP)
 │   ├── weight_tuner.py           # 하이브리드 검색 가중치 Grid Search
@@ -390,16 +507,16 @@ drawing-llm/
 ├── config/
 │   └── settings.py               # pydantic_settings 기반 환경 설정 (보안 + 경로 매핑)
 ├── models/
-│   ├── yolo_cls_v2_best.pt       # YOLO-cls v2 학습 모델 (81 카테고리, 93.87%)
-│   ├── yolo_det_best.pt          # YOLO-det 학습 모델 (영역 탐지)
-│   └── gnn_encoder.pt            # GIN Encoder (DXF 구조 임베딩, R@5=0.765)
+│   ├── cls_head.npz              # 분류 헤드 (이미지 임베딩 위 선형, 합성 9개 카테고리)
+│   ├── detector.onnx, detector.json  # D-FINE S 탐지기와 곁 파일
+│   └── gnn_encoder.pt            # GIN Encoder (DXF 구조 임베딩)
 ├── data/
 │   ├── sample_drawings/          # 도면 이미지 (61,473건)
 │   ├── vector_store/             # ChromaDB 영속 데이터 (3채널: image+text+gnn)
-│   ├── category_keywords.json    # 카테고리별 검색 키워드
+│   ├── category_keywords.json    # 비어 있음 (keywords가 빈 사전, 검색에 쓰지 않음)
 │   ├── metadata/                 # 평가/튜닝 결과 JSON
 │   └── ground_truth_misumi.json  # 142개 평가 쿼리
-├── tests/                        # pytest 540+ 테스트
+├── tests/                        # pytest (앱 681개)
 │   ├── test_embeddings.py        # 임베딩 테스트
 │   ├── test_llm.py               # LLM 기본 테스트
 │   ├── test_llm_context.py       # 컨텍스트 주입 + 환각 검증 테스트
@@ -411,7 +528,8 @@ drawing-llm/
 │   └── test_vector_store.py      # 벡터 DB 테스트
 ├── scripts/
 │   ├── docker-start.sh           # 비개발자용 원클릭 실행
-│   └── preload_models.py         # Docker 빌드 시 모델 프리로드
+│   ├── preload_models.py         # Docker 빌드 시 모델 프리로드
+│   └── build_index.py            # 매니페스트 기반 색인 구축
 ├── docs/
 │   ├── GUIDE_DEVELOPER.md        # 개발자 가이드
 │   └── GUIDE_USER.md             # 사용자 가이드 (비개발자)
@@ -477,7 +595,7 @@ ollama pull qwen3.5:9b
 streamlit run app/streamlit_app.py
 
 # 테스트 실행
-pytest tests/ -v                    # 전체 540+ 테스트
+pytest tests/ -v                    # 전체 테스트
 pytest tests/test_llm.py -v         # LLM 기본 테스트
 pytest tests/test_llm_context.py -v # 컨텍스트 주입 + 환각 검증
 pytest tests/test_classifier.py -v  # YOLOv8-cls 분류기
@@ -488,19 +606,19 @@ pytest tests/test_security.py -v    # 보안 테스트
 
 ```
 [등록 — PNG/JPG]
-도면 이미지 ──┬──→ PaddleOCR ──→ 텍스트 추출 ──→ E5 임베딩 ──→ ChromaDB (텍스트, 0.6)
-              ├──→ OpenCLIP ViT-L/14 ──→ 768d 임베딩 ──→ ChromaDB (이미지, 0.1)
-              ├──→ YOLO-cls v2 ──→ 81 카테고리 자동 분류 (93.87%)
-              └──→ YOLO-det ──→ 표제란/부품표/치수 영역 탐지
+도면 이미지 ──┬──→ PaddleOCR ──→ 텍스트 추출 ──→ arctic 임베딩 ──→ ChromaDB (텍스트, 0.60)
+              ├──→ OpenCLIP ViT-L/14 ──→ 768d 임베딩 ──→ ChromaDB (이미지, 0.21)
+              ├──→ 선형 헤드 ──→ 합성 9개 카테고리 분류
+              └──→ D-FINE S ──→ 표제란/부품표/치수 영역 탐지
 
 [등록 — DXF]
 DXF 파일 ──┬──→ DXFRenderer ──→ PNG 변환 + 메타데이터 추출 ──→ 위 PNG 파이프라인
-           └──→ DXFGraphBuilder ──→ GIN Encoder ──→ 256d 임베딩 ──→ ChromaDB (GNN, 0.3)
+           └──→ DXFGraphBuilder ──→ GIN Encoder ──→ 256d 임베딩 ──→ ChromaDB (GNN, 0.19)
 
 [검색 — 3채널 하이브리드]
-사용자 쿼리 ──→ E5 임베딩 ──→ 텍스트 검색 (0.6) ──┐
-              ──→ OpenCLIP ──→ 이미지 검색 (0.1) ──┼──→ 가중합 → 유사도 순 결과
-DXF 업로드  ──→ GIN Encoder ──→ GNN 검색 (0.3)  ──┘
+사용자 쿼리 ──→ arctic 임베딩 ──→ 텍스트 검색 (0.60) ──┐
+              ──→ OpenCLIP ──→ 이미지 검색 (0.21) ──┼──→ 가중합 → 유사도 순 결과
+DXF 업로드  ──→ GIN Encoder ──→ GNN 검색 (0.19) ──┘
 
 [분석 — v5.1: 카테고리 특화 프롬프트 + YOLO 교정]
 도면 업로드 ──→ YOLO-cls/det + OCR ──→ AnalysisContext ──→ CategoryPrompt (15종) ──→ Qwen3.5
@@ -517,6 +635,8 @@ DXF 업로드  ──→ GIN Encoder ──→ GNN 검색 (0.3)  ──┘
 ---
 
 ## 남은 과제와 전망
+
+> v5.6의 기록이다. 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없다.
 
 #### Phase M: ML 모델 재학습 + OCR 개선 + 메타데이터 갱신
 
@@ -587,10 +707,10 @@ Streamlit 모놀리스를 **FastAPI + Streamlit 분리 아키텍처**로 전환�
 
 | 개선 항목 | 현재 | 방법 | 기대 효과 |
 |---|---|---|---|
-| 탐지 모델 | mAP50=0.552 | 학습 데이터 증강 | mAP50 → 0.70+ |
+| 탐지 모델 | 위 "알려진 한계" 참조 | 실제 도면 라벨링과 검증 | 확인하지 못함 |
 | 데이터 규모 | 68,649건 | 증분 임베딩 | 신규 등록 즉시 반영 |
 | LLM 정확도 | 범용 프롬프트 | 파인튜닝 (HF + MLX) | 부품 분석 정확도 향상 |
-| 한글 검색 | 동의어 사전 | E5 Fine-tuning (한국어 CAD 코퍼스) | Recall@5 향상 |
+| 한글 검색 | 동의어 사전 | 한국어 CAD 코퍼스 평가 | 확인하지 못함 |
 
 ### 이 프로젝트에서 배운 것
 
@@ -613,8 +733,8 @@ Streamlit 모놀리스를 **FastAPI + Streamlit 분리 아키텍처**로 전환�
 
 ## 라이선스
 
-MIT License
+이 문서 위쪽의 "라이선스" 절과 [`../NOTICE.md`](../NOTICE.md)를 본다.
 
 ---
 
-*Developed by Yeong | 2026 — v5.6 (FastAPI REST API + Docker Compose 2-서비스 + 한/영 동의어 + 카테고리 특화 프롬프트 + DXF 리랭커 + 540+ tests)*
+*Developed by Yeong | 2026 — v6.0 (모델 교체: 텍스트 임베딩·리랭커·분류 헤드·D-FINE 탐지기·GIN 구조 채널, AGPL 의존 제거)*

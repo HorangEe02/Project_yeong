@@ -1,3 +1,5 @@
+> **v6.0에서 모델 구성이 바뀌었다. 이 문서의 모델 설명과 수치는 v5.6 기준이다. 지금 구성은 [README](./README.md)를 본다.**
+
 # 🔍 DrawingLLM — AI 기반 산업 도면 검색 및 분류 시스템
 
 > **Engineering Drawing Retrieval & Classification System powered by Open-Source LLM**
