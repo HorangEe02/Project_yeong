@@ -22,7 +22,7 @@ Engineering Drawing Retrieval & Classification System powered by Open-Source Mul
 
 앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
 
-앱 시험은 681개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
+앱 시험은 695개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
 
 ## 모델 두기
 
@@ -34,7 +34,7 @@ cp 01_CAD/datasets/models/cls_head/openclip-vit-l-14__synth9.npz 01_CAD/app/mode
 cp 01_CAD/datasets/derived/gnn/gin-cat/std-s0/gnn_encoder.pt 01_CAD/app/models/
 ```
 
-복사한 뒤 `sha256sum 01_CAD/app/models/*`로 확인한다. 이 값은 `config/settings.py`의 기대값과 같고, 다르면 앱이 해당 모델을 읽지 않고 멈춘다.
+복사한 뒤 `sha256sum 01_CAD/app/models/*`로 확인한다. 이 값은 `config/settings.py`의 기대값과 같고, 다르면 앱이 해당 모델을 읽지 않고 멈춘다. 파일이 있는데 읽지 못해도(라이브러리가 없거나 경로가 폴더인 경우 등) 그 예외로 멈추고, 파일이 없으면 그 기능만 끈다. API 서버는 시작할 때 파이프라인을 만들고, 모델 계약이나 색인이 맞지 않으면 그 메시지와 함께 뜨지 않는다(맞지 않는 경우는 시험으로만 봤다).
 
 | 파일 | sha256 |
 |---|---|
@@ -53,7 +53,7 @@ python scripts/build_index.py --data-root ../datasets --sources synth archive_tm
 python scripts/build_index.py --data-root ../datasets --sources synth archive_tm --splits train val --source-limit archive_tm=500 --verify
 ```
 
-- `--reset`은 `records.db`와 곁 파일(`-wal`, `-shm`), `records.json`을 지우고 세 컬렉션을 비운다. `--reset` 없이 다시 돌리면 이미 넣은 행을 건너뛰고 이어서 한다.
+- `--reset`은 `records.db`와 곁 파일(`-wal`, `-shm`), `records.json`을 지우고 세 컬렉션을 비운다. `--reset` 없이 다시 돌리면 이미 넣은 행을 건너뛰고 이어서 한다. `--reset`은 매니페스트 행만 다시 넣으므로, v5.6 색인에 API로 등록해 둔 도면은 옮겨지지 않고 다시 등록해야 한다.
 - `--verify`는 색인을 고치지 않고 검증만 한다. 색인을 만들 때와 같은 인자로 돌려야 같은 행과 대조한다.
 - 모델을 바꾸면 저장소를 열 때 `IndexModelMismatch`가 나고, `--reset`으로 다시 만든다.
 - 그 밖의 인자: `--limit N`(앞에서 N행만), `--time-only N`(출처마다 N장을 임시 저장소에서 재기만 한다), `--no-gnn`(구조 채널을 끈다).
@@ -94,14 +94,21 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 - 색인 범위: `synth` 2,340장 전부와 `archive_tm` 500장이다(train·val 3,801장 가운데 `--source-limit archive_tm=500`이 seed 0으로 뽑은 것). 전부(6,141장)는 약 28시간으로 예상돼 줄였다. 실제 건수와 걸린 시간은 RESULTS.md의 "색인 (계획 7)" 절에 있다.
 - 색인은 빠른 OCR 모드로 만들고, API로 등록하는 도면은 기본 OCR 모드를 거친다. 두 경로의 OCR 결과가 다를 수 있다.
 
+**등록과 검색의 동작**
+
+- 통합 검색과 API 등록은 한 채널이 실패해도 로그만 남기고 진행한다. 응답에는 실제로 쓴 채널이 없다.
+- DXF 검색의 프로파일 재정렬(`core/dxf_reranker.py`)은 지금 아무 일도 하지 않는다. 결과는 구조 임베딩의 코사인 순서 그대로다.
+- API로 등록한 도면에는 `source`·`license`가 붙지 않는다.
+
 **속도와 환경**
 
 - 리랭커와 텍스트 임베딩 모델은 GPU 없이는 느릴 수 있다(재지 않았다).
+- LLM 모델 자동 선택은 선호 이름을 설치된 이름과 글자 그대로 견주어, 꼬리표가 붙은 설치 이름(예 `qwen3.5:9b-q4_K_M`)을 알아보지 못하고 그때 받아 두지 않은 모델을 고를 수 있다. 그러면 LLM 분석이 실패한다. 환경 변수 `OLLAMA_MODEL=<설치된 이름>`으로 정하면 돈다.
 - OCR은 CPU에서 돈다. 이 PC의 실측으로 빠른 모드가 장당 약 11~18초였다. `enable_mkldnn=False`라 oneDNN을 쓸 때보다 느릴 수 있다. 이 PC의 paddlepaddle 3.3.1 CPU 빌드가 oneDNN 실행기에서 `predict`를 낼 때 `NotImplementedError`로 죽어서 껐다.
 - GPU판 paddle은 설치해 봤으나 Windows Smart App Control이 그 빌드의 `libpaddle.pyd`를 막아 쓰지 못했다. 우회하지 않고 CPU판으로 되돌렸다.
 - 빠른 OCR 모드는 `lang`이 무엇이든 한국어 인식 모델(`korean_PP-OCRv5_mobile_rec`)과 `PP-OCRv5_mobile_det`를 쓴다.
 - 설치: `paddlex`가 `PyYAML==6.0.2`를 요구해 PyYAML이 6.0.2다. `pip check`가 `kubernetes … requires PyYAML>=6.0.3` 한 줄을 낸다(chromadb의 전이 의존성이고 앱은 영향받지 않는다).
-- Docker: `docker-compose.yml`의 `app` 서비스가 옛 모델 경로(`YOLO_CLS_MODEL_PATH=/app/models/yolo_cls_v2_best.pt`, `YOLO_DET_MODEL_PATH=/app/models/yolo_det_best.pt`)와 옛 가중치(`GNN_WEIGHT=0.3`, `IMAGE_WEIGHT=0.1`, `TEXT_WEIGHT=0.6`)를 환경 변수로 정하고, `Dockerfile`도 `ENV`로 같은 두 경로를 정한다. Docker로 띄우면 v6 기본값을 덮는다. Docker 파일은 고치지 않았다.
+- Docker: `docker-compose.yml`의 `app` 서비스가 옛 모델 경로(`YOLO_CLS_MODEL_PATH=/app/models/yolo_cls_v2_best.pt`, `YOLO_DET_MODEL_PATH=/app/models/yolo_det_best.pt`)와 옛 가중치(`GNN_WEIGHT=0.3`, `IMAGE_WEIGHT=0.1`, `TEXT_WEIGHT=0.6`)를 환경 변수로 정하고, `Dockerfile`도 `ENV`로 같은 두 경로를 정한다. Docker로 띄우면 v6 기본값을 덮는다. 옛 가중치 파일이 그 경로에 있으면 sha256이 맞지 않아 파이프라인이 만들어지지 않고, API 서버는 시작할 때 파이프라인을 만들므로 뜨지 않는다. 코드를 읽은 것이고 실행으로 확인하지 않았다. Docker 파일은 고치지 않았다.
 
 **이름에 `yolo`가 남은 것** (v6에는 YOLO 모델이 없다. 이름은 바꾸지 않았다)
 
@@ -223,7 +230,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | 프론트엔드 (Legacy) | Streamlit (Engineering Terminal) | 7페이지 + 6개 컴포넌트 (다크 테마, 블루프린트 그리드) |
 | 프론트엔드 (v5.5) | Next.js 16 + React 19 + Tailwind v4 | 다크/라이트 모드, Settings 패널, 3D 뷰어 (Three.js) |
 | 컨테이너 | Docker + docker-compose | 2-서비스 배포 (app + ollama, ChromaDB 임베디드) |
-| 테스트 | pytest | 앱 681개 |
+| 테스트 | pytest | 앱 695개 |
 
 ### 개발 여정 (Phase A → K)
 
@@ -485,7 +492,7 @@ docker-compose (2 서비스)
 | 검색 채널 | Image(OpenCLIP 768d) + Text(arctic 1024d) + 구조(GIN 256d) |
 | LLM | **Qwen3.5** (RAM 자동선택: 27b/9b/4b) |
 | DXF 지원 | DXF 업로드 → PNG 자동 변환 + 구조 검색 |
-| 테스트 케이스 | 앱 681개 |
+| 테스트 케이스 | 앱 695개 |
 | 보안 테스트 | **60개** (SSRF, 프롬프트 인젝션, 레이트 리미팅 등) |
 
 ### 프로젝트 구조
@@ -519,7 +526,7 @@ drawing-llm/
 │   ├── category_keywords.json    # 비어 있음 (keywords가 빈 사전, 검색에 쓰지 않음)
 │   ├── metadata/                 # 평가/튜닝 결과 JSON
 │   └── ground_truth_misumi.json  # 142개 평가 쿼리
-├── tests/                        # pytest (앱 681개)
+├── tests/                        # pytest (앱 695개)
 │   ├── test_embeddings.py        # 임베딩 테스트
 │   ├── test_llm.py               # LLM 기본 테스트
 │   ├── test_llm_context.py       # 컨텍스트 주입 + 환각 검증 테스트
@@ -742,4 +749,4 @@ MIT License
 
 ---
 
-*Developed by Yeong | 2026 — v5.6 (FastAPI REST API + Docker Compose 2-서비스 + 한/영 동의어 + 카테고리 특화 프롬프트 + DXF 리랭커 + 540+ tests)*
+*Developed by Yeong | 2026 — v6.0 (FastAPI REST API + OpenCLIP·arctic-embed·GIN 3채널 검색 + bge-reranker 재정렬 + D-FINE S 탐지 + 앱 시험 695개)*
