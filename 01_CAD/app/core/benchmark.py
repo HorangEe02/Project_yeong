@@ -246,7 +246,7 @@ class Benchmarker:
 
             gc.collect()
             start = time.time()
-            ocr = PaddleOCR(lang="en", enable_mkldnn=False)
+            ocr = PaddleOCR(lang="korean", enable_mkldnn=False)
             elapsed = time.time() - start
             results["paddleocr"] = {"time_sec": round(elapsed, 3), "status": "ok"}
             del ocr

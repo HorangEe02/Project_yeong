@@ -59,9 +59,9 @@ python scripts/build_index.py --data-root ../datasets --sources synth archive_tm
 - 그 밖의 인자: `--limit N`(앞에서 N행만), `--time-only N`(출처마다 N장을 임시 저장소에서 재기만 한다), `--no-gnn`(구조 채널을 끈다).
 - 색인은 빠른 OCR 모드로 만든다. API로 등록하는 도면은 기본 OCR 모드를 거친다.
 
-## 라이선스
+## 모델과 데이터의 라이선스
 
-이 저장소의 코드는 MIT License다. 쓰는 모델, 데이터, 주요 라이브러리의 라이선스와 출처는 [`../NOTICE.md`](../NOTICE.md)에 표로 있다. 거기 적히지 않은 것은 확인하지 못한 것이다.
+쓰는 모델, 데이터, 주요 라이브러리의 라이선스와 출처는 [`../NOTICE.md`](../NOTICE.md)에 표로 있다. 거기 적히지 않은 것은 확인하지 못한 것이다.
 
 | 구분 | 내용 | 라이선스 |
 |---|---|---|
@@ -86,11 +86,13 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 
 **채널 가중치와 점수**
 
-- 채널 가중치는 대략의 규칙이다. 이미지와 구조의 P@5 구간이 크게 겹친다(합성 데이터만).
-- `image_weight`는 텍스트 질의 경로(텍스트→이미지 점수)에도 쓰인다. 그 경로의 이미지 비중이 0.10에서 0.21로 올랐는데 그 경로는 다시 재지 않았다.
+- 채널 가중치(이미지 0.21, 구조 0.19, 텍스트 0.60)는 측정으로 맞춘 것이 아니라 한 번 정한 대략의 규칙이다. 이미지와 구조의 채널 단독 P@5 구간이 크게 겹친다([0.117, 0.843], [0.000, 0.897]). 합성 데이터만으로 잰 값이다.
+- `image_weight`는 텍스트 질의 경로(`search_by_text`의 텍스트→이미지 점수)에도 쓰여서 그 경로의 이미지 비중이 0.10에서 0.21로 올랐는데, 그 경로는 다시 재지 않았다.
 - 점수를 채널 수로 나누지 않는다. DXF를 질의로 줄 때 DXF가 없는 도면(`archive_tm` 전부)에는 구조 점수가 붙지 않아, 혼합 점수가 DXF 있는 도면보다 낮게 나온다.
-- 유사 도면 알림은 DXF 없이 등록한 도면의 점수가 0.81을 넘지 못해 문턱 0.85에 닿지 않는다. 고치지 않았다.
+- 유사 도면 알림은 점수를 채널 수로 나누지 않으므로 DXF 없이 등록한 도면은 점수가 0.81을 넘지 못해 문턱 0.85에 닿지 않는다(고치지 않고 후속으로 적는다).
 - k-NN 동점 순서는 환경에 따라 달라질 수 있다.
+- 색인 범위: `synth` 2,340장 전부와 `archive_tm` 500장이다(train·val 3,801장 가운데 `--source-limit archive_tm=500`이 seed 0으로 뽑은 것). 전부(6,141장)는 약 28시간으로 예상돼 줄였다. 실제 건수와 걸린 시간은 RESULTS.md의 "색인 (계획 7)" 절에 있다.
+- 색인은 빠른 OCR 모드로 만들고, API로 등록하는 도면은 기본 OCR 모드를 거친다. 두 경로의 OCR 결과가 다를 수 있다.
 
 **속도와 환경**
 
@@ -117,6 +119,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 - `core/benchmark.py`는 옛 SentenceTransformer 모델(`paraphrase-multilingual-MiniLM-L12-v2`)을 내려받아 시간을 잰다. 앱이 쓰는 모델이 아니다.
 - `training/scripts/run_step5.sh`는 지운 스크립트(`train_clip.py`, `evaluate_models.py`)를 부른다. 스크립트 위에 같은 안내를 적었다.
 - `training/baseline/train_yolo_det.py`는 지운 `prepare_det_dataset.py`와 옛 `./data/det_dataset` 경로를 안내 문구로 출력한다(옮기기만 하고 내용은 고치지 않았다).
+- `app/README.md` 맨 아래의 "MIT License" 문구는 저장소 루트의 `LICENSE`(All rights reserved, 채용 평가·포트폴리오 열람 목적 공개)와 어긋난다. 어느 쪽이 맞는지는 저장소 주인이 정할 일이라 고치지 않았다.
 - 옛 임베딩 재생성 스크립트 넷(`register_gnn_embeddings.py`, `rebuild_embeddings.py`, `reindex_embeddings.py`, `enhance_embeddings.py`)을 지웠다. 색인은 `scripts/build_index.py`로만 만든다. `register_gnn_embeddings.py`가 자기 캐시를 `weights_only=False`로 읽던 줄도 함께 없어졌다.
 - `data/category_keywords.json`은 비어 있다(`keywords`가 빈 사전). 코드가 파일을 읽기는 하지만 검색에는 쓰지 않는다.
 
@@ -604,21 +607,23 @@ pytest tests/test_security.py -v    # 보안 테스트
 
 ### 도면 처리 파이프라인
 
+> v5.6의 기록이다. 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없다. 지금 구성은 위 "v6.0 모델 구성"이다.
+
 ```
 [등록 — PNG/JPG]
-도면 이미지 ──┬──→ PaddleOCR ──→ 텍스트 추출 ──→ arctic 임베딩 ──→ ChromaDB (텍스트, 0.60)
-              ├──→ OpenCLIP ViT-L/14 ──→ 768d 임베딩 ──→ ChromaDB (이미지, 0.21)
-              ├──→ 선형 헤드 ──→ 합성 9개 카테고리 분류
-              └──→ D-FINE S ──→ 표제란/부품표/치수 영역 탐지
+도면 이미지 ──┬──→ PaddleOCR ──→ 텍스트 추출 ──→ E5 임베딩 ──→ ChromaDB (텍스트, 0.6)
+              ├──→ OpenCLIP ViT-L/14 ──→ 768d 임베딩 ──→ ChromaDB (이미지, 0.1)
+              ├──→ YOLO-cls v2 ──→ 81 카테고리 자동 분류 (93.87%)
+              └──→ YOLO-det ──→ 표제란/부품표/치수 영역 탐지
 
 [등록 — DXF]
 DXF 파일 ──┬──→ DXFRenderer ──→ PNG 변환 + 메타데이터 추출 ──→ 위 PNG 파이프라인
-           └──→ DXFGraphBuilder ──→ GIN Encoder ──→ 256d 임베딩 ──→ ChromaDB (GNN, 0.19)
+           └──→ DXFGraphBuilder ──→ GIN Encoder ──→ 256d 임베딩 ──→ ChromaDB (GNN, 0.3)
 
 [검색 — 3채널 하이브리드]
-사용자 쿼리 ──→ arctic 임베딩 ──→ 텍스트 검색 (0.60) ──┐
-              ──→ OpenCLIP ──→ 이미지 검색 (0.21) ──┼──→ 가중합 → 유사도 순 결과
-DXF 업로드  ──→ GIN Encoder ──→ GNN 검색 (0.19) ──┘
+사용자 쿼리 ──→ E5 임베딩 ──→ 텍스트 검색 (0.6) ──┐
+              ──→ OpenCLIP ──→ 이미지 검색 (0.1) ──┼──→ 가중합 → 유사도 순 결과
+DXF 업로드  ──→ GIN Encoder ──→ GNN 검색 (0.3)  ──┘
 
 [분석 — v5.1: 카테고리 특화 프롬프트 + YOLO 교정]
 도면 업로드 ──→ YOLO-cls/det + OCR ──→ AnalysisContext ──→ CategoryPrompt (15종) ──→ Qwen3.5
@@ -707,10 +712,10 @@ Streamlit 모놀리스를 **FastAPI + Streamlit 분리 아키텍처**로 전환�
 
 | 개선 항목 | 현재 | 방법 | 기대 효과 |
 |---|---|---|---|
-| 탐지 모델 | 위 "알려진 한계" 참조 | 실제 도면 라벨링과 검증 | 확인하지 못함 |
+| 탐지 모델 | mAP50=0.552 | 학습 데이터 증강 | mAP50 → 0.70+ |
 | 데이터 규모 | 68,649건 | 증분 임베딩 | 신규 등록 즉시 반영 |
 | LLM 정확도 | 범용 프롬프트 | 파인튜닝 (HF + MLX) | 부품 분석 정확도 향상 |
-| 한글 검색 | 동의어 사전 | 한국어 CAD 코퍼스 평가 | 확인하지 못함 |
+| 한글 검색 | 동의어 사전 | E5 Fine-tuning (한국어 CAD 코퍼스) | Recall@5 향상 |
 
 ### 이 프로젝트에서 배운 것
 
@@ -733,8 +738,8 @@ Streamlit 모놀리스를 **FastAPI + Streamlit 분리 아키텍처**로 전환�
 
 ## 라이선스
 
-이 문서 위쪽의 "라이선스" 절과 [`../NOTICE.md`](../NOTICE.md)를 본다.
+MIT License
 
 ---
 
-*Developed by Yeong | 2026 — v6.0 (모델 교체: 텍스트 임베딩·리랭커·분류 헤드·D-FINE 탐지기·GIN 구조 채널, AGPL 의존 제거)*
+*Developed by Yeong | 2026 — v5.6 (FastAPI REST API + Docker Compose 2-서비스 + 한/영 동의어 + 카테고리 특화 프롬프트 + DXF 리랭커 + 540+ tests)*

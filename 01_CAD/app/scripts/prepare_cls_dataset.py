@@ -504,7 +504,8 @@ def main():
 
     print(f"\n  ✅ 데이터셋 준비 완료: {output_dir}")
     print(f"\n  다음 단계:")
-    print(f"    python ../training/baseline/train_yolo_cls.py --data {output_dir}")
+    print(f"    <yolo-python> ../training/baseline/train_yolo_cls.py --data {output_dir}")
+    print("    (<yolo-python>은 01_CAD/.venv-yolo의 Python이다. training/baseline/README.md 참조)")
 
 
 if __name__ == "__main__":
