@@ -117,7 +117,6 @@ class DrawingPipeline:
         self._text_embedder = TextEmbedder(
             model_name=text_embedding_model, revision=text_embedding_revision,
         )
-        self._vector_store = VectorStore(persist_dir=vector_store_dir)
         self._llm = DrawingLLM(
             base_url=ollama_url, model=ollama_model,
             rate_limit_rpm=llm_rate_limit_rpm,
@@ -202,6 +201,32 @@ class DrawingPipeline:
         else:
             if gnn_model:
                 logger.warning(f"GNN 모델 파일 없음 (비활성): {gnn_model}")
+
+        # 벡터 DB: 색인을 만든 모델과 지금 모델이 같은지 연다 (GNN의 sha256이 있어야 해서 GNN 뒤)
+        import open_clip  # 차원은 설정 파일에서 읽는다(가중치를 읽지 않는다)
+
+        image_revision = clip_pretrained
+        if clip_finetuned_path and Path(clip_finetuned_path).exists():
+            image_revision += f"+{Path(clip_finetuned_path).name}"
+        expected = {
+            "image": {
+                "model": f"open_clip/{clip_model}",
+                "revision": image_revision,
+                "dim": open_clip.get_model_config(clip_model)["embed_dim"],
+            },
+            "text": {
+                "model": text_embedding_model,
+                "revision": self._text_embedder.revision,
+                "dim": self._text_embedder.dimension,
+            },
+        }
+        if self._gnn_embedder is not None:
+            expected["gnn"] = {
+                "model": "gin",
+                "revision": self._gnn_embedder.checkpoint_sha256,
+                "dim": gnn_embedding_dim,
+            }
+        self._vector_store = VectorStore(persist_dir=vector_store_dir, expected=expected)
 
         # Reranker (Cross-Encoder 2차 정렬)
         self._reranker: CrossEncoderReranker | None = None

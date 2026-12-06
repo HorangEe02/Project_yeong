@@ -801,3 +801,59 @@ def test_search_by_dxf_returns_empty_when_no_entities(mock_pipeline, tmp_path):
     mock_pipeline._gnn_embedder.embed_dxf.return_value = None
     assert mock_pipeline.search_by_dxf(tmp_path / "sheet_only.dxf") == []
     mock_pipeline._vector_store.search_by_gnn.assert_not_called()
+
+
+# ─────────────────────────────────────────────
+# VectorStore에 넘기는 모델 기대값
+# ─────────────────────────────────────────────
+
+def _expected_passed_to_store(tmp_path, **kwargs):
+    """TextEmbedder는 진짜(생성자는 모델을 읽지 않는다), 나머지는 mock으로 파이프라인을 만든다."""
+    with patch("core.pipeline.DrawingOCR"), \
+         patch("core.pipeline.ImageEmbedder"), \
+         patch("core.pipeline.VectorStore") as mock_vs_cls, \
+         patch("core.pipeline.DrawingLLM"), \
+         patch("core.pipeline.GNNEmbedder") as mock_gnn_cls:
+        mock_gnn_cls.return_value.checkpoint_sha256 = "ab" * 32
+        DrawingPipeline(
+            upload_dir=str(tmp_path / "uploads"),
+            vector_store_dir=str(tmp_path / "vs"),
+            **kwargs,
+        )
+    return mock_vs_cls.call_args.kwargs["expected"]
+
+
+def test_pipeline_passes_expected_models(tmp_path):
+    gnn_path = tmp_path / "gnn_encoder.pt"
+    gnn_path.write_bytes(b"ckpt")
+    expected = _expected_passed_to_store(
+        tmp_path, gnn_model=str(gnn_path), gnn_embedding_dim=256,
+    )
+    assert expected == {
+        "image": {"model": "open_clip/ViT-L-14", "revision": "datacomp_xl_s13b_b90k", "dim": 768},
+        "text": {
+            "model": "Snowflake/snowflake-arctic-embed-l-v2.0",
+            "revision": "ac6544c8a46e00af67e330e85a9028c66b8cfd9a",
+            "dim": 1024,
+        },
+        "gnn": {"model": "gin", "revision": "ab" * 32, "dim": 256},
+    }
+
+    off = _expected_passed_to_store(tmp_path, gnn_model=str(tmp_path / "missing.pt"))
+    assert "gnn" not in off
+    assert set(off) == {"image", "text"}
+
+
+def test_pipeline_expected_uses_effective_revisions(tmp_path):
+    finetuned = tmp_path / "clip_ft.pt"
+    finetuned.write_bytes(b"ft")
+    expected = _expected_passed_to_store(
+        tmp_path,
+        text_embedding_model="intfloat/multilingual-e5-small",
+        text_embedding_revision="override-rev",
+        clip_finetuned_path=str(finetuned),
+    )
+    assert expected["text"] == {
+        "model": "intfloat/multilingual-e5-small", "revision": "override-rev", "dim": 384,
+    }
+    assert expected["image"]["revision"] == "datacomp_xl_s13b_b90k+clip_ft.pt"
