@@ -1539,7 +1539,7 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 
 **쓴 Ollama 모델.** `qwen3.5:9b-q4_K_M`(이미 받아 둔 모델). 첫 실행의 자동 선택 값은 `qwen3.5:4b`였다.
 
-**E2E 뒤 색인 재검증.** 재실행이 끝난 뒤(04:56:41) "색인 (계획 7)" 절과 같은 `--verify`를 다시 돌렸다. 검증 문제 0건이고, 건수는 이미지 2,840, 텍스트 2,837, 구조 2,340, 레코드 2,840, 고른 행 2,840이다. OCR 글이 빈 도면은 `archive_tm` 3, `synth` 0이고 실패는 0이다. 등록했다가 지운 도면이 색인에 흔적을 남기지 않았다. 등록 API는 올린 파일의 사본을 `data/sample_drawings/`에 두고 삭제 API는 그 사본을 지우지 않는다(`core/pipeline.py`의 `register_drawing` 517~519줄, `delete_drawing` 1112줄부터). E2E가 남긴 PNG 둘은 진행자가 손으로 지웠다.
+**E2E 뒤 색인 재검증.** 재실행이 끝난 뒤(04:56:41) "색인 (계획 7)" 절과 같은 `--verify`를 다시 돌렸다. 검증 문제 0건이고, 건수는 이미지 2,840, 텍스트 2,837, 구조 2,340, 레코드 2,840, 고른 행 2,840이다. OCR 글이 빈 도면은 `archive_tm` 3, `synth` 0이고 실패는 0이다. 등록했다가 지운 도면이 색인에 흔적을 남기지 않았다. 등록 API는 올린 파일의 사본을 `data/sample_drawings/`에 두고 삭제 API는 그 사본을 지우지 않는다(`core/pipeline.py`의 `register_drawing` 499~501줄, `delete_drawing` 1094줄부터). E2E가 남긴 PNG 둘은 진행자가 손으로 지웠다.
 
 **서버 기동.** `01_CAD/app`에서 `../.venv/Scripts/python run_api.py --host 127.0.0.1 --port 8011`을 띄우고 `GET /api/v1/health`가 200 `{"status":"ok","version":"6.0"}`인 것을 본 뒤 멈췄다. 서버 로그에는 상태 코드 200만 남고, 본문은 진행자가 그 요청의 응답으로 직접 받은 것이다. 프론트엔드(`web/`)는 띄우지 않았다.
 
@@ -1944,7 +1944,7 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 - `app/scripts/preload_models.py`는 내려받기 단계마다 예외를 잡아 경고만 출력하고(38~39, 49~50, 60~61, 81~82줄), 끝에서 `sys.exit(0)`으로 끝난다(111줄). 내려받기가 실패해도 종료 코드는 0이다. 이 스크립트와 Docker 빌드는 실행으로 확인하지 못했다.
 - `app/scripts/evaluate_ocr_accuracy.py`의 `--det-model` 기본값이 옛 경로 `./models/yolo_det_best.pt`다(305줄, `app/README.md`의 "후속"에 있다).
 - E2E는 도면 한 장으로 한 번 돌린 것이다. 기능이 도는지를 본 것이고 품질을 잰 것이 아니다. LLM 답의 내용은 평가하지 않았다.
-- 등록 API는 올린 파일의 사본을 `data/sample_drawings/`에 남기고(`core/pipeline.py` 517~519줄) 삭제 API는 그 사본을 지우지 않는다(`delete_drawing`, 1112줄부터).
+- 등록 API는 올린 파일의 사본을 `data/sample_drawings/`에 남기고(`core/pipeline.py` 499~501줄) 삭제 API는 그 사본을 지우지 않는다(`delete_drawing`, 1094줄부터).
 
 **브랜치 전체 검토가 남긴 것.** 검토가 찾았고 이 브랜치에서 고치지 않았다. 줄 번호는 수정 회차 뒤 HEAD `cebf135` 기준이다.
 
