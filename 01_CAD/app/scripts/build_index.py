@@ -214,13 +214,13 @@ def verify(
     return problems
 
 
-def _check(pipeline, rows: list[dict], *, gnn_enabled: bool) -> list[str]:
+def _check(pipeline, rows: list[dict], *, gnn_enabled: bool, max_empty_ocr_rate: float = 0.01) -> list[str]:
     """색인을 고치지 않고 verify를 돌려 문제와 건수를 찍는다."""
     store = pipeline._vector_store
     ids = store.channel_ids()
     meta = store.image_metadata()
     record_ids = {r.drawing_id for r in pipeline.get_all_records()}
-    problems = verify(ids, meta, record_ids, rows, gnn_enabled=gnn_enabled)
+    problems = verify(ids, meta, record_ids, rows, gnn_enabled=gnn_enabled, max_empty_ocr_rate=max_empty_ocr_rate)
     for p in problems:
         print(f"문제: {p}")
     print(f"검증 문제 {len(problems)}건")
@@ -273,7 +273,9 @@ def _time_only(make_pipeline, overrides: dict, rows: list[dict], sources: list[s
         )
     print(f"전체 예상 {total_min:.1f}분 (장당 중앙값 기준)")
     _print_failed(failed)
-    problems = _check(pipeline, sample, gnn_enabled=need_gnn)
+    # R5: 시간 재기는 synth N장 중 빈 OCR이 2장 이상일 때만 멈춘다. verify는 비율이 문턱을 넘어야(>) 문제로 본다
+    n_synth = sum(r["source"] == "synth" for r in sample)
+    problems = _check(pipeline, sample, gnn_enabled=need_gnn, max_empty_ocr_rate=1 / max(n_synth, 1))
 
     del pipeline
     gc.collect()
@@ -327,6 +329,10 @@ def main(argv: list[str] | None = None) -> int:
         # WAL 모드라 곁 파일도 지운다. 남은 -wal은 새 records.db에 옛 페이지를 되살릴 수 있다
         for p in (db, db.with_name(db.name + "-wal"), db.with_name(db.name + "-shm"), store_dir / "records.json"):
             p.unlink(missing_ok=True)
+        # 다른 모델로 만든 색인이면 파이프라인의 VectorStore(expected=…)가 IndexModelMismatch를 내므로,
+        # 모델 대조 없이 열어 먼저 비운다. 경로는 make_pipeline이 넘기는 값, 컬렉션 이름은 파이프라인과 같은 기본값
+        from core.vector_store import VectorStore
+        VectorStore(persist_dir=str(settings.chroma_persist_dir), expected=None).reset()
     pipeline = dependencies.make_pipeline(**overrides)
     require_components(pipeline, need_gnn=need_gnn)
     if args.reset:

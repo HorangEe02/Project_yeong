@@ -928,6 +928,15 @@ def test_register_strict_raises_on_ocr_and_embedding_errors(mock_pipeline, sampl
     assert mock_pipeline.get_record(record.drawing_id) is record
 
 
+@pytest.mark.parametrize("strict", [True, False])
+def test_register_strict_asks_detector_to_raise(mock_pipeline, sample_image, strict):
+    """탐지기는 추론 예외를 스스로 삼키므로 strict 등록은 raise_errors를 켜서 부른다"""
+    mock_pipeline._detector = MagicMock()
+    mock_pipeline._detector.detect.return_value = MagicMock(regions=[])
+    mock_pipeline.register_drawing(sample_image, use_llm=False, strict=strict)
+    assert mock_pipeline._detector.detect.call_args.kwargs.get("raise_errors", False) is strict
+
+
 def test_register_regenerates_id_on_collision(mock_pipeline, sample_image):
     import uuid
 
