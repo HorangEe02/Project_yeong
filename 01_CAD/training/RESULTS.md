@@ -1382,6 +1382,104 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.detection --compare $D/preds_ood
 - 유사 도면 알림은 점수를 채널 수로 나누지 않는다. 그래서 DXF 없이 등록한 도면은 점수가 0.81을 넘지 못해 문턱 0.85에 닿지 않는다(바꾸기 전에는 0.70이었다). 고치지 않고 후속으로 적는다.
 - 전부 합성 데이터만이다.
 
+### 앱 수락 검사 (계획 7)
+
+**결론.** 여섯 검사가 모두 통과했다(통과 6/6). 앱의 모듈이 측정 도구와 같은 값을 낸다. 이 검사는 앱이 학습 쪽과 같은 값을 내는지를 보는 것이고, 검색이나 분류의 성능을 재지 않는다. 색인은 이 검사가 통과한 뒤에 만들었다.
+
+**돌린 명령.** `01_CAD/training`에서 실행했다.
+
+```
+HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.app_parity --app ../app
+```
+
+HEAD `1668d8f`에서 두 번 돌렸고 두 번의 결과 줄이 같다. 아래 표는 둘째 실행이다. 그 뒤 HEAD `330aff9`까지 `01_CAD/app/core`와 `01_CAD/app/config`에서 바뀐 것은 `core/benchmark.py`의 한 줄뿐이다(`git diff --stat 1668d8f..HEAD -- 01_CAD/app/core 01_CAD/app/config`로 다시 확인했다). 검사는 `core.embeddings`, `core.classifier`, `core.detector`, `core.gnn`과 `config.settings`를 읽고 `core/benchmark.py`는 읽지 않는다. 검사를 다시 돌리지는 않았다. 로그는 저장소 밖에 있고 커밋하지 않았다.
+
+**결과.** 값은 로그의 JSON 줄에서 그대로 옮겼다.
+
+| 검사 | 견준 것 | 표본 | 잰 값 | 문턱 | 통과 |
+|---|---|---|---|---|---|
+| 이미지 임베더 | 표제란을 가린 합성 이미지 50장(seed 0)을 앱 `ImageEmbedder`(이 PC는 cuda)에 넣은 임베딩 대 측정 도구가 저장해 둔 `eval/emb/openclip-vit-l-14__synth.npz`의 같은 행 | 50 | 최소 코사인 0.99940 | ≥ 0.999 | 통과 |
+| 분류 헤드(같은 입력) | 저장된 임베딩 test 260행을 앱 `classify_embedding`에 넣은 결과 대 `eval/preds/openclip-vit-l-14-linear__synth.jsonl`의 선형 헤드 예측 | 260 | top-1 260/260 일치, 확률 차 최대 1.24e-08 | 260/260 일치, 확률 차 ≤ 1e-5 | 통과 |
+| 분류(가리지 않은 이미지) | 합성 test 이미지를 가리지 않고 앱 `classify(이미지 경로)`에 넣은 Top-1(라벨 있는 행) | 260 | Top-1 0.99615(259/260) | ≥ 0.95 | 통과 |
+| 탐지 | `synth_layout` test 20장(seed 0)에서 앱 `DrawingDetector` 대 `evalkit.onnx_detect`, 같은 ONNX 파일과 같은 임계값. 측정 도구의 `[x, y, w, h]`를 `[x, y, x+w, y+h]`로 바꿔 견줌 | 20장, 상자 67 | 상자 수 불일치 0, 클래스 불일치 0, 좌표 차 최대 0.994 px, 점수 차 최대 4.99e-05 | 불일치 0, 좌표 차 ≤ 1 px, 점수 차 ≤ 1e-4 | 통과 |
+| 구조 | 합성 DXF 전부를 앱 `GNNEmbedder`(CPU)에 넣은 임베딩 대 앱에 넣은 구조 모델의 `derived/gnn/gin-cat/std-s0/emb.npz` | 2,600 | 최대 절대 차 7.45e-08, 임베딩을 못 낸 DXF 0 | `np.allclose(atol=1e-6)` | 통과 |
+| 텍스트 임베더 | 고정 문장 질의 5개와 문서 5개를 앱 `TextEmbedder`에 넣은 임베딩 대 `evalkit.text_models`의 같은 모델 | 10 | 최소 코사인 0.99999999999908 | ≥ 0.999 | 통과 |
+
+**같은 장치, 같은 파일.** 구조 임베더는 설정 `gnn_device`의 기본값 `"cpu"`로 돌려 검사와 색인과 질의가 같은 장치를 쓴다. 이미지와 텍스트 임베더는 앱이 고르는 장치 그대로 돌렸고 이 PC에서는 cuda였다. 모델 경로는 `--app` 폴더 기준의 절대 경로로 만들었다.
+
+**읽을 때의 한계.**
+
+- 이 검사는 앱이 측정 도구와 같은 값을 내는지를 본다. 분류나 검색이 얼마나 잘 맞는지는 재지 않는다.
+- 문턱에 가까운 값이 둘 있다. 이미지 임베더의 최소 코사인 0.99940은 문턱 0.999와 0.0004 차이이고, 탐지의 좌표 차 0.994 px는 문턱 1.0 px와 0.006 px 차이다. 둘 다 통과했지만 여유가 작다. 두 번 돌린 결과는 같았다.
+- 가리지 않은 이미지의 Top-1은 정확도 수치로 읽지 않는다. 합성 도면의 표제란에는 유형 이름이 찍혀 있고 헤드는 가린 이미지로 학습했으므로, 가리지 않은 입력에 헤드가 무너지지 않는지만 본 것이다.
+- 이미지는 50장, 탐지는 20장, 텍스트는 10문장을 seed 0으로 뽑은 일부(텍스트는 고정 문장)만 견줬다.
+- 합성 데이터만이다. `archive_tm` 같은 공개 도면으로는 이 검사를 하지 않았다.
+
+### 색인 (계획 7)
+
+**결론.** 색인은 `synth` train·val 2,340장과 `archive_tm` 500장, 모두 2,840장이다. 2,840장 모두 등록됐고 건너뜀 0, 실패 0이다. 걸린 시간은 42,454초(11시간 47분 34초)였다. 사전 규칙(R5)의 본래 범위는 `archive_tm` 3,801장이었는데, 시간 관문에 걸려 500장으로 줄였다. 색인은 fast OCR로 만들었고, API로 하나씩 등록하는 도면은 기본 OCR로 들어간다.
+
+**건수.** 값은 `--verify`의 출력에서 옮겼다.
+
+| 항목 | 건수 |
+|---|---|
+| 고른 행 | 2,840 (`synth` 2,340, `archive_tm` 500) |
+| 이미지 컬렉션 | 2,840 |
+| 텍스트 컬렉션 | 2,837 |
+| 구조 컬렉션 | 2,340 |
+| 레코드 저장소(SQLite) | 2,840 |
+| OCR 글이 빈 도면 | `archive_tm` 3, `synth` 0 |
+| 실패 | 0 |
+| 검증 문제 | 0건 |
+
+텍스트 컬렉션 2,837은 2,840에서 OCR 글이 빈 3장을 뺀 값이다. 구조 컬렉션 2,340은 `dxf_path`가 있는 행(`synth` 전부)이다. 출처별로 나누면 텍스트는 `synth` 2,340과 `archive_tm` 497, 구조는 `synth` 2,340이고 `archive_tm`은 DXF가 없어 0이다. 실패 목록은 비어 있다.
+
+**걸린 시간.** 매니페스트 순서가 `archive_tm`이 먼저라 처음 500장이 `archive_tm`이다.
+
+| 구간 | 장수 | 걸린 시간 | 장당 평균 |
+|---|---|---|---|
+| `archive_tm` | 500 | 9,355초 | 18.7초 |
+| `synth` | 2,340 | 33,099초(42,454 − 9,355) | 14.1초 |
+| 전체 | 2,840 | 42,454초 | 14.9초 |
+
+저장소 크기는 색인이 끝난 뒤 검증 직전에 `du`로 잰 값이 48 MB다. `chroma.sqlite3` 27 MB, `records.db` 4.7 MB, 컬렉션 폴더 셋이 8.2 MB, 6.3 MB, 2.4 MB다. 이 폴더는 git이 무시한다.
+
+**색인 범위가 줄어든 경위.**
+
+1. 시간 재기(`--time-only 10`, HEAD `bfe535d`): `synth` 장당 중앙값 13.45초로 2,340장 524.4분, `archive_tm` 장당 중앙값 18.07초로 3,801장 1,144.8분, 전체 예상 1,669.3분(약 27.8시간)이었다. 임시 저장소의 검증은 문제 0건, 빈 OCR 0장이었다.
+2. R5의 시간 관문은 전체 예상이 2시간을 넘으면 멈추고 묻는 것이다. 여기에 걸려 멈추고 사용자에게 물었다. 사용자가 정한 것은 GPU로 돌릴 수 있는지를 먼저 보고, 안 되면 (나) `archive_tm`을 500장으로 줄이는 것이었다.
+3. GPU 시도: GPU판 paddle(`paddlepaddle-gpu` 3.3.1)을 설치해 봤으나 Windows의 응용 프로그램 제어 정책이 그 빌드의 `libpaddle.pyd`를 막아 불러오지 못했다(`DLL load failed`). 우회하지 않고 CPU판(`paddlepaddle` 3.3.1)으로 되돌렸다. 그래서 OCR은 CPU에서 돈다.
+4. `scripts/build_index.py`에 `--source-limit NAME=N`을 넣었다(커밋 `968d916`). 그 출처의 행을 `path`로 정렬한 뒤 `random.Random(0).sample`로 N개를 고른다. 앞에서 자르지 않는 것은 매뉴얼 몇 권에 쏠리지 않게 하려는 것이다.
+5. 줄인 범위의 시간 재기(`--time-only 2 --source-limit archive_tm=500`, HEAD `968d916`): `synth` 장당 중앙값 13.17초로 2,340장 513.8분, `archive_tm` 장당 중앙값 10.91초로 500장 90.9분, 전체 예상 604.7분이었다. 이 범위로 색인을 돌렸다.
+
+**색인을 만든 명령.** `01_CAD/app`에서 실행했다. 시작 HEAD는 `968d916`이고, 도는 동안 문서와 스크립트 커밋이 더 쌓였지만(`ed0e528`부터 `330aff9`까지) 색인 프로세스는 시작할 때 읽은 코드로 돌았다. 그 사이 `scripts/build_index.py`와 `core/`·`config/`의 색인 경로는 바뀌지 않았다.
+
+```
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 PYTHONUTF8=1 ../.venv/Scripts/python scripts/build_index.py --data-root ../datasets --sources synth archive_tm --splits train val --source-limit archive_tm=500 --reset
+```
+
+등록 설정은 R5와 같다. `use_llm=False`, `copy_to_store=False`, `strict=True`(OCR·탐지·임베딩·저장의 예외를 삼키지 않고 그 행을 실패로 센다)이고, OCR은 fast 모드, 구조 임베딩은 CPU다. fast 모드는 `PP-OCRv5_mobile_det`와 `korean_PP-OCRv5_mobile_rec`를 쓰고(`app/core/ocr.py`), 문서 방향 분류·펼침·글줄 방향 분류를 끈다. 레코드마다 `source`, `license`, `source_url`, `source_id`, `split`, `manifest_path`를 넣었고, 카테고리는 매니페스트 값이다. 라벨이 없는 행은 `unlabeled`다.
+
+**검증 명령과 결과.** 색인이 끝난 뒤(HEAD `330aff9`) 같은 명령의 `--reset` 자리에 `--verify`를 넣어 돌렸다(18초). R5의 채널 관문(이미지 id 집합 = 레코드 id 집합 = 고른 행, 텍스트 id 집합 = OCR 글이 비지 않은 레코드, 구조 id 집합 = `dxf_path`가 있는 행)에서 어긋남이 없었고 검증 문제는 0건이다. `synth`의 빈 OCR은 0장이어서 문턱 23장(1%)에 걸리지 않았고, 실패 0건도 문턱 5건에 걸리지 않았다.
+
+**고른 행 집합을 다시 만드는 법.** `--sources synth archive_tm --splits train val --source-limit archive_tm=500`을 주면 같은 행이 뽑힌다(`archive_tm` 행을 `path`로 정렬하고 seed 0). 색인 전과 검증 전에 같은 인자로 행을 다시 골라 `path` 집합의 sha256을 견줬고 둘 다 `144d4ffd377bc77875b0c72f039314a41fb8c98b3f375a69ac6e3022eb82350e`였다. 같은 때의 매니페스트(`datasets/manifest.csv`) sha256도 둘 다 `6f6117610dc88a886fee05affa8b1529cc5d727d095182a058cd40717c87e6af`였다. 매니페스트가 바뀌면 같은 행이 뽑히지 않는다.
+
+**예상과 실제의 차이.** 예상 604.7분에 실제는 707.6분으로 약 103분 길었다. 이유로 적을 수 있는 것은 둘이다.
+
+- `archive_tm`의 시간 재기 표본이 2장뿐이었다. 실제 500장은 장마다 시간이 들쭉날쭉했다. 로그에서 100장마다 걸린 시간은 1,353초에서 2,864초까지 달랐다(앞 500장 기준). 색인을 돌린 쪽은 글이 빽빽한 도면이 느리다고 보았으나 로그로 확인하지 못했다.
+- 색인이 도는 동안 같은 PC에서 다른 작업(시험 실행)이 CPU를 나눠 썼다. 이는 색인을 돌린 쪽의 기록이고 로그에는 남아 있지 않다.
+
+그 밖의 원인은 확인하지 못했다.
+
+**읽을 때의 한계.**
+
+- 색인은 `archive_tm` train·val 3,801장 가운데 500장만 담는다. 검색 결과에 나오는 공개 도면은 그 표본 안에서만 나온다.
+- OCR 글이 빈 3장(`archive_tm`)은 텍스트 채널에 없고 이미지 채널로만 찾힌다. 어떤 장인지는 확인하지 못했다.
+- 색인은 fast OCR이고 API로 하나씩 등록하는 도면은 기본 OCR 모드로 들어간다(`app/app/api/routers/drawings.py`의 등록 경로가 `get_pipeline`을 쓰고, 설정 `ocr_fast_mode`의 기본값은 `False`다). 그래서 색인 글과 API로 등록한 글은 OCR 방식이 다르다. 두 방식의 글이 얼마나 다른지는 재지 않았다.
+- OCR은 CPU에서 `enable_mkldnn=False`로 돈다. 이 PC의 paddlepaddle 3.3.1 CPU 빌드는 oneDNN 실행기에서 `predict`가 죽는다.
+- 시간은 이 PC 한 대에서 한 번 잰 값이고, 도는 동안 다른 작업이 CPU를 나눠 썼다.
+- 이 절은 색인의 건수와 시간만 적는다. 검색 품질, E2E 확인, 응답 시간은 이 절에 없다.
+
 ### 지표 정의
 
 - 검색의 질의는 한 출처의 test 행이고, 인덱스는 같은 출처의 나머지(train·val) 라벨 있는 행이다. 같은 카테고리면 관련 있다고 본다. 관련 행이 하나도 없는 질의는 빼고 그 수를 기록한다.
