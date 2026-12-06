@@ -1506,7 +1506,7 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 |---|---|---|
 | 1 상태 | 200이고 `version`이 `"6.0"` | 200, `{"status": "ok", "version": "6.0"}` |
 | 2 등록 | 200, 카테고리가 9개 안, 탐지 영역 1개 이상, OCR 글이 비지 않음 | `images/synth/adapter/adapter_00001.png`(`synth` test 행을 `path`로 정렬한 첫 행). 96.4초(모델 읽기 포함). 분류 `flanges`, 매니페스트 카테고리도 `flanges`. 탐지 영역 4, OCR 글 202자 |
-| 3 텍스트 검색 | 질의마다 200이고 결과 1건 이상, 결과의 메타데이터에 `source`와 `license`가 있음 | 질의 10개(플랜지, 축, 기어, 브래킷, 밸브, flange, shaft, gear, bracket, valve) 모두 200, 5건. 열 질의에 4.2초 |
+| 3 텍스트 검색 | 질의마다 200이고 결과 1건 이상, 결과의 메타데이터에 `source`와 `license`가 있음(스크립트가 등록한 도면은 뺀다) | 질의 10개(플랜지, 축, 기어, 브래킷, 밸브, flange, shaft, gear, bracket, valve) 모두 200, 5건. 열 질의에 4.2초 |
 | 4 이미지 검색 | 200이고 결과 1건 이상 | `adapter_00017.png`(카테고리 `flanges`), 5건, 상위 5건의 카테고리 모두 `flanges` |
 | 5 DXF 검색 | 구조 채널이 켜져 있고 200이고 결과 1건 이상 | `dxf/synth/adapter/adapter_00021.dxf`, 5건, 상위 5건의 카테고리 모두 `flanges` |
 | 6 LLM 분석 | 200이고 답이 비지 않고 `[오류]`로 시작하지 않음 | 200, 답 2,632자, 134.1초, 모델 `qwen3.5:9b-q4_K_M` |
@@ -1531,17 +1531,17 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 
 | 시점 | 사용량 |
 |---|---|
-| 시작 전 | 26 MiB |
+| 시작 직후(앱 모델이 GPU에 오르기 전) | 26 MiB |
 | 앱 모델을 다 올린 뒤, LLM 호출 전 | 6,605 MiB |
 | LLM 호출 중 최대 | 13,036 MiB |
 
-재실행 로그의 끝줄은 표본 118개의 최대를 13,036 MiB로 적었다. 표본 파일에는 시각이 없어서 6,605 MiB 구간이 LLM 호출 전이라는 것은 값의 순서(6,605 MiB에서 11,626 MiB로 뛴 뒤 13,036 MiB까지 오름)로 읽은 것이다. 표본 파일은 E2E가 끝난 뒤에도 기록이 이어져 286줄이고, 최대는 같다. Ollama가 올린 `qwen3.5:9b-q4_K_M`은 `ollama ps`로 5.5 GB, `100% GPU`, 컨텍스트 4096이었다.
+재실행 로그의 끝줄은 표본 118개의 최대를 13,036 MiB로 적었다. 표본 파일에는 시각이 없어서 6,605 MiB 구간이 LLM 호출 전이라는 것은 값의 순서(6,605 MiB에서 11,626 MiB로 뛴 뒤 13,036 MiB까지 오름)로 읽은 것이다. 재실행에 해당하는 것은 앞 118개 표본이다(로그 끝줄). 파일에는 그 뒤의 기록도 이어져 있으나 측정에 넣지 않았다. Ollama가 올린 `qwen3.5:9b-q4_K_M`은 `ollama ps`로 5.5 GB, `100% GPU`, 컨텍스트 4096이었다.
 
 **쓴 Ollama 모델.** `qwen3.5:9b-q4_K_M`(이미 받아 둔 모델). 첫 실행의 자동 선택 값은 `qwen3.5:4b`였다.
 
 **E2E 뒤 색인 재검증.** 재실행이 끝난 뒤(04:56:41) "색인 (계획 7)" 절과 같은 `--verify`를 다시 돌렸다. 검증 문제 0건이고, 건수는 이미지 2,840, 텍스트 2,837, 구조 2,340, 레코드 2,840, 고른 행 2,840이다. OCR 글이 빈 도면은 `archive_tm` 3, `synth` 0이고 실패는 0이다. 등록했다가 지운 도면이 색인에 흔적을 남기지 않았다. 등록 API는 올린 파일의 사본을 `data/sample_drawings/`에 두고 삭제 API는 그 사본을 지우지 않는다(`core/pipeline.py`의 `register_drawing` 517~519줄, `delete_drawing` 1112줄부터). E2E가 남긴 PNG 둘은 진행자가 손으로 지웠다.
 
-**서버 기동.** `01_CAD/app`에서 `../.venv/Scripts/python run_api.py --host 127.0.0.1 --port 8011`을 띄우고 `GET /api/v1/health`가 200 `{"status":"ok","version":"6.0"}`인 것을 본 뒤 멈췄다. 프론트엔드(`web/`)는 띄우지 않았다.
+**서버 기동.** `01_CAD/app`에서 `../.venv/Scripts/python run_api.py --host 127.0.0.1 --port 8011`을 띄우고 `GET /api/v1/health`가 200 `{"status":"ok","version":"6.0"}`인 것을 본 뒤 멈췄다. 서버 로그에는 상태 코드 200만 남고, 본문은 진행자가 그 요청의 응답으로 직접 받은 것이다. 프론트엔드(`web/`)는 띄우지 않았다.
 
 **마지막 전체 시험.** HEAD `01695ea`에서 각 폴더의 `PYTHONUTF8=1 ../.venv/Scripts/python -m pytest`다.
 
@@ -1845,7 +1845,7 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 **1. 라이선스 표.**
 
 - 앱 의존성과 사용 모델 전부가 표에 있다: **성립하지 않음.** NOTICE.md의 "앱이 쓰는 모델" 표에서 OpenCLIP `ViT-L-14` / `datacomp_xl_s13b_b90k`의 개정과 라이선스, Ollama의 Gemma 4 / Qwen3.5의 개정과 라이선스가 "확인하지 못함"이다. "라이브러리" 표에서 open-clip-torch, sentence-transformers, transformers, torch, torch_geometric, ezdxf, onnxruntime, paddlepaddle·paddleocr·paddlex의 여덟 줄이 "확인하지 못함"이다. ChromaDB, FastAPI 등 나머지 의존성은 표에 없다고 NOTICE.md가 스스로 적는다.
-- AGPL 항목이 없다: **성립.** NOTICE.md가 YOLO 라이브러리(AGPL-3.0)는 앱과 배포물에 없다고 적고, `app/tests/test_no_agpl.py`가 앱의 `.py`와 `requirements.txt`를 검사한다. 이 시험은 마지막 전체 시험에서 통과했다. `app/requirements.txt`에 `ultralytics`와 `yolo`라는 글자가 없는 것을 직접 봤다.
+- AGPL 항목이 없다: Ultralytics(YOLO)가 없다는 것은 **성립.** NOTICE.md가 YOLO 라이브러리(AGPL-3.0)는 앱과 배포물에 없다고 적고, `app/tests/test_no_agpl.py`가 앱의 `.py`와 `requirements.txt`에서 문자열 `ultralytics` 하나를 찾는다. 이 시험은 마지막 전체 시험에서 통과했다. `app/requirements.txt`에 `ultralytics`와 `yolo`라는 글자가 없는 것을 직접 봤다. 라이선스를 모르는 라이브러리 여덟 줄과 표에 없는 의존성이 있어 그 밖에 AGPL이 없다는 것은 **확인하지 못함**이다.
 - 비상업 항목이 없다: **확인하지 못함.** 라이선스를 모르는 항목이 위와 같이 남아 있다. NOTICE.md의 "리랭커의 MS MARCO 단서"는 MS MARCO 약관(비상업 연구용 데이터)이 그것으로 학습한 가중치에 어디까지 미치는지를 닫지 못했다고 적는다.
 - DINOv3 약관 표기: **성립.** DINOv3는 채택하지 않아 앱에 없다. 평가에 쓴 것으로 NOTICE.md의 "평가에만 쓰고 배포물에 없는 것" 표와 이 문서 "쓴 패키지와 가중치" 절에 "DINOv3 License (Meta 자체 약관)"로 적혀 있다.
 
@@ -1875,6 +1875,7 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 **5. 시험.**
 
 - 기존 시험 통과: **성립.** 마지막 전체 시험에서 앱 685개, `training` 933개가 통과했고 실패와 오류가 0이다. 브랜치 시작점 `1b4b900`부터 지운 시험 파일은 없다(`git diff --stat --diff-filter=D 1b4b900..HEAD -- 01_CAD/app/tests 01_CAD/training/tests`가 비어 있다).
+- 모델을 모킹하는 시험을 새 구현에 맞게 고쳤다: **일부만 확인.** `git diff --stat --diff-filter=M 1b4b900..HEAD -- 01_CAD/app/tests`로 앱 시험 파일 11개(`conftest.py`, `test_api.py`, `test_classifier.py`, `test_detector.py`, `test_embeddings.py`, `test_gnn.py`, `test_ocr.py`, `test_pipeline.py`, `test_reranker.py`, `test_security.py`, `test_vector_store.py`)가 이 브랜치에서 고쳐진 것을 봤다. 실패 0과 시험 파일이 고쳐진 것까지만 봤고, 모킹 시험 하나하나가 새 구현에 맞는지는 따로 확인하지 않았다.
 - 새 구현의 시험이 있다: **성립.** 파일과 시험 함수 이름으로 확인했다. 시험의 충분함은 판단하지 않았다.
   - 새 임베더: `app/tests/test_embeddings.py`(arctic의 접두어와 개정), `training/tests/test_eval_text_models.py`.
   - 분류 헤드: `app/tests/test_classifier.py`(`classify_embedding`), `training/tests/test_eval_heads.py`.
