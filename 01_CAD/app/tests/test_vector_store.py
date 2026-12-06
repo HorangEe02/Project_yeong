@@ -88,16 +88,17 @@ class TestAddDrawing:
                 image_embedding=np.random.randn(768).astype(np.float32),
             )
 
-    def test_add_text_error_continues(self, mock_vs):
-        """텍스트 임베딩 저장 실패 시 경고만 (이미지는 보존)"""
+    def test_add_text_error_rolls_back(self, mock_vs):
+        """텍스트 임베딩 저장 실패 시 이미지에서 그 id를 지우고 예외를 올린다"""
         mock_vs._text_collection.upsert.side_effect = RuntimeError("DB error")
-        # 예외 발생 안 함
-        mock_vs.add_drawing(
-            drawing_id="test06",
-            image_embedding=np.random.randn(768).astype(np.float32),
-            text_embedding=np.random.randn(384).astype(np.float32),
-        )
+        with pytest.raises(RuntimeError):
+            mock_vs.add_drawing(
+                drawing_id="test06",
+                image_embedding=np.random.randn(768).astype(np.float32),
+                text_embedding=np.random.randn(384).astype(np.float32),
+            )
         mock_vs._image_collection.upsert.assert_called_once()
+        mock_vs._image_collection.delete.assert_called_once_with(ids=["test06"])
 
 
 class TestSearch:
@@ -369,15 +370,17 @@ class TestGNNCollection:
         mock_vs._text_collection.upsert.assert_called_once()
         mock_vs._gnn_collection.upsert.assert_called_once()
 
-    def test_gnn_error_continues(self, mock_vs):
-        """GNN 임베딩 저장 실패 시 경고만"""
+    def test_gnn_error_rolls_back(self, mock_vs):
+        """GNN 임베딩 저장 실패 시 이미지에서 그 id를 지우고 예외를 올린다"""
         mock_vs._gnn_collection.upsert.side_effect = RuntimeError("DB error")
-        mock_vs.add_drawing(
-            drawing_id="gnn03",
-            image_embedding=np.random.randn(768).astype(np.float32),
-            gnn_embedding=np.random.randn(256).astype(np.float32),
-        )
+        with pytest.raises(RuntimeError):
+            mock_vs.add_drawing(
+                drawing_id="gnn03",
+                image_embedding=np.random.randn(768).astype(np.float32),
+                gnn_embedding=np.random.randn(256).astype(np.float32),
+            )
         mock_vs._image_collection.upsert.assert_called_once()
+        mock_vs._image_collection.delete.assert_called_once_with(ids=["gnn03"])
 
     def test_search_by_gnn(self, mock_vs):
         """GNN 검색"""
@@ -481,3 +484,121 @@ class TestHybridSearch3Channel:
         )
         assert len(results) >= 1
         mock_vs._gnn_collection.query.assert_not_called()
+
+
+# ─────────────────────────────────────────────
+# 모델 메타데이터 검사 (tmp_path의 실제 Chroma)
+# ─────────────────────────────────────────────
+
+from core.vector_store import IndexModelMismatch
+
+
+def _expected(image_model="open_clip/ViT-L-14", text_model="text-a", text_revision="t1"):
+    return {
+        "image": {"model": image_model, "revision": "datacomp", "dim": 768},
+        "text": {"model": text_model, "revision": text_revision, "dim": 4},
+        "gnn": {"model": "gin", "revision": "sha-g", "dim": 3},
+    }
+
+
+def _add(vs, drawing_id="d1", text=True):
+    vs.add_drawing(
+        drawing_id=drawing_id,
+        image_embedding=np.ones(768, dtype=np.float32),
+        text_embedding=np.ones(4, dtype=np.float32) if text else None,
+        gnn_embedding=np.ones(3, dtype=np.float32),
+        metadata={"file_path": f"/{drawing_id}.png"},
+    )
+
+
+def _collections(vs):
+    return {"image": vs._image_collection, "text": vs._text_collection, "gnn": vs._gnn_collection}
+
+
+class TestModelMetadata:
+    def test_new_store_writes_model_metadata(self, tmp_path):
+        exp = _expected()
+        vs = VectorStore(persist_dir=str(tmp_path / "vs"), expected=exp)
+        for channel, col in _collections(vs).items():
+            meta = col.metadata
+            assert meta["hnsw:space"] == "cosine"
+            assert meta["model"] == exp[channel]["model"]
+            assert meta["revision"] == exp[channel]["revision"]
+            assert meta["dim"] == exp[channel]["dim"]
+
+    def test_reopen_same_models_ok(self, tmp_path):
+        _add(VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected()))
+        vs = VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected())
+        assert vs.get_stats()["image_collection_count"] == 1
+
+    def test_reopen_other_model_raises_when_nonempty(self, tmp_path):
+        _add(VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected()))
+        with pytest.raises(IndexModelMismatch) as exc:
+            VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected(text_model="text-b"))
+        msg = str(exc.value)
+        assert "drawings_text" in msg
+        assert "text-a" in msg
+        assert "text-b" in msg
+
+    def test_same_dim_other_model_is_mismatch(self, tmp_path):
+        _add(VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected()))
+        with pytest.raises(IndexModelMismatch):
+            VectorStore(
+                persist_dir=str(tmp_path / "vs"),
+                expected=_expected(image_model="open_clip/ViT-L-14-other"),
+            )
+
+    def test_other_revision_is_mismatch(self, tmp_path):
+        _add(VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected()))
+        with pytest.raises(IndexModelMismatch):
+            VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected(text_revision="t2"))
+
+    def test_reopen_other_model_recreates_when_empty(self, tmp_path):
+        VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected())
+        vs = VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected(text_model="text-b"))
+        assert vs._text_collection.metadata["model"] == "text-b"
+        assert vs._image_collection.metadata["model"] == "open_clip/ViT-L-14"
+
+    def test_legacy_collection_without_metadata_nonempty_raises(self, tmp_path):
+        _add(VectorStore(persist_dir=str(tmp_path / "vs")))
+        with pytest.raises(IndexModelMismatch):
+            VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected())
+
+    def test_add_drawing_rejects_wrong_dim(self, tmp_path):
+        vs = VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected())
+        with pytest.raises(ValueError):
+            vs.add_drawing(
+                drawing_id="d1",
+                image_embedding=np.ones(768, dtype=np.float32),
+                text_embedding=np.ones(5, dtype=np.float32),
+            )
+        assert vs.channel_ids() == {"image": set(), "text": set(), "gnn": set()}
+
+    def test_add_drawing_rolls_back_and_raises_on_channel_failure(self, tmp_path):
+        vs = VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected())
+        with patch.object(vs._text_collection, "upsert", side_effect=RuntimeError("text down")):
+            with pytest.raises(RuntimeError):
+                _add(vs)
+        assert "d1" not in vs.channel_ids()["image"]
+
+    def test_channel_ids(self, tmp_path):
+        vs = VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected())
+        _add(vs, "d1", text=False)
+        ids = vs.channel_ids()
+        assert "d1" in ids["image"]
+        assert "d1" not in ids["text"]
+
+    def test_image_metadata(self, tmp_path):
+        vs = VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected())
+        assert vs.image_metadata() == {}
+        _add(vs, "d1")
+        assert vs.image_metadata() == {"d1": {"file_path": "/d1.png"}}
+
+    def test_reset_keeps_model_metadata(self, tmp_path):
+        vs = VectorStore(persist_dir=str(tmp_path / "vs"), expected=_expected())
+        _add(vs)
+        before = {ch: col.metadata for ch, col in _collections(vs).items()}
+        vs.reset()
+        after = {ch: col.metadata for ch, col in _collections(vs).items()}
+        assert after == before
+        assert vs.get_stats()["image_collection_count"] == 0

@@ -38,11 +38,11 @@ class UnifiedSearchEngine:
     채널 조합과 결과 포맷을 통일합니다.
     """
 
-    # 기본 채널 가중치 (설정에서 오버라이드 가능)
+    # 기본 채널 가중치 (설정에서 오버라이드 가능). 근거: training/RESULTS.md '채널 가중치 (계획 7)'
     DEFAULT_WEIGHTS = {
-        SearchChannel.TEXT: 0.6,
-        SearchChannel.IMAGE: 0.1,
-        SearchChannel.GNN: 0.3,
+        SearchChannel.TEXT: 0.60,
+        SearchChannel.IMAGE: 0.21,
+        SearchChannel.GNN: 0.19,
         SearchChannel.PART_NUMBER: 1.0,  # 정확 매치이므로 1.0
     }
 

@@ -77,8 +77,8 @@ class Settings(BaseSettings):
 
     # === 검색 ===
     search_top_k: int = 10
-    image_weight: float = 0.10  # 3채널: image(0.1) + text(0.6) + gnn(0.3) = 1.0
-    text_weight: float = 0.60
+    image_weight: float = 0.21  # 근거: training/RESULTS.md '채널 가중치 (계획 7)'
+    text_weight: float = 0.60  # 근거: training/RESULTS.md '채널 가중치 (계획 7)'
 
     # === YOLO 분류기 ===
     yolo_cls_model_path: str = "./models/cls_head.npz"  # 이미지 임베딩 위 선형 헤드
@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     gnn_model_path: str = "./models/gnn_encoder.pt"
     gnn_enabled: bool = True
     gnn_embedding_dim: int = 256
-    gnn_weight: float = 0.3
+    gnn_weight: float = 0.19  # 근거: training/RESULTS.md '채널 가중치 (계획 7)'
     gnn_k_neighbors: int = 8
     gnn_device: str = "cpu"    # 색인과 수락 검사가 같은 장치에서 같은 벡터를 내게 CPU로 고정
     gnn_sha256: str = "351fb3d238763e18ec9597d55e99415e41b124b271e82e2afa410d7c4712dfa7"  # gin-cat/std-s0
