@@ -28,50 +28,54 @@ from core.llm import DrawingLLM, AnalysisContext
 # ─────────────────────────────────────────────
 
 
+def _write_cls_head(path: Path) -> Path:
+    """생성자가 읽을 수 있는 작은 선형 헤드(.npz)"""
+    import json
+    import numpy as np
+
+    np.savez(
+        path,
+        classes=np.array(["gears", "shafts"]),
+        weight=np.eye(2, 4, dtype=np.float32),
+        bias=np.zeros(2, dtype=np.float32),
+        meta=np.array(json.dumps({
+            "encoder": "open_clip/ViT-L-14", "resolution": "224",
+            "revision": "datacomp_xl_s13b_b90k", "dim": "4",
+        })),
+    )
+    return path
+
+
 class TestModelChecksumClassifier:
-    """YOLO-cls 모델 SHA256 검증 테스트"""
+    """선형 헤드 분류기 SHA256 검증 테스트 (생성자 계약)"""
 
     def test_checksum_skip_when_empty(self, tmp_path):
-        """SHA256 미설정 시 검증 스킵"""
+        """SHA256 미설정 시 검증 없이 생성"""
         from core.classifier import DrawingClassifier
 
-        model_file = tmp_path / "test.pt"
-        model_file.write_bytes(b"fake model data")
-
-        classifier = DrawingClassifier(
-            model_path=model_file,
-            expected_sha256="",
-        )
-        classifier._verify_model_checksum()  # 에러 없음
+        model_file = _write_cls_head(tmp_path / "head.npz")
+        classifier = DrawingClassifier(model_path=model_file, expected_sha256="")
+        assert classifier.num_classes == 2
 
     def test_checksum_pass(self, tmp_path):
-        """올바른 SHA256 → 검증 통과"""
+        """올바른 SHA256 → 생성"""
         from core.classifier import DrawingClassifier
 
-        model_file = tmp_path / "test.pt"
-        content = b"known model content for hash"
-        model_file.write_bytes(content)
-
-        expected = hashlib.sha256(content).hexdigest()
-        classifier = DrawingClassifier(
-            model_path=model_file,
-            expected_sha256=expected,
-        )
-        classifier._verify_model_checksum()
+        model_file = _write_cls_head(tmp_path / "head.npz")
+        expected = hashlib.sha256(model_file.read_bytes()).hexdigest()
+        classifier = DrawingClassifier(model_path=model_file, expected_sha256=expected)
+        assert classifier.num_classes == 2
 
     def test_checksum_fail(self, tmp_path):
-        """잘못된 SHA256 → ValueError"""
+        """잘못된 SHA256 → 생성에서 ValueError"""
         from core.classifier import DrawingClassifier
 
-        model_file = tmp_path / "test.pt"
-        model_file.write_bytes(b"original content")
-
-        classifier = DrawingClassifier(
-            model_path=model_file,
-            expected_sha256="0000000000000000000000000000000000000000000000000000000000000000",
-        )
+        model_file = _write_cls_head(tmp_path / "head.npz")
         with pytest.raises(ValueError, match="무결성 검증 실패"):
-            classifier._verify_model_checksum()
+            DrawingClassifier(
+                model_path=model_file,
+                expected_sha256="0000000000000000000000000000000000000000000000000000000000000000",
+            )
 
     def test_compute_sha256(self, tmp_path):
         """SHA256 해시 계산 정확성"""
@@ -89,19 +93,12 @@ class TestModelChecksumClassifier:
         """SHA256 해시 대소문자 무관"""
         from core.classifier import DrawingClassifier
 
-        model_file = tmp_path / "test.pt"
-        content = b"case insensitive hash test"
-        model_file.write_bytes(content)
-
-        expected_lower = hashlib.sha256(content).hexdigest().lower()
-        expected_upper = expected_lower.upper()
+        model_file = _write_cls_head(tmp_path / "head.npz")
+        expected_upper = hashlib.sha256(model_file.read_bytes()).hexdigest().upper()
 
         # 대문자 입력도 통과
-        classifier = DrawingClassifier(
-            model_path=model_file,
-            expected_sha256=expected_upper,
-        )
-        classifier._verify_model_checksum()
+        classifier = DrawingClassifier(model_path=model_file, expected_sha256=expected_upper)
+        assert classifier.num_classes == 2
 
 
 class TestModelChecksumDetector:
@@ -552,7 +549,7 @@ class TestSecuritySettings:
         s = Settings()
         assert hasattr(s, "yolo_cls_sha256")
         assert hasattr(s, "yolo_det_sha256")
-        assert s.yolo_cls_sha256 == ""
+        assert s.yolo_cls_sha256 == "4a53a39e4698fb1f8708966e8c6bbfc6569dbea7a9f968a174a39bfcb193d4da"
 
     def test_rate_limit_setting_exists(self):
         """레이트 리밋 설정 필드 존재"""

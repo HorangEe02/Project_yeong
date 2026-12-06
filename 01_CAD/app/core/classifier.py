@@ -1,24 +1,27 @@
 """
-YOLO-cls 기반 도면 자동분류 모듈
+이미지 임베딩 위 선형 헤드 기반 도면 자동분류 모듈
 
-사전 학습된 YOLO-cls 모델로 73카테고리 CAD 도면을 ~50ms 내 분류한다.
-Ollama LLM 분류(5~30초)를 대체하여 등록/대시보드/검색 시 고속 분류를 제공한다.
+ImageEmbedder(OpenCLIP ViT-L/14)가 만든 L2 정규화 임베딩에 선형 헤드
+(softmax(x @ W.T + b))를 씌워 카테고리를 예측한다. 헤드는 .npz 한 파일
+(classes, weight, bias, meta)이며 생성자에서 sha256 대조·읽기·모양·meta 확인을 마친다.
 
 주요 클래스:
   - ClassificationResult: 분류 결과 데이터
-  - DrawingClassifier: YOLO-cls 추론 래퍼
+  - DrawingClassifier: 선형 헤드 추론 래퍼
 """
 
 import hashlib
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 from loguru import logger
 
 
 @dataclass
 class ClassificationResult:
-    """YOLO-cls 분류 결과"""
+    """분류 결과"""
 
     category: str = ""                              # 최상위 예측 카테고리
     confidence: float = 0.0                         # 최상위 예측 신뢰도 (0.0~1.0)
@@ -26,45 +29,84 @@ class ClassificationResult:
         default_factory=list,
     )
     needs_review: bool = False                      # 신뢰도 < threshold → 수동 검토 권장
-    model_name: str = ""                            # 사용된 모델 파일명
+    model_name: str = ""                            # 사용된 모델 이름
 
 
 class DrawingClassifier:
-    """YOLO-cls 기반 도면 분류기
-
-    기존 ImageEmbedder와 동일한 지연 로딩 패턴을 따른다:
-      - __init__에서 설정만 저장
-      - 첫 번째 classify() 호출 시 _init_model() 실행
-      - GPU OOM 시 CPU 폴백
+    """이미지 임베딩 위 선형 헤드 분류기
 
     사용법:
-        classifier = DrawingClassifier("models/yolo_cls_best.pt")
-        result = classifier.classify("path/to/drawing.png")
+        classifier = DrawingClassifier("models/cls_head.npz", embedder=image_embedder)
+        result = classifier.classify_embedding(image_embedding)
         print(result.category, result.confidence)
     """
 
+    _META_KEYS = ("encoder", "resolution", "revision", "dim")
+
     def __init__(
         self,
-        model_path: str | Path = "./models/yolo_cls_best.pt",
+        model_path: str | Path = "./models/cls_head.npz",
         confidence_threshold: float = 0.5,
         device: str = "",
         expected_sha256: str = "",
+        embedder=None,
     ):
         """
         Args:
-            model_path: YOLO-cls 학습 완료 모델 (.pt) 경로
+            model_path: 선형 헤드 파일 (.npz) 경로
             confidence_threshold: 이 값 미만이면 needs_review=True
-            device: 연산 디바이스 ("", "cpu", "cuda", "mps"). 빈 문자열이면 자동 선택.
-            expected_sha256: 모델 파일의 기대 SHA256 해시 (빈 문자열이면 검증 스킵)
+            device: 쓰지 않음 (설정 호환용)
+            expected_sha256: 헤드 파일의 기대 SHA256 해시 (빈 문자열이면 검증 스킵)
+            embedder: classify()/classify_batch()에 쓰는 ImageEmbedder
+
+        Raises:
+            ValueError: sha256·모양·meta가 계약과 다를 때
         """
         self.model_path = Path(model_path)
         self.confidence_threshold = confidence_threshold
         self._device = device
         self._expected_sha256 = expected_sha256
-        self._model = None
+        self._embedder = embedder
+
+        self._verify_model_checksum()
+        with np.load(self.model_path, allow_pickle=False) as data:
+            missing = {"classes", "weight", "bias", "meta"} - set(data.files)
+            if missing:
+                raise ValueError(f"분류 헤드에 키 없음: {sorted(missing)} ({self.model_path})")
+            classes = data["classes"]
+            weight = data["weight"]
+            bias = data["bias"]
+            meta_raw = str(data["meta"])
+
+        if weight.ndim != 2:
+            raise ValueError(f"분류 헤드 weight는 (C, D)여야 함: {weight.shape}")
+        n_classes, dim = weight.shape
+        if bias.shape != (n_classes,) or classes.shape != (n_classes,):
+            raise ValueError(
+                f"분류 헤드 모양 불일치: weight {weight.shape}, "
+                f"bias {bias.shape}, classes {classes.shape}"
+            )
+
+        try:
+            meta = json.loads(meta_raw)
+            encoder, resolution, revision, meta_dim = (meta[k] for k in self._META_KEYS)
+            meta_dim = int(meta_dim)
+        except (ValueError, KeyError, TypeError) as e:
+            raise ValueError(f"분류 헤드 meta 읽기 실패: {e}") from e
+        if meta_dim != dim:
+            raise ValueError(f"분류 헤드 meta dim({meta_dim}) != weight 열 수({dim})")
+        if embedder is not None:
+            self._verify_embedder(embedder, encoder, resolution, revision)
+
+        self._classes = [str(c) for c in classes]
+        self._weight = weight.astype(np.float64)
+        self._bias = bias.astype(np.float64)
+        self._dim = dim
+        self.model_name = f"linear-head/{encoder}"
+        logger.info(f"분류 헤드 로딩 완료: {self.model_path.name} ({n_classes}클래스, {dim}차원)")
 
     # ─────────────────────────────────────────────
-    # 모델 초기화
+    # 무결성 / 계약 확인
     # ─────────────────────────────────────────────
 
     @staticmethod
@@ -77,10 +119,7 @@ class DrawingClassifier:
         return sha256.hexdigest()
 
     def _verify_model_checksum(self):
-        """모델 파일의 SHA256 체크섬을 검증한다 (pickle 역직렬화 전 안전 확인).
-
-        .pt 파일은 pickle 기반이므로 악의적으로 변조된 모델은
-        임의 코드를 실행할 수 있다. 체크섬 검증으로 무결성을 보장한다.
+        """모델 파일의 SHA256 체크섬을 검증한다.
 
         Raises:
             ValueError: 체크섬 불일치 시
@@ -100,131 +139,66 @@ class DrawingClassifier:
             )
         logger.info(f"모델 SHA256 체크섬 검증 통과: {actual[:16]}...")
 
-    def _init_model(self):
-        """YOLO-cls 모델 지연 로딩
+    @staticmethod
+    def _verify_embedder(embedder, encoder: str, resolution, revision: str):
+        """헤드 meta가 임베더(모델 이름·pretrained 태그·입력 해상도)와 맞는지 확인한다."""
+        import open_clip
 
-        ultralytics는 classify() 최초 호출 시점에만 import/로딩된다.
-        GPU OOM 발생 시 CPU로 자동 폴백한다.
-        """
-        if self._model is not None:
-            return
-
-        if not self.model_path.exists():
-            raise FileNotFoundError(
-                f"YOLO-cls 모델 파일 없음: {self.model_path}\n"
-                f"  → python scripts/train_yolo_cls.py --data ./data/cls_dataset\n"
-                f"  → cp runs/classify/train/weights/best.pt {self.model_path}"
+        if getattr(embedder, "finetuned_path", ""):
+            raise ValueError(
+                f"분류 헤드는 pre-trained 임베더용인데 finetuned 경로가 있음: {embedder.finetuned_path}"
             )
-
-        # pickle 역직렬화 전 체크섬 검증
-        self._verify_model_checksum()
-
-        try:
-            from ultralytics import YOLO
-
-            logger.info(f"YOLO-cls 모델 로딩: {self.model_path}")
-            self._model = YOLO(str(self.model_path), task="classify")
-
-            # 디바이스 설정 (빈 문자열이면 ultralytics 자동 선택)
-            if self._device:
-                logger.info(f"YOLO-cls 디바이스: {self._device}")
-
-            logger.info(
-                f"YOLO-cls 모델 로딩 완료 "
-                f"(클래스: {len(self._model.names)}개)"
-            )
-        except ImportError:
-            raise RuntimeError(
-                "ultralytics 미설치: pip install ultralytics>=8.4.0"
-            )
-        except RuntimeError as e:
-            if "out of memory" in str(e).lower() or "CUDA" in str(e):
-                logger.error(f"GPU 메모리 부족으로 YOLO-cls 로딩 실패, CPU로 재시도: {e}")
-                from ultralytics import YOLO
-
-                self._device = "cpu"
-                self._model = YOLO(str(self.model_path), task="classify")
-                logger.info("YOLO-cls 모델 CPU 로딩 완료 (GPU 메모리 부족)")
-            else:
-                raise RuntimeError(f"YOLO-cls 모델 로딩 실패: {e}") from e
+        if encoder != f"open_clip/{embedder.model_name}":
+            raise ValueError(f"분류 헤드 encoder({encoder}) != 임베더({embedder.model_name})")
+        if revision != embedder.pretrained:
+            raise ValueError(f"분류 헤드 revision({revision}) != 임베더 pretrained({embedder.pretrained})")
+        config = open_clip.get_model_config(embedder.model_name)
+        image_size = config["vision_cfg"]["image_size"] if config else None
+        if str(image_size) != str(resolution):
+            raise ValueError(f"분류 헤드 resolution({resolution}) != 임베더 입력 해상도({image_size})")
 
     # ─────────────────────────────────────────────
     # 분류 추론
     # ─────────────────────────────────────────────
 
-    def classify(
-        self,
-        image_path: str | Path,
-        top_k: int = 5,
-    ) -> ClassificationResult:
-        """
-        단일 도면 이미지를 분류한다.
-
-        Args:
-            image_path: 도면 이미지 파일 경로
-            top_k: 상위 K개 후보 반환 (기본: 5)
-
-        Returns:
-            ClassificationResult: 분류 결과
+    def classify_embedding(self, embedding: np.ndarray, top_k: int = 5) -> ClassificationResult:
+        """L2 정규화된 이미지 임베딩 하나를 분류한다.
 
         Raises:
-            FileNotFoundError: 이미지 파일이 없을 때
-            RuntimeError: 모델 로딩 실패 시
+            ValueError: 차원이 다르거나 NaN/Inf가 있거나 노름이 1에서 1e-3 넘게 벗어날 때
         """
-        self._init_model()
+        x = np.asarray(embedding, dtype=np.float64)
+        if x.shape != (self._dim,):
+            raise ValueError(f"임베딩 차원 불일치: {x.shape} != ({self._dim},)")
+        if not np.all(np.isfinite(x)):
+            raise ValueError("임베딩에 NaN/Inf가 있음")
+        norm = float(np.linalg.norm(x))
+        if abs(norm - 1.0) > 1e-3:
+            raise ValueError(f"임베딩이 L2 정규화되지 않음 (norm={norm:.6f})")
 
-        image_path = Path(image_path)
-        if not image_path.exists():
-            raise FileNotFoundError(f"이미지 파일 없음: {image_path}")
+        z = x @ self._weight.T + self._bias
+        p = np.exp(z - z.max())
+        p /= p.sum()
+        order = np.argsort(-p, kind="stable")[:top_k]
 
-        try:
-            # YOLO predict (verbose=False로 콘솔 출력 억제)
-            predict_kwargs = {"source": str(image_path), "verbose": False}
-            if self._device:
-                predict_kwargs["device"] = self._device
+        top1 = float(p[order[0]])
+        return ClassificationResult(
+            category=self._classes[order[0]],
+            confidence=top1,
+            top_k=[(self._classes[i], float(p[i])) for i in order],
+            needs_review=top1 < self.confidence_threshold,
+            model_name=self.model_name,
+        )
 
-            results = self._model.predict(**predict_kwargs)
+    def classify(self, image_path: str | Path, top_k: int = 5) -> ClassificationResult:
+        """도면 이미지 하나를 임베딩한 뒤 분류한다.
 
-            if not results or len(results) == 0:
-                logger.warning(f"YOLO-cls 결과 없음: {image_path.name}")
-                return ClassificationResult(
-                    model_name=self.model_path.name,
-                    needs_review=True,
-                )
-
-            result = results[0]
-            probs = result.probs
-
-            # Top-K 추출
-            top_k_indices = probs.top5 if top_k >= 5 else probs.top5[:top_k]
-            top_k_confs = probs.top5conf.cpu().tolist()
-
-            top_k_list = []
-            for idx, conf in zip(top_k_indices, top_k_confs[:len(top_k_indices)]):
-                class_name = self._model.names[idx]
-                top_k_list.append((class_name, round(float(conf), 4)))
-
-            # 최상위 예측
-            top1_idx = probs.top1
-            top1_conf = float(probs.top1conf.cpu())
-            top1_name = self._model.names[top1_idx]
-
-            return ClassificationResult(
-                category=top1_name,
-                confidence=round(top1_conf, 4),
-                top_k=top_k_list,
-                needs_review=top1_conf < self.confidence_threshold,
-                model_name=self.model_path.name,
-            )
-
-        except FileNotFoundError:
-            raise
-        except Exception as e:
-            logger.error(f"YOLO-cls 추론 실패 ({image_path.name}): {e}")
-            return ClassificationResult(
-                model_name=self.model_path.name,
-                needs_review=True,
-            )
+        Raises:
+            RuntimeError: embedder 없이 생성되었을 때
+        """
+        if self._embedder is None:
+            raise RuntimeError("DrawingClassifier에 embedder가 없어 이미지를 분류할 수 없음")
+        return self.classify_embedding(self._embedder.embed_image(image_path), top_k=top_k)
 
     def classify_batch(
         self,
@@ -232,71 +206,8 @@ class DrawingClassifier:
         top_k: int = 5,
         batch_size: int = 32,
     ) -> list[ClassificationResult]:
-        """
-        여러 도면 이미지를 배치로 분류한다.
-
-        Args:
-            image_paths: 이미지 파일 경로 리스트
-            top_k: 각 이미지의 상위 K개 후보
-            batch_size: 배치 크기 (ultralytics 내부 배치)
-
-        Returns:
-            list[ClassificationResult]: 입력 순서에 대응하는 분류 결과 리스트
-        """
-        self._init_model()
-
-        all_results = []
-        total = len(image_paths)
-
-        for i in range(0, total, batch_size):
-            batch_paths = image_paths[i:i + batch_size]
-            batch_str = [str(p) for p in batch_paths]
-
-            try:
-                predict_kwargs = {"source": batch_str, "verbose": False}
-                if self._device:
-                    predict_kwargs["device"] = self._device
-
-                results = self._model.predict(**predict_kwargs)
-
-                for j, result in enumerate(results):
-                    probs = result.probs
-                    top_k_indices = probs.top5 if top_k >= 5 else probs.top5[:top_k]
-                    top_k_confs = probs.top5conf.cpu().tolist()
-
-                    top_k_list = []
-                    for idx, conf in zip(top_k_indices, top_k_confs[:len(top_k_indices)]):
-                        class_name = self._model.names[idx]
-                        top_k_list.append((class_name, round(float(conf), 4)))
-
-                    top1_idx = probs.top1
-                    top1_conf = float(probs.top1conf.cpu())
-                    top1_name = self._model.names[top1_idx]
-
-                    all_results.append(ClassificationResult(
-                        category=top1_name,
-                        confidence=round(top1_conf, 4),
-                        top_k=top_k_list,
-                        needs_review=top1_conf < self.confidence_threshold,
-                        model_name=self.model_path.name,
-                    ))
-
-                logger.debug(f"배치 분류 완료: {min(i + batch_size, total)}/{total}")
-
-            except Exception as e:
-                logger.error(f"배치 분류 실패 (batch {i}~{i + len(batch_paths)}): {e}")
-                # 실패한 배치는 개별 처리로 폴백
-                for path in batch_paths:
-                    try:
-                        all_results.append(self.classify(path, top_k=top_k))
-                    except Exception as inner_e:
-                        logger.error(f"개별 분류도 실패 ({path}): {inner_e}")
-                        all_results.append(ClassificationResult(
-                            model_name=self.model_path.name,
-                            needs_review=True,
-                        ))
-
-        return all_results
+        """여러 도면 이미지를 임베딩한 뒤 분류한다 (입력 순서 유지, batch_size는 호환용)."""
+        return [self.classify(path, top_k=top_k) for path in image_paths]
 
     # ─────────────────────────────────────────────
     # 속성 / 유틸리티
@@ -304,15 +215,13 @@ class DrawingClassifier:
 
     @property
     def class_names(self) -> list[str]:
-        """모델이 학습한 클래스명 목록"""
-        self._init_model()
-        return list(self._model.names.values())
+        """헤드의 클래스명 목록"""
+        return list(self._classes)
 
     @property
     def num_classes(self) -> int:
-        """모델 클래스 수"""
-        self._init_model()
-        return len(self._model.names)
+        """헤드 클래스 수"""
+        return len(self._classes)
 
     def check_health(self) -> tuple[bool, str]:
         """모델 상태 확인
@@ -322,10 +231,4 @@ class DrawingClassifier:
         """
         if not self.model_path.exists():
             return False, f"모델 파일 없음: {self.model_path}"
-
-        try:
-            self._init_model()
-            n = len(self._model.names)
-            return True, f"YOLO-cls 정상 ({n}클래스, {self.model_path.name})"
-        except Exception as e:
-            return False, f"YOLO-cls 로딩 실패: {e}"
+        return True, f"선형 헤드 정상 ({self.num_classes}클래스, {self.model_path.name})"

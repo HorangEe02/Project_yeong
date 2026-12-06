@@ -225,8 +225,11 @@ class DrawingPipeline:
                     confidence_threshold=yolo_cls_confidence,
                     device=yolo_cls_device,
                     expected_sha256=yolo_cls_sha256,
+                    embedder=self._image_embedder,
                 )
                 logger.info(f"YOLO-cls 분류기 설정 완료: {yolo_cls_model}")
+            except ValueError:
+                raise
             except Exception as e:
                 logger.warning(f"YOLO-cls 분류기 초기화 실패 (비활성): {e}")
                 self._classifier = None
@@ -670,13 +673,20 @@ class DrawingPipeline:
             except Exception as e:
                 logger.warning(f"영역 탐지/OCR 실패 (기본 OCR 결과 유지): {e}")
 
+        # 2.65. 이미지 임베딩 (분류기 입력과 색인이 같은 벡터를 쓰도록 분류 앞에서 한 번)
+        try:
+            image_embedding = self._image_embedder.embed_image(stored_path)
+        except Exception as e:
+            logger.error(f"이미지 임베딩 실패: {e}")
+            raise
+
         # 2.7. YOLO-cls 자동분류 (카테고리 미지정 시)
         yolo_confidence = 0.0
         yolo_needs_review = False
         yolo_top_k = []
-        if not category and self._classifier:
+        if not category and self._classifier and image_embedding is not None:
             try:
-                yolo_result = self._classifier.classify(stored_path)
+                yolo_result = self._classifier.classify_embedding(image_embedding)
                 category = yolo_result.category
                 yolo_confidence = yolo_result.confidence
                 yolo_needs_review = yolo_result.needs_review
@@ -704,13 +714,6 @@ class DrawingPipeline:
                 logger.info(
                     f"카테고리 기반 재질 추론: {category} → {inferred}"
                 )
-
-        # 3. 이미지 임베딩
-        try:
-            image_embedding = self._image_embedder.embed_image(stored_path)
-        except Exception as e:
-            logger.error(f"이미지 임베딩 실패: {e}")
-            raise
 
         # 4. 텍스트 임베딩 (OCR 텍스트 + 카테고리 + 키워드, passage용)
         text_for_embedding = self._build_rich_text(ocr_result.full_text, category)
@@ -980,7 +983,7 @@ class DrawingPipeline:
         yolo_category = ""
         if use_yolo_filter and self._classifier and not category:
             try:
-                yolo_result = self._classifier.classify(image_path)
+                yolo_result = self._classifier.classify_embedding(image_embedding)
                 if yolo_result.confidence >= self._classifier.confidence_threshold:
                     yolo_category = yolo_result.category
                     logger.info(
