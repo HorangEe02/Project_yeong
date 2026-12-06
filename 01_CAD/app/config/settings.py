@@ -68,7 +68,8 @@ class Settings(BaseSettings):
     clip_model: str = "ViT-L-14"  # OpenCLIP 모델 아키텍처 (768-dim)
     clip_pretrained: str = "datacomp_xl_s13b_b90k"  # OpenCLIP pretrained 체크포인트
     clip_finetuned_path: str = ""  # Fine-tuned OpenCLIP 체크포인트 (빈 문자열이면 pretrained)
-    text_embedding_model: str = "intfloat/multilingual-e5-small"
+    text_embedding_model: str = "Snowflake/snowflake-arctic-embed-l-v2.0"  # core.embeddings.TEXT_MODELS에 있어야 한다
+    text_embedding_revision: str = ""  # 빈 문자열이면 등록부의 개정
 
     # === 벡터 DB ===
     chroma_collection_name: str = "drawings"
@@ -113,7 +114,8 @@ class Settings(BaseSettings):
 
     # === Reranker (Cross-Encoder 2차 정렬) ===
     reranker_enabled: bool = True
-    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    reranker_model: str = "BAAI/bge-reranker-v2-m3"
+    reranker_revision: str = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
     reranker_weight: float = 0.7   # blended = 0.7×reranker + 0.3×hybrid
     reranker_top_k_multiplier: int = 3  # 1차에서 top_k×3 → rerank → top_k
 

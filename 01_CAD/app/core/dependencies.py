@@ -63,6 +63,9 @@ def get_pipeline():
             reranker_model=settings.reranker_model,
             reranker_weight=settings.reranker_weight,
             reranker_top_k_multiplier=settings.reranker_top_k_multiplier,
+            reranker_revision=settings.reranker_revision,
+            text_embedding_model=settings.text_embedding_model,
+            text_embedding_revision=settings.text_embedding_revision,
             use_sqlite=True,
             sqlite_db_path=settings.sqlite_db_path,
         )
