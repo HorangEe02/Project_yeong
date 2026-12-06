@@ -212,12 +212,13 @@ class DrawingDetector:
     # 탐지 추론
     # ─────────────────────────────────────────────
 
-    def detect(self, image_path: str | Path) -> DetectionResult:
+    def detect(self, image_path: str | Path, *, raise_errors: bool = False) -> DetectionResult:
         """
         단일 도면 이미지에서 영역을 탐지한다.
 
         Args:
             image_path: 도면 이미지 파일 경로
+            raise_errors: True면 추론 예외를 삼키지 않고 올린다(색인 구축의 strict 등록용)
 
         Returns:
             DetectionResult: 탐지된 영역 목록 (추론 실패 시 빈 결과)
@@ -258,6 +259,8 @@ class DrawingDetector:
             return DetectionResult(regions=regions, image_size=(w, h), model_name=self.model_path.name)
 
         except Exception as e:
+            if raise_errors:
+                raise
             logger.error(f"영역 탐지 추론 실패 ({image_path.name}): {e}")
             return DetectionResult(model_name=self.model_path.name)
 

@@ -291,3 +291,63 @@ def test_reset_removes_sqlite_and_legacy_json(tmp_path, monkeypatch):
     assert rc == 0
     assert calls == [("make", False, False), "reset"]
     pipeline.register_drawing.assert_called_once()
+
+
+def test_reset_clears_index_built_with_other_model(tmp_path, monkeypatch):
+    """--reset은 다른 모델로 만든 색인(IndexModelMismatch)도 비운다. 실제 Chroma를 쓴다"""
+    import numpy as np
+
+    from config.settings import settings
+    from core.vector_store import VectorStore
+
+    def model(name):
+        return {c: {"model": name, "revision": "r", "dim": 4} for c in ("image", "text", "gnn")}
+
+    vs_dir = tmp_path / "vector_store"
+    old = VectorStore(str(vs_dir), expected=model("A"))
+    v = np.ones(4, dtype=np.float32)
+    old.add_drawing("old1", image_embedding=v, text_embedding=v, gnn_embedding=v, metadata={"file_path": "x"})
+    del old
+    monkeypatch.setattr(settings, "chroma_persist_dir", vs_dir)
+    monkeypatch.setattr(settings, "sqlite_db_path", str(vs_dir / "records.db"))
+    data_root = tmp_path / "datasets"
+    _write_manifest(data_root, [_row("images/synth/a/a_1.png")])
+
+    pipeline = MagicMock()
+    pipeline.get_all_records.return_value = []
+
+    def fake_make_pipeline(**overrides):
+        pipeline._vector_store = VectorStore(str(vs_dir), expected=model("B"))
+        return pipeline
+
+    with patch("core.dependencies.make_pipeline", side_effect=fake_make_pipeline):
+        rc = main(["--data-root", str(data_root), "--sources", "synth", "--splits", "train", "--reset"])
+
+    assert rc == 0
+    assert pipeline._vector_store.channel_ids() == {"image": set(), "text": set(), "gnn": set()}
+    pipeline.register_drawing.assert_called_once()
+
+
+# ─────────────────────────────────────────────
+# --time-only
+# ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("n_empty,want_rc", [(1, 0), (2, 1)])
+def test_time_only_stops_at_two_empty_synth_ocr(tmp_path, monkeypatch, n_empty, want_rc, capsys):
+    """R5: 시간 재기의 synth N장 중 OCR 글이 빈 것이 2장 이상일 때만 문제다"""
+    from scripts import build_index
+
+    rows = [_row(f"images/synth/a/a_{i}.png") for i in range(10)]
+    store, meta, records = _index_of(rows, ocr=lambda r: "" if r in rows[:n_empty] else "TITLE")
+    pipeline = MagicMock()
+    pipeline._vector_store.channel_ids.return_value = store
+    pipeline._vector_store.image_metadata.return_value = meta
+    pipeline.get_all_records.return_value = [SimpleNamespace(drawing_id=d) for d in records]
+    tmp = tmp_path / "t"
+    tmp.mkdir()
+    monkeypatch.setattr(build_index.tempfile, "mkdtemp", lambda prefix: str(tmp))
+
+    rc = build_index._time_only(lambda **kw: pipeline, {}, rows, ["synth"], 10, tmp_path, False)
+
+    assert rc == want_rc
+    assert ("synth OCR 글이 빈 도면" in capsys.readouterr().out) is bool(want_rc)

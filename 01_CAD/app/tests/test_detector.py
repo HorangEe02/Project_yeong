@@ -357,6 +357,12 @@ class TestDrawingDetector:
         assert isinstance(result, DetectionResult)
         assert len(result.regions) == 0
 
+    def test_detect_raise_errors_propagates_inference_exception(self, make_detector, sample_image):
+        """raise_errors=True면 추론 예외를 삼키지 않는다"""
+        det, _ = make_detector(error=RuntimeError("session error"))
+        with pytest.raises(RuntimeError, match="session error"):
+            det.detect(sample_image, raise_errors=True)
+
     def test_crop_region(self, make_detector, sample_image):
         """crop_region이 PIL Image를 반환"""
         det, _ = make_detector()

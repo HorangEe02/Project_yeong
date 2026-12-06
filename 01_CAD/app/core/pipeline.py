@@ -555,7 +555,7 @@ class DrawingPipeline:
         detection_enhanced = False
         if self._detector:
             try:
-                det_result = self._detector.detect(stored_path)
+                det_result = self._detector.detect(stored_path, raise_errors=strict)
                 if det_result.regions:
                     region_ocr_results: list[RegionOCRResult] = []
                     for region in det_result.regions:
