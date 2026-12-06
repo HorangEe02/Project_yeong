@@ -472,6 +472,9 @@ class DrawingPipeline:
         category: str = "",
         use_llm: bool = True,
         copy_to_store: bool = True,
+        dxf_path: str | Path = "",
+        extra_metadata: dict | None = None,
+        strict: bool = False,
     ) -> DrawingRecord:
         """
         도면을 시스템에 등록한다.
@@ -489,12 +492,24 @@ class DrawingPipeline:
             category: 수동 카테고리 지정 (빈 문자열이면 자동)
             use_llm: LLM으로 설명/분류 생성 여부
             copy_to_store: 파일을 저장소로 복사할지 여부
+            dxf_path: 구조 채널에 쓸 DXF. 주면 image_path는 변환 없이 그대로 쓴다
+            extra_metadata: 벡터 DB 메타데이터에 더할 값 (기본 키와 겹치면 ValueError)
+            strict: True면 OCR·탐지·분류·텍스트 임베딩·GNN 임베딩의 예외를 경고로 넘기지 않고 올린다
 
         Returns:
             DrawingRecord: 등록된 도면 레코드
         """
+        extra_metadata = extra_metadata or {}
+        clash = sorted(
+            set(extra_metadata) & {"file_path", "file_name", "category", "ocr_text", "part_numbers"}
+        )
+        if clash:
+            raise ValueError(f"extra_metadata가 기본 메타데이터 키와 겹친다: {clash}")
+
         image_path = Path(image_path)
         drawing_id = str(uuid.uuid4())[:8]
+        while drawing_id in self._records:  # 겹치면 upsert가 앞 레코드를 덮는다
+            drawing_id = str(uuid.uuid4())[:8]
 
         logger.info(f"도면 등록 시작: {image_path.name} (ID: {drawing_id})")
 
@@ -511,8 +526,8 @@ class DrawingPipeline:
             stored_path = str(image_path)
 
         # 1.5. DXF → PNG 변환 (DXF 파일이면 자동 렌더링)
-        dxf_stored_path = ""
-        if image_path.suffix.lower() == ".dxf":
+        dxf_stored_path = str(dxf_path) if dxf_path else ""
+        if not dxf_path and image_path.suffix.lower() == ".dxf":
             try:
                 renderer = DXFRenderer()
                 png_path = Path(stored_path).with_suffix(".png")
@@ -528,6 +543,8 @@ class DrawingPipeline:
         try:
             ocr_result: OCRResult = self._ocr.extract(stored_path)
         except Exception as e:
+            if strict:
+                raise
             logger.warning(f"OCR 실패 (계속 진행): {e}")
             ocr_result = OCRResult(full_text="")
 
@@ -550,6 +567,8 @@ class DrawingPipeline:
                             region_ocr.bbox = region.bbox
                             region_ocr_results.append(region_ocr)
                         except Exception as crop_e:
+                            if strict:
+                                raise
                             logger.warning(
                                 f"영역 OCR 실패 ({region.class_name}): {crop_e}"
                             )
@@ -588,6 +607,8 @@ class DrawingPipeline:
                         f"영역 탐지 OCR 완료: {len(det_result.regions)}개 영역"
                     )
             except Exception as e:
+                if strict:
+                    raise
                 logger.warning(f"영역 탐지/OCR 실패 (기본 OCR 결과 유지): {e}")
 
         # 2.65. 이미지 임베딩 (분류기 입력과 색인이 같은 벡터를 쓰도록 분류 앞에서 한 번)
@@ -614,6 +635,8 @@ class DrawingPipeline:
                     f"검토필요: {yolo_needs_review})"
                 )
             except Exception as e:
+                if strict:
+                    raise
                 logger.warning(f"YOLO-cls 분류 실패 (계속 진행): {e}")
 
         # 2.8. 파일명 기반 부품번호 2차 보충 (OCR + 영역 OCR 모두 실패 시)
@@ -630,6 +653,8 @@ class DrawingPipeline:
             try:
                 text_embedding = self._text_embedder.embed_passage(text_for_embedding)
             except Exception as e:
+                if strict:
+                    raise
                 logger.warning(f"텍스트 임베딩 실패 (계속 진행): {e}")
 
         # 4.5. GNN 구조 임베딩 (DXF 파일이 있고 GNN 임베더가 활성인 경우)
@@ -643,6 +668,8 @@ class DrawingPipeline:
                 if gnn_embedding is not None:
                     logger.info("GNN 구조 임베딩 생성 완료")
             except Exception as e:
+                if strict:
+                    raise
                 logger.warning(f"GNN 임베딩 실패 (계속 진행): {e}")
 
         # 5. 메타데이터 구성
@@ -652,6 +679,7 @@ class DrawingPipeline:
             "category": category,
             "ocr_text": ocr_result.full_text[:500],  # ChromaDB 메타데이터 크기 제한
             "part_numbers": str(ocr_result.part_numbers),
+            **extra_metadata,
         }
 
         # 6. 벡터 DB 저장

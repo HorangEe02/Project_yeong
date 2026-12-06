@@ -123,6 +123,7 @@ class Settings(BaseSettings):
     # === OCR 병렬화 ===
     ocr_workers: int = 4   # 배치 OCR 워커 수 (0이면 순차)
     ocr_batch_size: int = 32
+    ocr_fast_mode: bool = False  # 색인 구축(scripts/build_index.py)은 True로 덮는다
 
     # === REST API (FastAPI) ===
     api_host: str = "0.0.0.0"
