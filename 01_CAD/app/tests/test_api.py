@@ -7,7 +7,7 @@ Pipeline은 mock으로 대체하여 ML 모델 로딩 없이 빠르게 실행.
 
 import io
 from dataclasses import dataclass, field
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -65,6 +65,7 @@ def mock_pipeline():
     pipeline.delete_drawing.return_value = True
     pipeline.describe.return_value = "This is a shaft drawing."
     pipeline.ask.return_value = "The material is SUS304."
+    pipeline._llm.model = "test-model"  # DrawingLLM.model은 str이다 (StatsResponse.ollama_model)
     pipeline.get_stats.return_value = {
         "total_drawings": 100,
         "vector_store": {
@@ -85,9 +86,12 @@ def mock_pipeline():
 @pytest.fixture
 def client(mock_pipeline):
     """FastAPI TestClient with mocked pipeline."""
-    with patch("app.api.main.get_pipeline", return_value=mock_pipeline):
-        from app.api.main import app
-        yield TestClient(app)
+    from app.api.dependencies import get_pipeline
+    from app.api.main import app
+
+    app.dependency_overrides[get_pipeline] = lambda: mock_pipeline
+    yield TestClient(app)
+    app.dependency_overrides.clear()
 
 
 # ── 등록 테스트 ──
