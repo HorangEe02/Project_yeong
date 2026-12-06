@@ -434,6 +434,28 @@ class TestCategoryKeywordsLoading:
         assert mock_pipeline._category_keywords == {}
 
 
+def test_pipeline_passes_text_model_settings(tmp_path):
+    """파이프라인이 받은 모델 이름과 개정으로 TextEmbedder와 리랭커를 만든다"""
+    with patch("core.pipeline.DrawingOCR"), \
+         patch("core.pipeline.ImageEmbedder"), \
+         patch("core.pipeline.TextEmbedder") as mock_txt_cls, \
+         patch("core.pipeline.CrossEncoderReranker") as mock_rr_cls, \
+         patch("core.pipeline.VectorStore"), \
+         patch("core.pipeline.DrawingLLM"):
+        DrawingPipeline(
+            upload_dir=str(tmp_path / "uploads"),
+            vector_store_dir=str(tmp_path / "vs"),
+            text_embedding_model="intfloat/multilingual-e5-small",
+            text_embedding_revision="abc",
+            reranker_enabled=True,
+            reranker_model="BAAI/bge-reranker-v2-m3",
+            reranker_revision="def",
+        )
+    mock_txt_cls.assert_called_once_with(model_name="intfloat/multilingual-e5-small", revision="abc")
+    assert mock_rr_cls.call_args.kwargs["model_name"] == "BAAI/bge-reranker-v2-m3"
+    assert mock_rr_cls.call_args.kwargs["revision"] == "def"
+
+
 class TestRegisterWithRichText:
     """등록 시 보강 텍스트 사용 테스트"""
 

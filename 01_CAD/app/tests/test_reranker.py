@@ -1,8 +1,12 @@
 """Reranker (Cross-Encoder) 테스트"""
 
+import sys
+import types
+
 import numpy as np
 import pytest
-from unittest.mock import patch, MagicMock
+import torch
+from unittest.mock import MagicMock
 
 from core.reranker import CrossEncoderReranker
 from core.vector_store import SearchResult
@@ -52,16 +56,6 @@ class TestCrossEncoderReranker:
     def test_empty_results(self):
         reranker = CrossEncoderReranker()
         assert reranker.rerank("query", [], top_k=5) == []
-
-    def test_model_unavailable_returns_original(self, mock_results):
-        reranker = CrossEncoderReranker()
-        reranker._model = None  # 강제 비활성
-        # _init_model도 None 반환하도록
-        with patch.object(reranker, '_init_model'):
-            result = reranker.rerank("shaft", mock_results, top_k=3)
-        assert len(result) == 3
-        # 원본 순서 유지
-        assert result[0].drawing_id == "a"
 
     def test_rerank_changes_order(self, mock_results, mock_ce_scores):
         reranker = CrossEncoderReranker(reranker_weight=0.7)
@@ -147,12 +141,58 @@ class TestRerankerIntegration:
         assert len(call_args) == 5
         assert call_args[0][0] == "shaft query"
 
-    def test_exception_returns_original(self, mock_results):
+    def test_reranker_predict_failure_keeps_order(self, mock_results):
         reranker = CrossEncoderReranker()
         mock_model = MagicMock()
         mock_model.predict.side_effect = RuntimeError("model error")
         reranker._model = mock_model
 
         result = reranker.rerank("query", mock_results, top_k=3)
-        assert len(result) == 3
-        assert result[0].drawing_id == "a"  # 원본 순서
+        assert [r.drawing_id for r in result] == ["a", "b", "c"]  # 원본 순서
+
+
+def _fake_cross_encoder(monkeypatch, init_error: Exception | None = None):
+    """sentence_transformers.CrossEncoder를 가짜로 바꾸고, 생성 인자를 담는 dict를 돌려준다."""
+    calls: dict = {}
+
+    class FakeCE:
+        def __init__(self, name, **kwargs):
+            if init_error is not None:
+                raise init_error
+            calls["name"] = name
+            calls["kwargs"] = kwargs
+
+    monkeypatch.setitem(sys.modules, "sentence_transformers", types.SimpleNamespace(CrossEncoder=FakeCE))
+    return calls
+
+
+class TestBgeReranker:
+    """bge-reranker-v2-m3: 원점수에 시그모이드 한 번, 512 토큰, 고정 개정, 읽기 실패는 오류"""
+
+    def test_predict_gets_identity_activation_and_one_sigmoid(self):
+        reranker = CrossEncoderReranker(reranker_weight=0.7)
+        mock_model = MagicMock()
+        mock_model.predict.return_value = np.array([0.0, 2.0])
+        reranker._model = mock_model
+        results = [_make_result("a", 0.9), _make_result("b", 0.2)]
+
+        out = reranker.rerank("q", results, top_k=2)
+
+        assert isinstance(mock_model.predict.call_args.kwargs["activation_fct"], torch.nn.Identity)
+        expected = {"a": 0.7 * 0.5 + 0.3 * 0.9, "b": 0.7 * 0.8808 + 0.3 * 0.2}
+        assert {r.drawing_id: r.score for r in out} == pytest.approx(expected, abs=1e-4)
+
+    def test_cross_encoder_gets_max_length_and_revision(self, monkeypatch):
+        calls = _fake_cross_encoder(monkeypatch)
+        reranker = CrossEncoderReranker()
+        assert reranker.is_available is True
+        assert calls["name"] == "BAAI/bge-reranker-v2-m3"
+        assert calls["kwargs"]["max_length"] == 512
+        assert calls["kwargs"]["revision"] == "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+
+    def test_reranker_load_failure_raises(self, monkeypatch, mock_results):
+        _fake_cross_encoder(monkeypatch, init_error=OSError("no such revision"))
+        reranker = CrossEncoderReranker()
+        with pytest.raises(OSError, match="no such revision"):
+            reranker.rerank("query", mock_results, top_k=3)
+        assert reranker.is_available is False

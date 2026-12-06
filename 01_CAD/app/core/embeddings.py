@@ -5,6 +5,7 @@
 - 텍스트 임베딩: SentenceTransformer로 검색 쿼리 및 OCR 텍스트를 벡터화
 """
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -74,7 +75,7 @@ class ImageEmbedder:
             if self.finetuned_path and Path(self.finetuned_path).exists():
                 logger.info(f"Fine-tuned OpenCLIP 가중치 로딩: {self.finetuned_path}")
                 checkpoint = torch.load(
-                    self.finetuned_path, map_location="cpu"
+                    self.finetuned_path, map_location="cpu", weights_only=True
                 )
                 state_dict = checkpoint.get("model_state_dict", checkpoint)
                 self._model.load_state_dict(state_dict)
@@ -103,7 +104,7 @@ class ImageEmbedder:
                 )
                 self._tokenizer = open_clip.get_tokenizer(self.model_name)
                 if self.finetuned_path and Path(self.finetuned_path).exists():
-                    checkpoint = torch.load(self.finetuned_path, map_location="cpu")
+                    checkpoint = torch.load(self.finetuned_path, map_location="cpu", weights_only=True)
                     state_dict = checkpoint.get("model_state_dict", checkpoint)
                     self._model.load_state_dict(state_dict)
                 self._model.eval()
@@ -205,64 +206,98 @@ class ImageEmbedder:
         return embedding.cpu().numpy().flatten()
 
 
+@dataclass(frozen=True)
+class TextModelSpec:
+    query_prefix: str
+    passage_prefix: str
+    dim: int
+    revision: str  # 40자 커밋 해시
+
+
+# 측정 쪽 등록부(training/evalkit/text_models.py)의 값을 옮겨 적는다. 앱은 training을 import하지 않는다
+TEXT_MODELS: dict[str, TextModelSpec] = {
+    "Snowflake/snowflake-arctic-embed-l-v2.0": TextModelSpec(
+        "query: ", "", 1024, "ac6544c8a46e00af67e330e85a9028c66b8cfd9a"),
+    "intfloat/multilingual-e5-small": TextModelSpec(
+        "query: ", "passage: ", 384, "614241f622f53c4eeff9890bdc4f31cfecc418b3"),
+}
+
+
 class TextEmbedder:
     """SentenceTransformer 기반 텍스트 임베딩 생성기
 
-    E5 계열 모델(intfloat/multilingual-e5-*)은 비대칭 검색에 최적화되어
-    query/passage prefix를 자동 적용한다:
-      - 검색 쿼리: "query: {text}"
-      - 저장 텍스트: "passage: {text}"
+    등록부(TEXT_MODELS)에 있는 모델만 받는다. 질의·문서 접두어, 차원, 개정은 등록부의 값이다.
+    기본 모델 arctic-embed-l-v2.0은 질의에만 "query: "를 붙이고(1024차원), 512 토큰에서 자른다.
     """
 
-    # E5 prefix가 필요한 모델 패턴
-    _E5_PREFIXES = ("intfloat/e5-", "intfloat/multilingual-e5-")
-
-    def __init__(self, model_name: str = "intfloat/multilingual-e5-small"):
+    def __init__(
+        self,
+        model_name: str = "Snowflake/snowflake-arctic-embed-l-v2.0",
+        revision: str = "",
+        max_seq_length: int = 512,
+    ):
         """
         Args:
-            model_name: SentenceTransformer 모델명
+            model_name: 등록부의 모델명 (없으면 ValueError)
+            revision: 모델 개정 (빈 문자열이면 등록부의 값)
+            max_seq_length: 토큰 수 한도
         """
+        if model_name not in TEXT_MODELS:
+            raise ValueError(
+                f"등록부에 없는 텍스트 모델: {model_name}. 등록부: {sorted(TEXT_MODELS)}"
+            )
         self.model_name = model_name
+        self._spec = TEXT_MODELS[model_name]
+        self.revision = revision or self._spec.revision
+        self.max_seq_length = max_seq_length
         self._model = None
-        self._needs_prefix = any(model_name.startswith(p) for p in self._E5_PREFIXES)
+
+    @property
+    def spec(self) -> TextModelSpec:
+        return self._spec
+
+    @property
+    def dimension(self) -> int:
+        return self._spec.dim
 
     def _init_model(self):
-        """모델 지연 로딩"""
+        """모델 지연 로딩. 읽은 모델의 차원이 등록부와 다르면 ValueError"""
         if self._model is not None:
             return
 
         try:
             from sentence_transformers import SentenceTransformer
 
-            logger.info(f"텍스트 임베딩 모델 로딩: {self.model_name}")
-            self._model = SentenceTransformer(self.model_name)
-            logger.info(
-                f"텍스트 임베딩 모델 로딩 완료 "
-                f"(dim={self._model.get_sentence_embedding_dimension()}, "
-                f"prefix={'E5' if self._needs_prefix else 'none'})"
-            )
+            logger.info(f"텍스트 임베딩 모델 로딩: {self.model_name}@{self.revision}")
+            model = SentenceTransformer(self.model_name, revision=self.revision)
         except ImportError:
             raise RuntimeError("sentence-transformers 미설치: pip install sentence-transformers")
         except RuntimeError as e:
             raise RuntimeError(f"텍스트 임베딩 모델 로딩 실패: {e}") from e
 
+        model.max_seq_length = self.max_seq_length
+        dim = model.get_sentence_embedding_dimension()
+        if dim != self._spec.dim:
+            raise ValueError(
+                f"텍스트 임베딩 차원 불일치: {self.model_name}는 {dim}차원, 등록부는 {self._spec.dim}차원"
+            )
+        self._model = model
+        logger.info(f"텍스트 임베딩 모델 로딩 완료 (dim={dim}, max_seq_length={self.max_seq_length})")
+
     def _add_prefix(self, text: str, prefix_type: str = "query") -> str:
-        """E5 모델용 prefix 추가 (이미 있으면 스킵)"""
-        if not self._needs_prefix:
-            return text
-        if text.startswith("query: ") or text.startswith("passage: "):
-            return text
-        return f"{prefix_type}: {text}"
+        """등록부의 접두어 추가 (이미 있으면 스킵)"""
+        prefix = self._spec.query_prefix if prefix_type == "query" else self._spec.passage_prefix
+        return text if text.startswith(prefix) else prefix + text
 
     def embed(self, text: str) -> np.ndarray:
         """
-        단일 텍스트를 벡터로 변환한다 (검색 쿼리용, "query:" prefix 자동 적용).
+        단일 텍스트를 벡터로 변환한다 (검색 쿼리용, 질의 접두어 자동 적용).
 
         Args:
             text: 입력 텍스트 (검색 쿼리)
 
         Returns:
-            np.ndarray: 임베딩 벡터 (384차원)
+            np.ndarray: 임베딩 벡터 (등록부의 차원)
         """
         self._init_model()
         text = self._add_prefix(text, "query")
@@ -271,13 +306,13 @@ class TextEmbedder:
 
     def embed_passage(self, text: str) -> np.ndarray:
         """
-        저장용 텍스트를 벡터로 변환한다 ("passage:" prefix 자동 적용).
+        저장용 텍스트를 벡터로 변환한다 (문서 접두어 자동 적용, arctic은 없음).
 
         Args:
             text: 저장할 텍스트 (도면 OCR 텍스트 + 카테고리)
 
         Returns:
-            np.ndarray: 임베딩 벡터 (384차원)
+            np.ndarray: 임베딩 벡터 (등록부의 차원)
         """
         self._init_model()
         text = self._add_prefix(text, "passage")

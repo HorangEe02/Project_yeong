@@ -190,11 +190,14 @@ class DrawingPipeline:
         gnn_device: str = "",
         gnn_k_neighbors: int = 8,
         reranker_enabled: bool = False,
-        reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        reranker_model: str = "BAAI/bge-reranker-v2-m3",
         reranker_weight: float = 0.7,
         reranker_top_k_multiplier: int = 3,
         use_sqlite: bool = True,
         sqlite_db_path: str = "",
+        text_embedding_model: str = "Snowflake/snowflake-arctic-embed-l-v2.0",
+        text_embedding_revision: str = "",
+        reranker_revision: str = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
     ):
         self.upload_dir = Path(upload_dir)
         self._image_weight = image_weight
@@ -209,7 +212,9 @@ class DrawingPipeline:
             pretrained=clip_pretrained,
             finetuned_path=clip_finetuned_path,
         )
-        self._text_embedder = TextEmbedder()
+        self._text_embedder = TextEmbedder(
+            model_name=text_embedding_model, revision=text_embedding_revision,
+        )
         self._vector_store = VectorStore(persist_dir=vector_store_dir)
         self._llm = DrawingLLM(
             base_url=ollama_url, model=ollama_model,
@@ -299,6 +304,7 @@ class DrawingPipeline:
                 self._reranker = CrossEncoderReranker(
                     model_name=reranker_model,
                     reranker_weight=reranker_weight,
+                    revision=reranker_revision,
                 )
                 logger.info(f"Reranker 설정 완료: {reranker_model}")
             except Exception as e:

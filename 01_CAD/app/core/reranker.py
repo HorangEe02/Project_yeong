@@ -4,7 +4,7 @@ Cross-Encoder Reranker — 2차 정밀 정렬
 1차 검색(hybrid_search, bi-encoder)의 top-k 결과를
 cross-encoder로 query-document 쌍을 직접 비교하여 재정렬.
 
-사용 모델: cross-encoder/ms-marco-MiniLM-L-6-v2 (22MB, 빠름)
+사용 모델: BAAI/bge-reranker-v2-m3 (개정 고정, 2.27 GB). 원점수에 시그모이드를 한 번 걸고 512 토큰에서 자른다.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
+import torch
 
 if TYPE_CHECKING:
     from core.vector_store import SearchResult
@@ -36,40 +37,47 @@ class RerankResult:
 class CrossEncoderReranker:
     """Cross-Encoder 기반 2차 정밀 정렬기.
 
-    Lazy loading 패턴: 첫 rerank() 호출 시 모델 로딩.
+    Lazy loading 패턴: 첫 rerank() 호출 시 모델 로딩. 읽기 실패는 설정 오류라 그대로 올린다.
     """
 
     def __init__(
         self,
-        model_name: str = "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        model_name: str = "BAAI/bge-reranker-v2-m3",
         device: str = "",
         reranker_weight: float = 0.7,
+        revision: str = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+        max_length: int = 512,
     ):
         self._model_name = model_name
         self._device = device
         self._reranker_weight = reranker_weight
+        self._revision = revision
+        self._max_length = max_length
         self._model = None
 
     def _init_model(self) -> None:
-        """Lazy 모델 로딩."""
+        """Lazy 모델 로딩. 실패하면 예외가 그대로 올라간다."""
         if self._model is not None:
             return
 
-        try:
-            from sentence_transformers import CrossEncoder
+        from sentence_transformers import CrossEncoder
 
-            device = self._device or None  # 빈 문자열이면 자동 선택
-            self._model = CrossEncoder(self._model_name, device=device)
-            logger.info("Reranker 로딩 완료: %s", self._model_name)
-        except Exception as e:
-            logger.warning("Reranker 로딩 실패: %s", e)
-            self._model = None
+        device = self._device or None  # 빈 문자열이면 자동 선택
+        self._model = CrossEncoder(
+            self._model_name, device=device, max_length=self._max_length,
+            revision=self._revision or None,
+        )
+        logger.info("Reranker 로딩 완료: %s@%s", self._model_name, self._revision)
 
     @property
     def is_available(self) -> bool:
-        """모델 사용 가능 여부."""
-        self._init_model()
-        return self._model is not None
+        """모델 사용 가능 여부 (읽기 실패면 False)."""
+        try:
+            self._init_model()
+        except Exception as e:
+            logger.warning("Reranker 로딩 실패: %s", e)
+            return False
+        return True
 
     def _build_document_text(self, result: SearchResult) -> str:
         """SearchResult에서 cross-encoder 입력용 문서 텍스트 생성."""
@@ -118,10 +126,7 @@ class CrossEncoderReranker:
         if not results:
             return results
 
-        self._init_model()
-        if self._model is None:
-            logger.warning("Reranker 사용 불가 — 원본 순서 유지")
-            return results[:top_k]
+        self._init_model()  # 읽기 실패는 올린다 (결정 24)
 
         # Cross-encoder 입력 쌍 생성
         pairs: list[list[str]] = []
@@ -130,11 +135,9 @@ class CrossEncoderReranker:
             pairs.append([query, doc_text])
 
         try:
-            # Cross-encoder 점수 계산
-            ce_scores = self._model.predict(pairs)
-
-            # Sigmoid 정규화 (0~1 범위)
-            ce_scores_norm = 1.0 / (1.0 + np.exp(-np.array(ce_scores)))
+            # 원점수를 받아 시그모이드를 여기서 한 번만 건다 (bge-reranker의 기본 출력은 이미 시그모이드)
+            ce_scores = self._model.predict(pairs, activation_fct=torch.nn.Identity())
+            ce_scores_norm = 1.0 / (1.0 + np.exp(-np.asarray(ce_scores, dtype=np.float64)))
 
             # Blended score: α × reranker + (1-α) × hybrid
             α = self._reranker_weight
