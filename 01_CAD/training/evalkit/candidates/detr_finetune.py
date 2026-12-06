@@ -215,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     index = ManifestIndex.load()
     regions = RegionIndex.load(index.root)
     model_id, revision = MODEL_IDS[args.model], REVISIONS[args.model]
+    torch.manual_seed(args.seed)
     try:
         model = load_model(model_id, REGION_CLASSES, revision)
     except OSError as e:

@@ -288,3 +288,18 @@ def test_main_access_error_says_what_to_do(layout, tmp_path, monkeypatch, capsys
     assert main(["--source", SRC, "--model", "dfine-s", "--out", str(tmp_path / "out")]) == 1
     err = capsys.readouterr().err
     assert MODEL_IDS["dfine-s"] in err and "승인" in err
+
+
+def test_main_seeds_model_init(layout, tmp_path, monkeypatch):
+    monkeypatch.setenv("CAD_DATA_ROOT", str(layout[0].root))
+    seen = []
+
+    def fake_load(model_id, classes, revision=None):
+        seen.append(torch.rand(1).item())
+        raise OSError("stop")  # 학습까지 가지 않는다
+
+    monkeypatch.setattr(dt, "load_model", fake_load)
+    for seed in ("3", "3", "4"):
+        dt.main(["--source", "synth_layout", "--model", "dfine-s", "--out", str(tmp_path / "o"), "--seed", seed])
+    assert seen[0] == seen[1]
+    assert seen[0] != seen[2]
