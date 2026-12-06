@@ -1392,7 +1392,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.detection --compare $D/preds_ood
 HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.app_parity --app ../app
 ```
 
-HEAD `1668d8f`에서 두 번 돌렸고 두 번의 결과 줄이 같다. 아래 표는 둘째 실행이다. 그 뒤 HEAD `330aff9`까지 `01_CAD/app/core`와 `01_CAD/app/config`에서 바뀐 것은 `core/benchmark.py`의 한 줄뿐이다(`git diff --stat 1668d8f..HEAD -- 01_CAD/app/core 01_CAD/app/config`로 다시 확인했다). 검사는 `core.embeddings`, `core.classifier`, `core.detector`, `core.gnn`과 `config.settings`를 읽고 `core/benchmark.py`는 읽지 않는다. 검사를 다시 돌리지는 않았다. 로그는 저장소 밖에 있고 커밋하지 않았다.
+첫 실행은 HEAD `bfe535d`, 둘째 실행은 `1668d8f`에서 돌렸고 두 번의 JSON 결과 줄이 같다. 둘째는 GPU판 paddle 설치를 시도했다가 CPU판으로 되돌린 뒤의 환경에서 다시 돌린 것이다. 아래 표는 둘째 실행이다. 그 뒤 HEAD `330aff9`까지 `01_CAD/app/core`와 `01_CAD/app/config`에서 바뀐 것은 `core/benchmark.py`의 한 줄뿐이다(`git diff --stat 1668d8f..HEAD -- 01_CAD/app/core 01_CAD/app/config`로 다시 확인했다). 검사는 `core.embeddings`, `core.classifier`, `core.detector`, `core.gnn`과 `config.settings`를 읽고 `core/benchmark.py`는 읽지 않는다. 검사를 다시 돌리지는 않았다. 로그는 저장소 밖에 있고 커밋하지 않았다.
 
 **결과.** 값은 로그의 JSON 줄에서 그대로 옮겼다.
 
@@ -1466,7 +1466,7 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 PYTHONUTF8=1 ../.venv/Scripts/p
 
 **예상과 실제의 차이.** 예상 604.7분에 실제는 707.6분으로 약 103분 길었다. 이유로 적을 수 있는 것은 둘이다.
 
-- `archive_tm`의 시간 재기 표본이 2장뿐이었다. 실제 500장은 장마다 시간이 들쭉날쭉했다. 로그에서 100장마다 걸린 시간은 1,353초에서 2,864초까지 달랐다(앞 500장 기준). 색인을 돌린 쪽은 글이 빽빽한 도면이 느리다고 보았으나 로그로 확인하지 못했다.
+- `archive_tm`의 시간 재기 표본이 2장뿐이었다. 실제 500장은 장마다 시간이 들쭉날쭉했다. 로그에서 100장마다 걸린 시간은 2,864, 1,619, 1,353, 1,916, 1,603초였다. 첫 구간 2,864초는 모델 읽기를 포함하므로 그것을 뺀 구간은 1,353초에서 1,916초까지 달랐다. 색인을 돌린 쪽은 글이 빽빽한 도면이 느리다고 보았으나 로그로 확인하지 못했다.
 - 색인이 도는 동안 같은 PC에서 다른 작업(시험 실행)이 CPU를 나눠 썼다. 이는 색인을 돌린 쪽의 기록이고 로그에는 남아 있지 않다.
 
 그 밖의 원인은 확인하지 못했다.
