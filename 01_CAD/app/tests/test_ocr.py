@@ -356,4 +356,9 @@ class TestPaddleEngineArgs:
 
     def test_default_mode_passes_no_model_names(self, monkeypatch):
         kwargs = self._build(monkeypatch, fast_mode=False)
-        assert kwargs == {"lang": "korean"}
+        assert kwargs == {"lang": "korean", "enable_mkldnn": False}
+
+    @pytest.mark.parametrize("fast_mode", [True, False])
+    def test_both_modes_disable_onednn(self, monkeypatch, fast_mode):
+        kwargs = self._build(monkeypatch, fast_mode=fast_mode)
+        assert kwargs["enable_mkldnn"] is False

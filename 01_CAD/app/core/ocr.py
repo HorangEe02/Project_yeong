@@ -100,13 +100,19 @@ class DrawingOCR:
                     use_doc_orientation_classify=False,
                     use_doc_unwarping=False,
                     use_textline_orientation=False,
+                    # paddle 3.3.1 CPU 빌드의 oneDNN 실행기가 이 모델들에서 NotImplementedError(ConvertPirAttribute2RuntimeAttribute)를 낸다
+                    enable_mkldnn=False,
                 )
                 logger.info(
                     f"PaddleOCR 초기화 완료 (lang={ocr_lang}, FAST mode: "
                     "PP-OCRv5_mobile_det + korean_PP-OCRv5_mobile_rec)"
                 )
             else:
-                self._engine = PaddleOCR(lang=ocr_lang)
+                self._engine = PaddleOCR(
+                    lang=ocr_lang,
+                    # paddle 3.3.1 CPU 빌드의 oneDNN 실행기가 이 모델들에서 NotImplementedError(ConvertPirAttribute2RuntimeAttribute)를 낸다
+                    enable_mkldnn=False,
+                )
                 logger.info(f"PaddleOCR 초기화 완료 (lang={ocr_lang})")
             self._engine_type = "paddleocr"
             return

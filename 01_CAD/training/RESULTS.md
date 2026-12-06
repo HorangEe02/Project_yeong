@@ -44,17 +44,17 @@ OCR 모델(모두 `https://huggingface.co/PaddlePaddle/<이름>`에서 받았고
 | PP-LCNet_x1_0_textline_ori | 기본 | 6,856,668 | cd237a44b0e359d4fe38310a416203cf7403faa5 |
 | PP-OCRv5_mobile_det | 빠른 | 4,944,306 | 0d63e78e2b680928f6b1747d76a08db6e645efb7 |
 
-- 빠른 모드가 한국어 인식 모델을 쓰도록 고쳤다. paddleocr 3.x는 모델 이름을 하나라도 받으면 `lang`을 버린다. 빠른 모드는 검출 모델 이름만 주었기 때문에 인식 모델이 파이프라인 기본값 PP-OCRv6_medium_rec로 떨어졌고, 이 모델의 문자 사전에는 한글이 없다. 이제 인식 모델도 `korean_PP-OCRv5_mobile_rec`로 이름을 준다. PP-OCRv6_medium_rec는 받지 않았다.
+- 빠른 모드가 한국어 인식 모델을 쓰도록 고쳤다. paddleocr 3.x는 모델 이름을 하나라도 받으면 `lang`을 버린다. 빠른 모드는 검출 모델 이름만 주었기 때문에 인식 모델이 파이프라인 기본값 PP-OCRv6_medium_rec로 떨어졌고, 이 모델의 문자 사전에는 한글이 없다. 이제 인식 모델도 `korean_PP-OCRv5_mobile_rec`로 이름을 준다. 그래서 빠른 모드는 `lang`과 상관없이 이 한국어 인식 모델을 쓴다. PP-OCRv6_medium_rec는 받지 않았다.
 - 캐시 폴더 `~/.paddlex/official_models`에는 위 여섯 폴더만 있다. 파일마다 크기가 Hugging Face 목록과 같다. 각 폴더의 hf 메타데이터에 적힌 sha도 위 표와 같다. `inference.pdiparams`의 첫 바이트는 여섯 개 모두 `0x00`이다(pickle 표지 `0x80`이 아니다). `*.pdparams`, `*.pkl`, `*.pt`, `*.bin`, `*.msgpack` 파일은 없다.
-- `DrawingOCR(lang="korean", fast_mode=True).extract()`는 synth 도면(`images/synth/adapter/adapter_00000.png`)에서 paddle 3.3.1 CPU의 oneDNN 실행기 오류로 멈춘다: `NotImplementedError: (Unimplemented) ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]`. 앱 코드는 고치지 않고 사용자 결정으로 넘겼다.
-- 같은 도면에 같은 모델을 쓰고 `PaddleOCR(..., enable_mkldnn=False)`만 더하면 두 모드 모두 돈다. 빠른 모드는 10.3초에 16줄을, 기본 모드는 104.8초에 16줄을 읽었다(둘 다 CPU, 예측 시간만 잰 값). 기본 모드 앞 200자는 `0100 / 00IØ / 090 / 58 / PART NAME / ADAPTER / MATERIAL / SCALE / SCM440 / 1:1 / DRAWING NO / DATE / SYN-ADA-00000 / 2020-02-25 / SYNTHETIC DRAWING / SHEET 1/1`이다.
+- paddle 3.3.1 CPU 빌드의 oneDNN 실행기는 이 모델들에서 `NotImplementedError: (Unimplemented) ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]`를 낸다. 그래서 `core/ocr.py`의 두 `PaddleOCR(...)` 호출에 `enable_mkldnn=False`를 준다. 이것은 진행자의 결정이고, 설치된 paddle 판은 바꾸지 않았다.
+- synth 도면(`images/synth/adapter/adapter_00000.png`)을 `DrawingOCR(lang="korean")`으로 읽었다. 빠른 모드는 34.6초, 기본 모드는 89.9초가 걸렸고 둘 다 16줄을 읽었다. 시간은 CPU에서 엔진 생성과 모델 적재를 포함한 `extract()` 한 번의 값이다. 기본 모드 앞 200자는 `0100 / 00IØ / 090 / 58 / PART NAME / ADAPTER / MATERIAL / SCALE / SCM440 / 1:1 / DRAWING NO / DATE / SYN-ADA-00000 / 2020-02-25 / SYNTHETIC DRAWING / SHEET 1/1`이다. 이 도면에는 한글이 없다.
 
 앱 시험(`01_CAD/app`, `python -m pytest`):
 
 - 과제 3 전: 17 failed, 439 passed, 9 warnings, 19 errors.
-- 과제 3 뒤: 577 passed, 9 warnings(실패 0, 오류 0). 경고 9개의 출처는 starlette testclient 1개, ezdxf의 pyparsing 7개, pydantic `class Config` 1개다. paddle에서 새로 생긴 경고는 없다.
+- 과제 3 뒤: 579 passed, 9 warnings(실패 0, 오류 0). 경고 9개의 출처는 starlette testclient 1개, ezdxf의 pyparsing 7개, pydantic `class Config` 1개다. paddle에서 새로 생긴 경고는 없다.
 - 시험에서 고친 것은 두 곳이다. `tests/test_api.py`의 fixture를 `app.dependency_overrides[get_pipeline]`로 바꿨다. 또 mock 파이프라인에 `_llm.model` 문자열을 주었다(`StatsResponse.ollama_model`은 str이어야 한다).
-- 뒤 과제로 넘긴 실패는 없다.
+- 뒤 과제로 넘긴 실패는 없다. 사용자에게 넘긴 앱 코드 문제는 oneDNN 오류 한 건이었고, 위와 같이 `enable_mkldnn=False`로 고쳤다.
 
 ## 테스트 기준선 (v5.6)
 
