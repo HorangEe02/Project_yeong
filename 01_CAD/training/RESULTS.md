@@ -1160,6 +1160,95 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth-lfo g
 
 유형별 P@5와 손실 표는 기록(`evalkit.runs.load_run`)과 `train_log.json`을 읽는 임시 스크립트로 뽑았고, 그 스크립트는 저장소에 없다.
 
+### 구조 채널 카테고리 라벨 재학습 (계획 7, 2026-12-06)
+
+**결론.** 사전에 적은 규칙(R2)의 S0·S1·S2가 모두 성립했다. 판정대로 `gin-cat/std-s0/gnn_encoder.pt`를 앱에 넣을 구조 채널 가중치로 정한다. 이 절의 수치는 모두 합성 데이터만으로 잰 값이다. 관문을 통과했다는 것이 본 적 없는 유형에서 낫다는 뜻은 아니다(아래 "이 관문이 막는 것과 못 막는 것").
+
+계획 6의 고정 설정(GIN hidden 128·4층·256차원, SupCon 온도 0.07, 200에폭, 조기 종료 없음, CPU 스레드 1, seed 0·1·2)을 그대로 쓰고 학습 라벨만 유형(`raw_label`)에서 카테고리(`category`)로 바꿨다. 표준 분할의 train 2,080행, 유형 13개 전부(카테고리 9개)다. 유형 보류 벌은 다시 학습하지 않았다. 벌 안에서는 남은 유형 9개가 카테고리 9개와 1:1이라 카테고리 라벨로 학습해도 유형 라벨 학습과 같다(`tests/test_eval_structure.py`의 `test_holdout_folds_make_family_category_one_to_one`). 측정 명령에 `--epochs`를 주지 않았고, 결과를 보고 바꾼 설정이나 문턱은 없다.
+
+`-sib` 기록은 표준 폴더의 임베딩을 유형 제외 구성(질의 160개, 질의의 유형을 색인에서 뺀다)으로 채점한 것이다. 질의의 유형은 학습에 들어 있으므로 "본 유형의 도면이 같은 카테고리의 형제 유형 곁에 놓이는가"를 잰다. 무작위 초기값의 형제 찾기 기록은 이미 있는 `gin-untrained__synth-lfo`다(학습하지 않은 모델은 보류 벌이 없어 그 기록이 표준 폴더의 임베딩을 유형 제외로 채점했다).
+
+**값(합성 데이터만).** 대괄호는 95% 구간이다. 유형 제외 구성의 우연 수준 P@5는 0.083이다.
+
+| 기록 | 내용 | n | P@5 | mAP@10 | seed별 P@5 (0 · 1 · 2) | seed별 mAP@10 (0 · 1 · 2) |
+|---|---|---|---|---|---|---|
+| `gin-cat__synth` | 재학습 모델, 표준 분할 | 260 | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 1.000 · 1.000 · 1.000 | 1.000 · 1.000 · 1.000 |
+| `gin-cat__synth-sib` | 재학습 모델, 형제 찾기 | 160 | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 1.000 · 1.000 · 1.000 | 1.000 · 1.000 · 1.000 |
+| `gin__synth-sib` | 유형 라벨 모델, 형제 찾기 | 160 | 0.085 [0.000, 0.250] | 0.084 [0.000, 0.250] | 0.000 · 0.000 · 0.255 | 0.000 · 0.000 · 0.253 |
+| `gin-untrained__synth-lfo` | 무작위 초기값, 형제 찾기(상대 기록) | 160 | 0.377 [0.000, 0.753] | 0.370 [0.000, 0.740] | 0.370 · 0.280 · 0.480 | 0.366 · 0.271 · 0.473 |
+
+seed별 값은 기록의 `config.per_seed`에서 읽었다. `gin__synth-sib`는 계획 6에서 기록 없이 낸 사후 관찰을 기록으로 남긴 것이다.
+
+**도구 확인(판정 전, 합성 데이터만).**
+
+- (1) `--arch gin --kinds sib`가 낸 `gin__synth-sib`의 seed별 P@5는 0.000 · 0.000 · 0.255다. 계획 6의 사후 관찰 값과 같다.
+- (2) `--arch gin-untrained --kinds sib`를 저장소 밖 폴더에 낸 기록의 seed별 P@5는 0.370 · 0.280 · 0.480이고, `per_item`(과 `ids`, `summary`)이 `results/runs/gin-untrained__synth-lfo.json`의 것과 같다. 이 기록은 저장소에 남기지 않았다.
+
+**재현 확인.** seed 0을 저장소 밖 폴더에 한 번 더 학습했다. 두 `train_log.json`의 `checkpoint_sha256`이 `351fb3d238763e18ec9597d55e99415e41b124b271e82e2afa410d7c4712dfa7`로 같다. 같은 때 유형 라벨 표준 seed 0도 다시 학습했고 sha256이 계획 6의 `6d9358d7…a48c`와 같았다(유형 라벨 경로는 체크포인트에 키를 더하지 않는다).
+
+**비교.** `python -m evalkit.runs --compare A B [--metric ap_at_10]`의 출력이다(합성 데이터만).
+
+D = 재학습 형제 찾기 − 무작위 초기값 형제 찾기:
+
+```
+gin-cat__synth-sib - gin-untrained__synth-lfo p_at_5: +0.6233 [+0.2467, +1.0000] (카테고리 단위)
+카테고리별: brackets +1.0000 · flanges +0.0733 · shafts +1.0000 · valves +0.4200
+gin-cat__synth-sib - gin-untrained__synth-lfo ap_at_10: +0.6299 [+0.2599, +1.0000] (카테고리 단위)
+카테고리별: brackets +1.0000 · flanges +0.0881 · shafts +1.0000 · valves +0.4316
+```
+
+참고(판정에 쓰지 않는다), 재학습 − 유형 라벨 모델, 형제 찾기:
+
+```
+gin-cat__synth-sib - gin__synth-sib p_at_5: +0.9150 [+0.7500, +1.0000] (카테고리 단위)
+카테고리별: brackets +1.0000 · flanges +0.6667 · shafts +1.0000 · valves +0.9933
+```
+
+**R2의 판정.**
+
+| 조건 | 값(합성 데이터만) | 판정 |
+|---|---|---|
+| S0: 모든 학습 로그에서 첫 에폭 뒤의 최소 손실 < 첫 에폭 손실 | 아래 손실 표, 셋 모두 | 참 |
+| S1: `gin-cat__synth`의 P@5 하한 ≥ 0.98 | 1.000 | 참 |
+| S2: D의 P@5 하한 > 0 | +0.2467 | 참 |
+| S2: D의 mAP@10 평균 ≥ 0 | +0.6299 | 참 |
+| S2: seed 0·1·2 각각에서 P@5가 재학습 쪽이 높다 | seed 0: 1.000 대 0.370, seed 1: 1.000 대 0.280, seed 2: 1.000 대 0.480 (재학습 대 무작위 초기값) | 참 |
+| **판정** | | **S0·S1·S2 성립. `gin-cat/std-s0/gnn_encoder.pt`를 앱에 넣는다** |
+
+**학습 손실**(`train_log.json`의 `epochs[i].loss`, 에폭 200개):
+
+| 모델 | 학습 행 | 첫 에폭 | 첫 에폭 뒤 최소 | 마지막 에폭 |
+|---|---|---|---|---|
+| gin-cat/std-s0 | 2,080 | 3.8193 | 3.0705 | 3.0826 |
+| gin-cat/std-s1 | 2,080 | 3.8168 | 3.0710 | 3.1175 |
+| gin-cat/std-s2 | 2,080 | 3.8185 | 3.0663 | 3.1043 |
+
+로그의 `seconds`는 248.5초, 176.7초, 121.8초이고 명령 하나의 벽시계 시간은 약 10분 46초다. 같은 때 시험 전체와 재현 학습이 함께 돌아서 계획 6의 시간과 견주지 않는다.
+
+**넣기로 한 파일.** `<데이터 루트>/derived/gnn/gin-cat/std-s0/gnn_encoder.pt`(이 저장소에서는 `01_CAD/datasets/derived/gnn/gin-cat/std-s0/gnn_encoder.pt`), 756,754 B, sha256 `351fb3d238763e18ec9597d55e99415e41b124b271e82e2afa410d7c4712dfa7`. 같은 폴더 `train_log.json`의 `checkpoint_sha256`과 파일을 직접 해시한 값이 같다. git 밖이다. 형식은 계획 6의 후보 파일과 같은 dict이고, 다른 점은 `config`에 `label` "category"가 더해진 것과 `categories`가 학습한 카테고리 9개(brackets, clutches_couplings, covers, flanges, gears, housings, pulleys, shafts, valves)라는 것이다. 같은 폴더의 `emb.npz` meta에도 `label` "category"가 있다.
+
+**이 관문이 막는 것과 못 막는 것.** S0~S2는 도구 오류와 학습 붕괴(손실이 줄지 않음, 표준 분할이 망가짐, 형제를 당기지 못함)를 막는다. 통과가 "본 적 없는 유형에서 낫다"를 뜻하지는 않는다.
+
+**한계.**
+
+- S2는 통과하기 쉬운 관문이다. 카테고리 라벨은 형제 유형을 서로 당기도록 학습하므로, S2는 학습 목표가 이뤄졌는지를 test 질의로 확인하는 데 가깝다.
+- 본 적 없는 유형에서의 추정은 여전히 `gin__synth-lfo`의 0.449(합성 데이터만)이고, 무작위 초기값 0.377보다 낫다고 확인하지 못했다(+0.072 [−0.099, +0.315]). 재학습은 이것을 바꾸지 않는다.
+- 카테고리가 4개라 구간이 거칠다. 이번에는 무작위 초기값이 brackets와 shafts에서 0점이고 재학습이 만점이라 하한이 0 위에 있다.
+- 전부 합성 데이터만이다.
+
+**명령.** `01_CAD/training`에서:
+
+```bash
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.candidates.gnn_train --arch gin --label category --out ../datasets/derived/gnn
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch gin --kinds sib
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch gin-cat --kinds std sib
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin-cat__synth-sib gin-untrained__synth-lfo
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin-cat__synth-sib gin-untrained__synth-lfo --metric ap_at_10
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin-cat__synth-sib gin__synth-sib
+```
+
+도구 확인 (2)는 `--arch gin-untrained --kinds sib --runs-dir <저장소 밖 폴더>`로 내고 두 JSON의 `per_item`을 파이썬 한 줄로 견줬다. 손실 표는 `train_log.json`을 읽는 임시 스크립트로 뽑았고, 그 스크립트는 저장소에 없다.
+
 ### 지표 정의
 
 - 검색의 질의는 한 출처의 test 행이고, 인덱스는 같은 출처의 나머지(train·val) 라벨 있는 행이다. 같은 카테고리면 관련 있다고 본다. 관련 행이 하나도 없는 질의는 빼고 그 수를 기록한다.
@@ -1382,7 +1471,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth-lfo g
   - 구조 − 이미지는 두 지표 모두 구간이 0을 걸쳐 우열을 가리지 못했다. 이 수치를 쓸 때 함께 적을 한계 셋:
     - **조건이 같지 않다.** 이미지 인코더(OpenCLIP)는 합성 도면으로 학습한 적이 없다. 구조 쪽 벌 모델은 합성 유형 9개로 지도 학습했고, 그 가운데 질의와 같은 카테고리의 형제 유형이 들어 있다. 구조 쪽이 유리한 조건이다.
     - **넘기는 가중치의 값이 아니다.** 계획 7에 넘길 후보 가중치(표준·seed 0)는 유형 13개를 모두 봤다. 유형 보류 수치는 벌 안에서 유형과 카테고리가 1:1인 라벨로 학습한 모델의 추정이다. 넘기는 가중치는 형제 유형을 서로 밀어내도록 학습했으므로 이 추정이 그대로 옮겨 가지 않는다.
-    - **사후 관찰: 후보 파일은 같은 질의에서 무작위 초기값보다 낮았다.** 계획에 없던 측정이고, 전체 검토에서 나왔고, 기록 파일로 남기지 않았다. 표준 폴더의 임베딩을 위 표와 같은 질의 160개, 같은 색인 구성(질의의 유형을 색인에서 뺀다), 같은 관련성으로 채점한 P@5다(우연 수준 0.083, 합성 데이터만).
+    - **사후 관찰: 후보 파일은 같은 질의에서 무작위 초기값보다 낮았다.** 계획에 없던 측정이고, 전체 검토에서 나왔고, 기록 파일로 남기지 않았다(→ 계획 7에서 `gin__synth-sib`로 남겼다). 표준 폴더의 임베딩을 위 표와 같은 질의 160개, 같은 색인 구성(질의의 유형을 색인에서 뺀다), 같은 관련성으로 채점한 P@5다(우연 수준 0.083, 합성 데이터만).
 
       | 모델(표준 폴더), P@5 | seed 0 | seed 1 | seed 2 | seed 평균 |
       |---|---|---|---|---|
@@ -1420,7 +1509,7 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gine__synth-lfo g
   PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin__synth-lfo openclip-vit-l-14__synth-lfo
   ```
 
-  각 명령에 `--metric ap_at_10`을 더하면 mAP@10이다. 기록을 학습 폴더에서 다시 만들려면 `python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch <gin|gine|gin-untrained>`이고, 이미 있는 기록을 덮으려면 `--overwrite`를 준다. 사후 관찰(표준 폴더의 임베딩을 유형 제외 구성으로 채점)은 기록이 없어 이 명령들로는 나오지 않는다. "구조 채널 기준" 절 한계의 재현 명령으로 메모리에서 다시 낸다.
+  각 명령에 `--metric ap_at_10`을 더하면 mAP@10이다. 기록을 학습 폴더에서 다시 만들려면 `python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch <gin|gine|gin-untrained>`이고, 이미 있는 기록을 덮으려면 `--overwrite`를 준다. 사후 관찰(표준 폴더의 임베딩을 유형 제외 구성으로 채점)은 기록이 없어 이 명령들로는 나오지 않는다(→ 계획 7에서 `gin__synth-sib`로 남겼다). "구조 채널 기준" 절 한계의 재현 명령으로 메모리에서 다시 낸다.
 - 다른 구조를 재는 법: `evalkit/structure.py`의 `ARCHS`, `make_encoder`, `encode`에 구조를 더한 뒤 `python -m evalkit.candidates.gnn_train --arch <구조> --out ../datasets/derived/gnn`(`--epochs`는 주지 않는다), `python -m evalkit.structure_runs --root ../datasets/derived/gnn --arch <구조>`, 그리고 `--compare <구조>__synth gin__synth`와 `--compare <구조>__synth-lfo gin__synth-lfo`(각각 P@5와 `--metric ap_at_10`)로 같은 채택 규칙을 본다. 채택하면 `--compare <구조>__synth-lfo gin-untrained__synth-lfo`로 "학습한 가중치를 쓸지"도 본다. 앱이 그 가중치를 읽으려면 인코더 클래스를 앱으로 옮겨야 한다.
 - git 밖 산출물(`<데이터 루트>/derived/gnn/`, 2026-12-06에 `du -sh`로 잰 값): 모두 81M. `gin/` 35M(폴더 아홉), `gine/` 35M(폴더 아홉), `gin-untrained/` 12M(폴더 셋). 모델 폴더 하나는 3.9M이고 `gnn_encoder.pt`, `emb.npz`, `train_log.json`이 들어 있다.
   - 지워도 되는 것: `gine/` 전부(채택하지 않았다), `gin/hoa-s*`와 `gin/hob-s*`(유형 보류 체크포인트, 여섯 폴더 합계 23M). 기록 여섯은 `results/runs`에 있으므로 판정을 다시 하는 데는 필요 없다. 다만 사후 관찰을 다시 내려면 `gin/std-s*`, `gin-untrained/`, `gine/std-s*`의 `emb.npz`가 있어야 한다. 다만 `structure_runs`는 한 구조의 표준 기록과 유형 보류 기록을 함께 만들기 때문에, `gin/hoa-s*`나 `gin/hob-s*`를 지우면 `--arch gin`의 두 기록을 모두 다시 만들 수 없다(다시 학습해야 한다).
