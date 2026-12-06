@@ -1410,7 +1410,7 @@ HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.app_parity --ap
 **읽을 때의 한계.**
 
 - 이 검사는 앱이 측정 도구와 같은 값을 내는지를 본다. 분류나 검색이 얼마나 잘 맞는지는 재지 않는다.
-- 문턱에 가까운 값이 둘 있다. 이미지 임베더의 최소 코사인 0.99940은 문턱 0.999와 0.0004 차이이고, 탐지의 좌표 차 0.994 px는 문턱 1.0 px와 0.006 px 차이다. 둘 다 통과했지만 여유가 작다. 두 번 돌린 결과는 같았다.
+- 문턱에 가까운 값이 둘 있다. 이미지 임베더의 최소 코사인 0.99940은 문턱 0.999와 0.0004 차이이고, 탐지의 좌표 차 0.994 px는 문턱 1.0 px와 0.006 px 차이다. 둘 다 통과했지만 여유가 작다. 두 번 돌린 결과는 같았다. 탐지 쪽은 여유의 문제가 아니다. 앱은 좌표를 `int()`로 자르고 점수를 `round(…, 4)`로 맞추는데(`01_CAD/app/core/detector.py` 249~254줄) 측정 도구는 실수를 그대로 두고 견준다(`evalkit/app_parity.py`의 `check_detector`). 그래서 좌표 차는 구조상 1 px 미만, 점수 차는 5e-5 이하이고, 0.994 px와 4.99e-05는 그 상한에 닿은 값이다. 이미지 쪽 0.99940의 원인은 찾지 못했다.
 - 가리지 않은 이미지의 Top-1은 정확도 수치로 읽지 않는다. 합성 도면의 표제란에는 유형 이름이 찍혀 있고 헤드는 가린 이미지로 학습했으므로, 가리지 않은 입력에 헤드가 무너지지 않는지만 본 것이다.
 - 이미지는 50장, 탐지는 20장, 텍스트는 10문장을 seed 0으로 뽑은 일부(텍스트는 고정 문장)만 견줬다.
 - 합성 데이터만이다. `archive_tm` 같은 공개 도면으로는 이 검사를 하지 않았다.
@@ -1466,7 +1466,7 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 PYTHONUTF8=1 ../.venv/Scripts/p
 
 **예상과 실제의 차이.** 예상 604.7분에 실제는 707.6분으로 약 103분 길었다. 이유로 적을 수 있는 것은 둘이다.
 
-- `archive_tm`의 시간 재기 표본이 2장뿐이었다. 실제 500장은 장마다 시간이 들쭉날쭉했다. 로그에서 100장마다 걸린 시간은 2,864, 1,619, 1,353, 1,916, 1,603초였다. 첫 구간 2,864초는 모델 읽기를 포함하므로 그것을 뺀 구간은 1,353초에서 1,916초까지 달랐다. 색인을 돌린 쪽은 글이 빽빽한 도면이 느리다고 보았으나 로그로 확인하지 못했다.
+- `archive_tm`의 시간 재기 표본이 2장뿐이었다. 실제 500장은 장마다 시간이 들쭉날쭉했다. 로그에서 100장마다 걸린 시간은 2,864, 1,619, 1,353, 1,916, 1,603초였다. 첫 구간(2,864초)에는 모델 읽기 약 30초와, 같은 PC에서 다른 시험 실행이 CPU를 나눠 쓴 시간이 들어 있다. 30초는 색인 로그의 첫 줄(`시작 2026-12-06 16:57:16`)과 첫 `도면 등록 완료` 줄(16:57:47)의 차 31초다. 나머지 네 구간은 1,353초에서 1,916초까지 달랐다. 색인을 돌린 쪽은 글이 빽빽한 도면이 느리다고 보았으나 로그로 확인하지 못했다.
 - 색인이 도는 동안 같은 PC에서 다른 작업(시험 실행)이 CPU를 나눠 썼다. 이는 색인을 돌린 쪽의 기록이고 로그에는 남아 있지 않다.
 
 그 밖의 원인은 확인하지 못했다.
@@ -1551,6 +1551,8 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 | `01_CAD/training` | 933 passed (실패·오류 0, 경고 0) |
 
 앱 시험의 경고 9건은 starlette의 `TestClient` 1건, ezdxf가 쓰는 pyparsing 7건, 앱 설정의 pydantic `class Config` 1건이다.
+
+위 표는 그때(HEAD `01695ea`)의 기록이다. 브랜치 전체 검토 뒤 수정 회차를 마친 HEAD `cebf135`에서 같은 명령으로 다시 돌린 결과는 앱 695 passed, 9 warnings(실패·오류 0, 경고는 위와 같은 9건), `training` 933 passed(실패·오류 0, 경고 0)다. 앱이 10 는 것은 수정 회차가 더한 시험이다. E2E는 수정 뒤에 다시 돌리지 않았다.
 
 **읽을 때의 한계.**
 
@@ -1874,8 +1876,8 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 
 **5. 시험.**
 
-- 기존 시험 통과: **성립.** 마지막 전체 시험에서 앱 685개, `training` 933개가 통과했고 실패와 오류가 0이다. 브랜치 시작점 `1b4b900`부터 지운 시험 파일은 없다(`git diff --stat --diff-filter=D 1b4b900..HEAD -- 01_CAD/app/tests 01_CAD/training/tests`가 비어 있다).
-- 모델을 모킹하는 시험을 새 구현에 맞게 고쳤다: **성립.** 근거는 넷이다. (1) 이 브랜치에서 고쳐진 시험 파일은 앱 11개(`conftest.py`, `test_api.py`, `test_classifier.py`, `test_detector.py`, `test_embeddings.py`, `test_gnn.py`, `test_ocr.py`, `test_pipeline.py`, `test_reranker.py`, `test_security.py`, `test_vector_store.py`)와 `training` 6개(`test_eval_detr_finetune.py`, `test_eval_gnn_train.py`, `test_eval_no_agpl.py`, `test_eval_structure.py`, `test_eval_structure_runs.py`, `test_manifest.py`)다(`git diff --name-only --diff-filter=M 1b4b900..HEAD -- 01_CAD/app/tests`, `… -- 01_CAD/training/tests`). (2) 지운 시험 파일은 0이다(위 줄). (3) `git diff 1b4b900..HEAD -- 01_CAD/app/tests 01_CAD/training/tests`의 더해진 줄에 `pytest.mark.skip`, `pytest.skip(`, `skipif`, `xfail`, `importorskip`이 없다. (4) 마지막 전체 시험의 실패는 0이다(위 줄). 모킹 시험 하나하나의 내용이 새 구현을 충분히 덮는지는 판단하지 않았다.
+- 기존 시험 통과: **성립.** 마지막 전체 시험에서 앱 685개, `training` 933개가 통과했고 실패와 오류가 0이다(HEAD `01695ea`). 수정 회차 뒤 HEAD `cebf135`에서는 앱 695개, `training` 933개가 통과했고 실패와 오류가 0이다("브랜치 전체 검토 뒤 고친 것 (계획 7)" 절). 브랜치 시작점 `1b4b900`부터 지운 시험 파일은 없다(`git diff --stat --diff-filter=D 1b4b900..HEAD -- 01_CAD/app/tests 01_CAD/training/tests`가 비어 있다).
+- 모델을 모킹하는 시험을 새 구현에 맞게 고쳤다: **성립.** 근거는 넷이다. (1) 이 브랜치에서 고쳐진 시험 파일은 앱 11개(`conftest.py`, `test_api.py`, `test_classifier.py`, `test_detector.py`, `test_embeddings.py`, `test_gnn.py`, `test_ocr.py`, `test_pipeline.py`, `test_reranker.py`, `test_security.py`, `test_vector_store.py`)와 `training` 6개(`test_eval_detr_finetune.py`, `test_eval_gnn_train.py`, `test_eval_no_agpl.py`, `test_eval_structure.py`, `test_eval_structure_runs.py`, `test_manifest.py`)다(`git diff --name-only --diff-filter=M 1b4b900..HEAD -- 01_CAD/app/tests`, `… -- 01_CAD/training/tests`). (2) 지운 시험 파일은 0이다(위 줄). (3) `git diff 1b4b900..HEAD -- 01_CAD/app/tests 01_CAD/training/tests`의 더해진 줄에 `pytest.mark.skip`, `pytest.skip(`, `skipif`, `xfail`, `importorskip`이 없다. (4) 마지막 전체 시험의 실패는 0이다(위 줄). 브랜치 전체 검토가 바뀐 시험을 읽었다. 모킹 시험은 새 계약에 맞게 다시 쓰였고 지워진 시험은 지워진 동작과 대응했다. 파이프라인이 생성자 예외를 다시 올리는지를 보는 시험이 없었고 수정 회차에서 더했다.
 - 새 구현의 시험이 있다: **성립.** 파일과 시험 함수 이름으로 확인했다. 시험의 충분함은 판단하지 않았다.
   - 새 임베더: `app/tests/test_embeddings.py`(arctic의 접두어와 개정), `training/tests/test_eval_text_models.py`.
   - 분류 헤드: `app/tests/test_classifier.py`(`classify_embedding`), `training/tests/test_eval_heads.py`.
@@ -1889,7 +1891,22 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 - 이미지 등록: **성립.** E2E 2번 단계.
 - 텍스트·이미지·DXF 검색: **성립.** E2E 3~5번 단계. DXF 검색은 벡터 검색이 돌았고, 질의 DXF의 프로파일 재정렬은 빈 프로파일로 돌았다(아래 "남은 한계와 후속").
 - LLM 분석: **일부만 성립.** 기본 설정의 자동 선택은 받아 두지 않은 `qwen3.5:4b`를 골라 실패했다. `OLLAMA_MODEL=qwen3.5:9b-q4_K_M`로 정한 재실행에서 200과 답 2,632자를 받았다.
-- 단서: E2E는 `TestClient`로 같은 프로세스 안에서 API를 불렀다. HTTP 서버(`run_api.py`)는 띄워서 상태 확인 하나만 봤다. 이 PC 한 대에서 한 번 돌린 것이다.
+- 단서: E2E는 `TestClient`로 같은 프로세스 안에서 API를 불렀다. HTTP 서버(`run_api.py`)는 띄워서 상태 확인 하나만 봤다. 이 PC 한 대에서 한 번 돌린 것이다. 그때 서버는 첫 요청에서야 파이프라인을 만들었다. 수정 회차 뒤로 서버는 시작할 때 파이프라인을 만든다. HEAD `cebf135`에서 다시 띄웠을 때 시작부터 약 9.7초 만에 파이프라인이 만들어졌고 `GET /api/v1/health`가 200이었다("브랜치 전체 검토 뒤 고친 것 (계획 7)" 절). LLM 분석의 판정은 바뀌지 않는다.
+
+### 브랜치 전체 검토 뒤 고친 것 (계획 7)
+
+브랜치 전체 검토가 낸 지적 가운데 코드 셋을 한 회차에 고쳤다. 시험을 먼저 더하고 실패를 본 뒤 고쳤다.
+
+- 모델 읽기 실패가 조용히 기능을 끄던 길 셋(`eb7c08d`). `core/pipeline.py`는 분류기·탐지기·구조 임베더의 모델 파일이 있을 때 생성자가 `ValueError`(구조 임베더는 `RuntimeError`도) 아닌 예외를 내면 경고만 남기고 그 기능을 껐다. 잘린 `.npz`의 `BadZipFile`, 라이브러리가 모델을 못 읽는 경우가 여기에 들었고, 구조 임베더가 이렇게 꺼지면 벡터DB의 모델 대조에서도 구조 채널이 빠졌다. 세 곳의 `try/except`를 지웠다. 이제 파일이 있는데 읽지 못하면 그 예외가 그대로 올라가 앱이 뜨지 않는다(계약 불일치뿐 아니라 라이브러리가 없거나 경로가 폴더인 경우도). 파일이 없으면 전처럼 경고를 남기고 그 기능만 끈다. 시험은 `app/tests/test_pipeline.py`의 `test_pipeline_raises_when_existing_model_fails_to_load`(구성 요소 셋 × `ValueError`·`BadZipFile`)와 `test_pipeline_disables_components_when_model_files_missing`이다.
+- 서버가 불일치를 첫 요청에서야 드러내던 것(`c666c8f`). API 서버는 파이프라인을 첫 요청에서 만들어, 모델 계약이나 색인이 맞지 않아도 뜨고 상태 확인은 200을 줬다. `app/api/main.py`에 시작 훅(`lifespan`)을 두어 시작할 때 파이프라인을 만든다. 예외는 잡지 않는다. 시험은 `app/tests/test_api.py`의 `test_startup_raises_when_pipeline_creation_fails`, `test_startup_builds_pipeline_once`이다. 불일치가 있을 때 실제 서버가 뜨지 않는 것은 이 시험으로만 봤고 실제 서버로는 해 보지 않았다.
+- 금지 표식 하나(`cebf135`). `app/scripts/build_index.py`의 `BANNED_MARKERS`에 `training/cadset/manifest.py`에 있는 `partcommunity`가 없었다. 더해 두 쪽 값을 같게 했다.
+
+**확인 결과.** 모두 HEAD `cebf135`에서 2026-12-07에 돌렸다. 로그는 저장소 밖에 있고 커밋하지 않았다.
+
+- 전체 시험: 앱 695 passed, 9 warnings(실패·오류 0, 경고는 전과 같은 9건). `training` 933 passed(실패·오류 0, 경고 0). 앱이 685에서 10 는 것은 이 회차가 더한 시험이다(파이프라인 7, 서버 시작 2, 금지 표식 1).
+- 서버 기동: 실제 색인 저장소로 `run_api.py`를 띄웠다. 시작 때 분류기·탐지기·구조 임베더를 읽고 파이프라인이 시작부터 약 9.7초 만에 만들어진 뒤 서버가 떴다. 색인 불일치나 모델 계약 오류는 없었다. `GET /api/v1/health`가 200 `{"status":"ok","version":"6.0"}`이었다. 등록이나 검색 요청은 이 기동에서 보내지 않았다.
+- 색인 재검증: `build_index.py --verify`가 검증 문제 0건이다. 건수는 이미지 2,840, 텍스트 2,837, 구조 2,340, 레코드 2,840, 고른 행 2,840이고, OCR 글이 빈 도면은 `archive_tm` 3, `synth` 0, 실패 0이다.
+- 다시 돌리지 않은 것: E2E(`scripts/e2e_check.py`, 서버 시작 훅을 타지 않는다), 수락 검사, 색인 구축. 이 회차는 임베딩 경로와 벡터DB 메타데이터를 건드리지 않았다. Docker 빌드와 `preload_models.py`는 여전히 실행으로 확인하지 못했다.
 
 ### 남은 한계와 후속 (계획 7)
 
@@ -1918,8 +1935,8 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 
 **실행하면서 드러난 것.**
 
-- LLM 모델 자동 선택. `app/config/settings.py`의 `_auto_select_ollama_model()`(10~51줄)은 선호 목록을 설치된 이름과 글자 그대로 견주므로 `qwen3.5:9b-q4_K_M`처럼 꼬리표가 붙은 이름을 알아보지 못한다. 맞는 것이 없으면 목록의 맨 끝을 돌려주고, 그 모델이 받아져 있지 않으면 LLM 호출이 200에 `[오류] …` 글을 돌려준다. `OLLAMA_MODEL`로 정하면 돈다. 이 함수는 이 브랜치에서 바뀌지 않았다.
-- DXF 검색의 프로파일 재정렬. `app/core/dxf_reranker.py`의 `extract_dxf_profile`(26줄)이 `DXFGraphBuilder.parse_dxf`가 돌려준 `EntityInfo` 객체에 `.get`을 부르고(38·40줄), 넓은 `except`(58~60줄)가 DEBUG 로그만 남기고 빈 프로파일을 돌려준다. 그래서 질의 DXF의 프로파일은 늘 비어 있다. `parse_dxf`는 브랜치 시작점 `1b4b900`에서도 `EntityInfo` 목록을 돌려줬고, 이 파일은 이 브랜치에서 바뀌지 않았다(`git diff --stat 1b4b900..HEAD -- 01_CAD/app/core/dxf_reranker.py`가 비어 있다). 구조 채널의 벡터 검색은 돌고 E2E 5번은 통과했다.
+- LLM 모델 자동 선택. `app/config/settings.py`의 `_auto_select_ollama_model()`(10~51줄)은 선호 목록을 설치된 이름과 글자 그대로 견주므로 `qwen3.5:9b-q4_K_M`처럼 꼬리표가 붙은 이름을 알아보지 못한다. 맞는 것이 없으면 목록의 맨 끝을 돌려주고, 그 모델이 받아져 있지 않으면 LLM 호출이 200에 `[오류] …` 글을 돌려준다. `OLLAMA_MODEL`로 정하면 돈다. 이 함수는 이 브랜치에서 바뀌지 않았고, 브랜치 전체 검토 뒤에도 고치지 않았다(Ruling 29). 두 README의 "알려진 한계"에 적었다.
+- DXF 검색의 프로파일 재정렬. `app/core/dxf_reranker.py`의 `extract_dxf_profile`(26줄)이 `DXFGraphBuilder.parse_dxf`가 돌려준 `EntityInfo` 객체에 `.get`을 부르고(38·40줄), 넓은 `except`(58~60줄)가 DEBUG 로그만 남기고 빈 프로파일을 돌려준다. 그래서 질의 DXF의 프로파일은 늘 비어 있다. `parse_dxf`는 브랜치 시작점 `1b4b900`에서도 `EntityInfo` 목록을 돌려줬고, 이 파일은 이 브랜치에서 바뀌지 않았다(`git diff --stat 1b4b900..HEAD -- 01_CAD/app/core/dxf_reranker.py`가 비어 있다). 구조 채널의 벡터 검색은 돌고 E2E 5번은 통과했다. 이 파일은 브랜치 전체 검토 뒤에도 고치지 않았다(Ruling 30). 고쳐도 지금 색인의 순위는 달라지지 않는다. 색인을 만드는 코드가 벡터DB에 넣는 메타데이터는 `register_drawing`의 `file_path`·`file_name`·`category`·`ocr_text`·`part_numbers`와 `build_index.py`의 `row_metadata`(`source`·`license`·`source_url`·`source_id`·`split`·`manifest_path`)뿐이고 `entity_count`·`entity_types`가 없다. 그러면 `rerank_dxf_results`는 결과마다 분포·개수·종횡비 항을 모두 1.0으로 두어 점수가 `0.6 × 구조 점수 + 0.4`가 되고, 이 변환은 순서를 바꾸지 않는다. 코드로 확인한 것이고 색인 저장소를 열어 보지는 않았다. 지금 DXF 검색은 구조 임베딩의 코사인 순서 그대로다.
 - 색인 범위와 OCR. `archive_tm`은 3,801장 가운데 500장 표본이다. OCR은 CPU에서 돌고(GPU판 paddle은 Windows Smart App Control이 막았다) `enable_mkldnn=False`다. "색인 (계획 7)" 절에 있다.
 - 탐지기 재학습은 결과가 유지되지 않았고 앱은 계획 4의 채택본을 그대로 쓴다. "탐지기 재학습 안정성 (계획 7, 2026-12-06)" 절에 있다.
 - OCR 빠른 모드는 `lang`이 무엇이든 한국어 인식 모델을 쓴다. 색인은 빠른 모드, API 등록은 기본 모드다(`app/README.md`의 "알려진 한계").
@@ -1928,3 +1945,11 @@ OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/py
 - `app/scripts/evaluate_ocr_accuracy.py`의 `--det-model` 기본값이 옛 경로 `./models/yolo_det_best.pt`다(305줄, `app/README.md`의 "후속"에 있다).
 - E2E는 도면 한 장으로 한 번 돌린 것이다. 기능이 도는지를 본 것이고 품질을 잰 것이 아니다. LLM 답의 내용은 평가하지 않았다.
 - 등록 API는 올린 파일의 사본을 `data/sample_drawings/`에 남기고(`core/pipeline.py` 517~519줄) 삭제 API는 그 사본을 지우지 않는다(`delete_drawing`, 1112줄부터).
+
+**브랜치 전체 검토가 남긴 것.** 검토가 찾았고 이 브랜치에서 고치지 않았다. 줄 번호는 수정 회차 뒤 HEAD `cebf135` 기준이다.
+
+- 한 채널의 실패를 로그만 남기고 넘기는 곳. 통합 검색(`core/search_engine.py` 79~80줄)은 한 채널이 예외를 내면 ERROR 로그만 남기고 나머지 채널로 답한다. `VectorStore.search_by_image`·`search_by_text`·`search_by_gnn`은 어떤 예외든 빈 목록을 돌려준다. API 등록(`strict=False`)은 OCR·텍스트 임베딩·구조 임베딩이 실패해도 경고만 남기고 그 채널 없이 등록한다. 응답에 실제로 쓴 채널이 없다. 브랜치 전부터의 동작이다.
+- 분류 헤드의 `weight`·`bias`에 유한값 검사가 없다(`core/classifier.py`). sha256을 비운 설정에서만 닿는다. `open_clip.get_model_config`가 모르는 모델 이름에 `None`을 줘 `DrawingPipeline` 생성이 알아보기 힘든 `TypeError`로 죽는다(`core/pipeline.py` 197줄).
+- `VectorStore.add_drawing`의 되돌리기는 `delete`가 실패하면 원래 예외를 가리고, 이미 있던 id의 옛 벡터를 복구하지 않는다. 등록은 벡터를 먼저 쓰고 레코드를 뒤에 저장하므로, 그 사이에서 실패하면 레코드 없는 벡터가 남는다. 색인 구축은 다음 실행과 `--verify`가 잡지만 API 등록에서는 남는다.
+- 탐지 세션의 입력 이름(`images`, `orig_target_sizes`)을 대조하지 않는다(`core/detector.py`). `DrawingPipeline.__init__`의 기본값(탐지 임계값 0.3, 옛 가중치, `reranker_enabled=False`)이 설정의 기본값과 다르고, `make_pipeline`이 컬렉션 이름을 넘기지 않는다. 앱은 `make_pipeline`만 쓰므로 지금은 영향이 없다. 파인튜닝 체크포인트는 파일 이름만 이미지 개정에 적힌다(기본 설정 `clip_finetuned_path=""`에서는 닿지 않는다).
+- 수락 검사의 이미지 최소 코사인 0.99940의 원인을 찾지 못했다. 코드로는 앱과 측정 도구가 같은 모델·전처리를 쓴다. 저장 임베딩을 만든 장치와 라이브러리 판이 기록돼 있지 않다.

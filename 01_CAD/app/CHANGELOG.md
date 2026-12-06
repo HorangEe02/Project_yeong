@@ -18,6 +18,8 @@ v6.0에서 모델 구성이 바뀌었다. 아래 v5.6 이하의 수치는 그때
 - `ImageEmbedder`의 파인튜닝 체크포인트 읽기 두 곳에 `weights_only=True`를 줬다.
 - `core/benchmark.py`의 PaddleOCR 호출을 3.x 인자로 바꿨다. `scripts/preload_models.py`는 앱이 읽는 모델 이름과 개정(`config/settings.py`, `core/embeddings.py` 등록부)을 받는다.
 - 매니페스트 금지어(`training/cadset/manifest.py`의 `BANNED_MARKERS`)에 `nsk`를 더했다.
+- **파이프라인**: 분류기·탐지기·구조 임베더의 모델 파일이 있는데 읽지 못하면 경고로 그 기능을 끄지 않고 예외를 그대로 올린다. 파일이 없으면 전처럼 그 기능만 끈다.
+- **API 서버**: 시작할 때 파이프라인을 만든다(`lifespan`). 모델 계약이나 색인이 맞지 않으면 서버가 그 메시지와 함께 뜨지 않는다.
 
 ### Removed
 - `requirements.txt`의 YOLO 라이브러리(AGPL) 핀과 앱의 모든 참조. `tests/test_no_agpl.py`가 앱의 `.py`와 `requirements.txt`에 그 이름이 없는지 본다.
