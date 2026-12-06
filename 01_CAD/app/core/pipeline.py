@@ -173,6 +173,8 @@ class DrawingPipeline:
                     expected_sha256=yolo_det_sha256,
                 )
                 logger.info(f"YOLO-det 탐지기 설정 완료: {yolo_det_model}")
+            except ValueError:
+                raise
             except Exception as e:
                 logger.warning(f"YOLO-det 탐지기 초기화 실패 (비활성): {e}")
                 self._detector = None

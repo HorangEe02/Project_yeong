@@ -1,16 +1,100 @@
 """
-YOLO-det DrawingDetector 단위 테스트
+DrawingDetector(D-FINE S, ONNX Runtime) 단위 테스트
 
-mock 기반으로 ultralytics 없이 탐지기의 로직을 검증한다.
+실제 모델 대신 tmp_path에 아무 바이트 파일과 곁 파일(detector.json)을 쓰고
+onnxruntime.InferenceSession을 가짜 세션으로 바꿔 검증한다.
 """
 
-import pytest
-import numpy as np
-from pathlib import Path
-from unittest.mock import MagicMock, patch, PropertyMock
+import hashlib
+import json
 from dataclasses import asdict
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import onnxruntime
+import pytest
+from PIL import Image
 
 from core.detector import DetectedRegion, DetectionResult, DrawingDetector
+
+CLASSES = ["title_block", "dimension_area", "parts_table"]
+
+
+class FakeSession:
+    """run(None, feed)가 출력 이름 순서대로 배열을 돌려주고 받은 feed를 남긴다."""
+
+    def __init__(self, outputs=None, order=("labels", "boxes", "scores"), error=None):
+        self.outputs = outputs if outputs is not None else _outputs([], [], [])
+        self.order = order
+        self.error = error
+        self.feeds = []
+
+    def get_outputs(self):
+        return [SimpleNamespace(name=n) for n in self.order]
+
+    def run(self, output_names, feed):
+        self.feeds.append(feed)
+        if self.error is not None:
+            raise self.error
+        return [self.outputs[n] for n in self.order]
+
+
+def _outputs(labels, boxes, scores):
+    """배치 1개분의 모델 출력 (labels int64 (1,N), boxes float32 (1,N,4) xyxy, scores float32 (1,N))"""
+    return {
+        "labels": np.asarray([labels], dtype=np.int64).reshape(1, -1),
+        "boxes": np.asarray([boxes], dtype=np.float32).reshape(1, -1, 4),
+        "scores": np.asarray([scores], dtype=np.float32).reshape(1, -1),
+    }
+
+
+def write_model(directory: Path, **overrides) -> Path:
+    """아무 바이트 모델 파일과 그 sha256을 적은 곁 파일을 쓴다."""
+    model = directory / "detector.onnx"
+    model.write_bytes(b"fake onnx bytes")
+    meta = {
+        "format": 1, "classes": CLASSES, "input_size": [640, 640], "resize": "stretch",
+        "mean": None, "std": None, "inputs": ["images", "orig_target_sizes"],
+        "outputs": ["labels", "boxes", "scores"], "num_queries": 300, "opset": 17,
+        "onnx_sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
+    }
+    meta.update(overrides)
+    model.with_suffix(".json").write_text(json.dumps(meta), encoding="utf-8")
+    return model
+
+
+@pytest.fixture
+def fake_ort(monkeypatch):
+    """onnxruntime.InferenceSession을 가짜로 바꾼다. state.session을 바꿔 출력을 정한다."""
+    state = SimpleNamespace(session=FakeSession(), calls=[])
+
+    def factory(path, *args, **kwargs):
+        state.calls.append((path, args, kwargs))
+        return state.session
+
+    monkeypatch.setattr(onnxruntime, "InferenceSession", factory)
+    return state
+
+
+@pytest.fixture
+def make_detector(tmp_path, fake_ort):
+    """make_detector(outputs=..., order=..., **생성자 인자) → (탐지기, 가짜 세션)"""
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    model = write_model(model_dir)
+
+    def make(outputs=None, order=("labels", "boxes", "scores"), error=None, **kwargs):
+        fake_ort.session = FakeSession(outputs, order, error)
+        return DrawingDetector(model_path=model, **kwargs), fake_ort.session
+
+    return make
+
+
+def _image(tmp_path, size, mode="RGB", color=(128, 128, 128), name="drawing.png"):
+    path = tmp_path / name
+    Image.new(mode, size, color).save(path)
+    return path
 
 
 # ─────────────────────────────────────────────
@@ -122,211 +206,208 @@ class TestDetectionResult:
 
 
 # ─────────────────────────────────────────────
-# DrawingDetector 테스트 (Mock 기반)
+# DrawingDetector 테스트 (가짜 세션)
 # ─────────────────────────────────────────────
 
 class TestDrawingDetector:
-    """DrawingDetector mock 기반 단위 테스트"""
+    """DrawingDetector 생성자 계약과 추론 변환 검증"""
 
-    def test_init_stores_config(self):
-        """초기화 시 설정값 저장"""
-        det = DrawingDetector(
-            model_path="models/test.pt",
-            confidence_threshold=0.4,
-            iou_threshold=0.6,
-            device="cpu",
-        )
-        assert det.model_path == Path("models/test.pt")
+    def test_init_stores_config(self, make_detector):
+        """초기화 시 설정값 저장, 세션은 생성자에서 만든다"""
+        det, session = make_detector(confidence_threshold=0.4, iou_threshold=0.6, device="cpu")
+        assert det.model_path.name == "detector.onnx"
         assert det.confidence_threshold == 0.4
         assert det.iou_threshold == 0.6
         assert det._device == "cpu"
-        assert det._model is None  # 지연 로딩
+        assert det._session is session
 
-    def test_init_model_file_not_found(self):
+    def test_init_model_file_not_found(self, fake_ort):
         """모델 파일이 없을 때 FileNotFoundError 발생"""
-        det = DrawingDetector(model_path="/nonexistent/model.pt")
         with pytest.raises(FileNotFoundError, match="모델 파일 없음"):
-            det._init_model()
+            DrawingDetector(model_path="/nonexistent/detector.onnx")
+        assert fake_ort.calls == []
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_detect_returns_result(self, mock_init, sample_image):
-        """detect()가 DetectionResult를 반환"""
-        det = DrawingDetector(model_path="models/test.pt")
+    def test_init_rejects_missing_sidecar(self, tmp_path, fake_ort):
+        """곁 파일 detector.json이 없으면 ValueError"""
+        model = write_model(tmp_path)
+        model.with_suffix(".json").unlink()
+        with pytest.raises(ValueError):
+            DrawingDetector(model_path=model)
+        assert fake_ort.calls == []
 
-        # mock YOLO 모델의 predict 결과 시뮬레이션
-        mock_boxes = MagicMock()
-        mock_boxes.xyxy = MagicMock()
-        mock_boxes.xyxy.cpu.return_value = MagicMock(
-            numpy=MagicMock(return_value=np.array([
-                [10, 20, 200, 180],  # title_block
-                [50, 50, 150, 120],  # dimension_area
-            ]))
+    def test_init_rejects_sidecar_sha_mismatch(self, tmp_path, fake_ort):
+        """곁 파일의 onnx_sha256이 파일과 다르면 ValueError"""
+        model = write_model(tmp_path, onnx_sha256="0" * 64)
+        with pytest.raises(ValueError, match="무결성 검증 실패"):
+            DrawingDetector(model_path=model)
+        assert fake_ort.calls == []
+
+    def test_init_rejects_expected_sha_mismatch(self, tmp_path, fake_ort):
+        """expected_sha256이 파일과 다르면 ValueError"""
+        model = write_model(tmp_path)
+        with pytest.raises(ValueError, match="무결성 검증 실패"):
+            DrawingDetector(model_path=model, expected_sha256="a" * 64)
+        assert fake_ort.calls == []
+
+    def test_init_rejects_non_stretch_resize(self, tmp_path, fake_ort):
+        """곁 파일의 resize가 stretch가 아니면 ValueError"""
+        model = write_model(tmp_path, resize="letterbox")
+        with pytest.raises(ValueError, match="resize"):
+            DrawingDetector(model_path=model)
+        assert fake_ort.calls == []
+
+    def test_init_uses_cpu_provider(self, tmp_path, fake_ort):
+        """InferenceSession이 CPUExecutionProvider로 불린다"""
+        model = write_model(tmp_path)
+        DrawingDetector(model_path=model, device="cuda")
+        assert len(fake_ort.calls) == 1
+        path, args, kwargs = fake_ort.calls[0]
+        assert path == str(model)
+        assert kwargs["providers"] == ["CPUExecutionProvider"]
+
+    def test_init_rejects_missing_output_names(self, make_detector):
+        """세션 출력 이름에 labels·boxes·scores가 없으면 ValueError"""
+        with pytest.raises(ValueError, match="출력"):
+            make_detector(order=("labels", "boxes", "logits"))
+
+    def test_detect_maps_outputs_to_regions(self, make_detector, tmp_path):
+        """임계값 0.889를 넘는 상자만 영역으로 옮긴다"""
+        det, _ = make_detector(
+            outputs=_outputs([0, 2, 1], [[10, 20, 110, 70], [5, 100, 250, 190], [0, 0, 50, 50]], [0.95, 0.90, 0.50]),
+            confidence_threshold=0.889,
         )
-        mock_boxes.conf = MagicMock()
-        mock_boxes.conf.cpu.return_value = MagicMock(
-            numpy=MagicMock(return_value=np.array([0.92, 0.85]))
-        )
-        mock_boxes.cls = MagicMock()
-        mock_boxes.cls.cpu.return_value = MagicMock(
-            numpy=MagicMock(return_value=np.array([0, 1]))
-        )
-        mock_boxes.__len__ = MagicMock(return_value=2)
-
-        mock_result = MagicMock()
-        mock_result.boxes = mock_boxes
-        mock_result.orig_shape = (224, 224)
-
-        mock_model = MagicMock()
-        mock_model.predict.return_value = [mock_result]
-        mock_model.names = {0: "title_block", 1: "dimension_area", 2: "parts_table"}
-
-        det._model = mock_model
-
-        result = det.detect(sample_image)
+        result = det.detect(_image(tmp_path, (300, 200)))
 
         assert isinstance(result, DetectionResult)
-        assert len(result.regions) == 2
-        assert result.regions[0].class_name == "title_block"
-        assert result.regions[0].confidence == 0.92
-        assert result.regions[1].class_name == "dimension_area"
-        assert result.regions[1].confidence == 0.85
-        assert result.image_size == (224, 224)
+        assert [r.class_name for r in result.regions] == ["title_block", "parts_table"]
+        for r in result.regions:
+            assert len(r.bbox) == 4
+            assert all(type(v) is int for v in r.bbox)
+        assert result.regions[0].confidence == 0.95
+        assert result.image_size == (300, 200)
+        assert result.model_name == "detector.onnx"
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_detect_empty_results(self, mock_init, sample_image):
-        """탐지 결과 없을 때 빈 DetectionResult 반환"""
-        det = DrawingDetector(model_path="models/test.pt")
+    def test_detect_feeds_width_height_order(self, make_detector, tmp_path):
+        """orig_target_sizes는 (너비, 높이) int64, images는 (1,3,640,640) float32 0~1"""
+        det, session = make_detector()
+        det.detect(_image(tmp_path, (300, 200)))
 
-        mock_model = MagicMock()
-        mock_model.predict.return_value = []
+        feed = session.feeds[0]
+        assert feed["orig_target_sizes"].tolist() == [[300, 200]]
+        assert feed["orig_target_sizes"].dtype == np.int64
+        assert feed["images"].shape == (1, 3, 640, 640)
+        assert feed["images"].dtype == np.float32
+        assert feed["images"].min() >= 0.0
+        assert feed["images"].max() <= 1.0
 
-        det._model = mock_model
+    def test_detect_reads_outputs_by_name(self, make_detector, tmp_path):
+        """세션 출력 순서가 scores, labels, boxes로 바뀌어도 결과가 같다"""
+        outputs = _outputs([0, 2], [[10, 20, 110, 70], [5, 100, 250, 190]], [0.95, 0.90])
+        image = _image(tmp_path, (300, 200))
+        det_a, _ = make_detector(outputs=outputs)
+        det_b, _ = make_detector(outputs=outputs, order=("scores", "labels", "boxes"))
+        assert det_a.detect(image) == det_b.detect(image)
+        assert len(det_b.detect(image).regions) == 2
 
-        result = det.detect(sample_image)
-        assert isinstance(result, DetectionResult)
-        assert len(result.regions) == 0
+    def test_detect_bbox_is_xyxy(self, make_detector, tmp_path):
+        """모델의 xyxy 상자가 bbox (x1, y1, x2, y2)로 들어가고 crop_region이 그 크기로 자른다"""
+        det, _ = make_detector(outputs=_outputs([0], [[10, 20, 110, 70]], [0.95]))
+        image = _image(tmp_path, (300, 200))
+        region = det.detect(image).regions[0]
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_detect_image_not_found(self, mock_init):
+        assert region.bbox == (10, 20, 110, 70)
+        assert det.crop_region(image, region, padding=0).size == (100, 50)
+
+    def test_detect_clips_boxes_to_image(self, make_detector, tmp_path):
+        """이미지 밖으로 나간 상자는 [0, 너비] × [0, 높이]로 잘린다"""
+        det, _ = make_detector(outputs=_outputs([0], [[-10, -5, 350, 260]], [0.95]))
+        region = det.detect(_image(tmp_path, (300, 200))).regions[0]
+        assert region.bbox == (0, 0, 300, 200)
+        assert region.bbox_normalized == (0.0, 0.0, 1.0, 1.0)
+
+    def test_detect_rgba_and_grayscale_inputs(self, make_detector, tmp_path):
+        """투명 배경 RGBA는 흰 바탕으로 합성되고, L 모드도 오류 없이 돈다"""
+        det, session = make_detector()
+        rgba = _image(tmp_path, (64, 48), mode="RGBA", color=(0, 0, 0, 0), name="rgba.png")
+        det.detect(rgba)
+        assert np.all(session.feeds[0]["images"][0, :, 320, 320] == 1.0)
+
+        gray = _image(tmp_path, (64, 48), mode="L", color=30, name="gray.png")
+        result = det.detect(gray)
+        assert result.image_size == (64, 48)
+        assert session.feeds[1]["images"].shape == (1, 3, 640, 640)
+
+    def test_no_region_above_threshold_returns_empty(self, make_detector, tmp_path):
+        """임계값을 넘는 상자가 없으면 빈 영역"""
+        det, _ = make_detector(outputs=_outputs([0, 1], [[10, 20, 110, 70], [0, 0, 50, 50]], [0.5, 0.2]))
+        result = det.detect(_image(tmp_path, (300, 200)))
+        assert result.regions == []
+        assert result.title_blocks == []
+
+    def test_detect_image_not_found(self, make_detector):
         """존재하지 않는 이미지 시 FileNotFoundError"""
-        det = DrawingDetector(model_path="models/test.pt")
-        det._model = MagicMock()
-
+        det, _ = make_detector()
         with pytest.raises(FileNotFoundError, match="이미지 파일 없음"):
             det.detect("/nonexistent/image.png")
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_detect_exception_returns_empty_result(self, mock_init, sample_image):
+    def test_detect_exception_returns_empty_result(self, make_detector, sample_image):
         """추론 예외 시 빈 결과 반환"""
-        det = DrawingDetector(model_path="models/test.pt")
-
-        mock_model = MagicMock()
-        mock_model.predict.side_effect = RuntimeError("GPU error")
-        det._model = mock_model
-
+        det, _ = make_detector(error=RuntimeError("session error"))
         result = det.detect(sample_image)
         assert isinstance(result, DetectionResult)
         assert len(result.regions) == 0
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_crop_region(self, mock_init, sample_image):
+    def test_crop_region(self, make_detector, sample_image):
         """crop_region이 PIL Image를 반환"""
-        from PIL import Image
-
-        det = DrawingDetector(model_path="models/test.pt")
-        det._model = MagicMock()
-
-        region = DetectedRegion(
-            class_name="title_block",
-            confidence=0.9,
-            bbox=(10, 10, 200, 200),
-        )
+        det, _ = make_detector()
+        region = DetectedRegion(class_name="title_block", confidence=0.9, bbox=(10, 10, 200, 200))
 
         cropped = det.crop_region(sample_image, region, padding=5)
         assert isinstance(cropped, Image.Image)
         assert cropped.size[0] > 0
         assert cropped.size[1] > 0
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_crop_region_with_padding(self, mock_init, sample_image):
+    def test_crop_region_with_padding(self, make_detector, sample_image):
         """crop_region 패딩 적용 검증"""
-        from PIL import Image
+        det, _ = make_detector()
+        region = DetectedRegion(class_name="title_block", bbox=(50, 50, 150, 150))
 
-        det = DrawingDetector(model_path="models/test.pt")
-        det._model = MagicMock()
-
-        # bbox가 이미지 내부인 경우
-        region = DetectedRegion(
-            class_name="title_block",
-            bbox=(50, 50, 150, 150),
-        )
-
-        # padding=0
         cropped_no_pad = det.crop_region(sample_image, region, padding=0)
-        # padding=20
         cropped_with_pad = det.crop_region(sample_image, region, padding=20)
 
         # 패딩이 있는 경우가 더 크거나 같아야 함
         assert cropped_with_pad.size[0] >= cropped_no_pad.size[0]
         assert cropped_with_pad.size[1] >= cropped_no_pad.size[1]
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_crop_region_boundary_clamping(self, mock_init, sample_image):
+    def test_crop_region_boundary_clamping(self, make_detector, sample_image):
         """crop_region 경계 클램핑 — bbox가 이미지 밖으로 나가도 에러 없음"""
-        from PIL import Image
-
-        det = DrawingDetector(model_path="models/test.pt")
-        det._model = MagicMock()
-
-        # bbox가 이미지 경계를 넘어가는 경우
-        region = DetectedRegion(
-            class_name="title_block",
-            bbox=(0, 0, 300, 300),  # 224x224 이미지인데 300x300
-        )
+        det, _ = make_detector()
+        region = DetectedRegion(class_name="title_block", bbox=(0, 0, 300, 300))  # 224x224 이미지인데 300x300
 
         cropped = det.crop_region(sample_image, region, padding=10)
         assert isinstance(cropped, Image.Image)
 
-    def test_class_names_triggers_init(self):
-        """class_names 접근 시 _init_model 호출"""
-        det = DrawingDetector(model_path="models/test.pt")
-        mock_model = MagicMock()
-        mock_model.names = {0: "title_block", 1: "dimension_area", 2: "parts_table"}
+    def test_class_names(self, make_detector):
+        """class_names는 곁 파일의 classes 순서"""
+        det, _ = make_detector()
+        assert det.class_names == CLASSES
 
-        with patch.object(det, "_init_model") as mock_init:
-            det._model = mock_model
-            names = det.class_names
-            assert "title_block" in names
-            assert len(names) == 3
-
-    def test_num_classes(self):
+    def test_num_classes(self, make_detector):
         """num_classes 속성 테스트"""
-        det = DrawingDetector(model_path="models/test.pt")
-        mock_model = MagicMock()
-        mock_model.names = {0: "title_block", 1: "dimension_area", 2: "parts_table"}
+        det, _ = make_detector()
+        assert det.num_classes == 3
 
-        with patch.object(det, "_init_model"):
-            det._model = mock_model
-            assert det.num_classes == 3
-
-    def test_check_health_model_missing(self):
-        """모델 파일 없으면 unhealthy"""
-        det = DrawingDetector(model_path="/nonexistent/model.pt")
+    def test_check_health_model_missing(self, make_detector):
+        """생성 뒤 모델 파일이 사라지면 unhealthy"""
+        det, _ = make_detector()
+        det.model_path.unlink()
         healthy, msg = det.check_health()
         assert healthy is False
         assert "파일 없음" in msg
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_check_health_success(self, mock_init, tmp_path):
+    def test_check_health_success(self, make_detector):
         """모델 정상 로드 시 healthy"""
-        model_path = tmp_path / "test.pt"
-        model_path.write_bytes(b"fake model")
-
-        det = DrawingDetector(model_path=str(model_path))
-        mock_model = MagicMock()
-        mock_model.names = {0: "title_block", 1: "dimension_area", 2: "parts_table"}
-        det._model = mock_model
-
+        det, _ = make_detector()
         healthy, msg = det.check_health()
         assert healthy is True
         assert "정상" in msg
@@ -339,53 +420,24 @@ class TestDrawingDetector:
 class TestDetectBatch:
     """detect_batch 테스트"""
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_batch_returns_list(self, mock_init, sample_images):
-        """배치 탐지 결과가 리스트로 반환"""
-        det = DrawingDetector(model_path="models/test.pt")
+    def test_batch_returns_list(self, make_detector, sample_images):
+        """배치 탐지 결과가 입력 순서대로 리스트로 반환"""
+        det, session = make_detector(outputs=_outputs([0], [[10, 20, 110, 70]], [0.95]))
 
-        # 각 이미지에 빈 결과 시뮬레이션
-        mock_result = MagicMock()
-        mock_result.boxes = None
-        mock_result.orig_shape = (224, 224)
-
-        mock_model = MagicMock()
-        mock_model.predict.return_value = [mock_result] * 3
-        mock_model.names = {0: "title_block"}
-
-        det._model = mock_model
-
-        results = det.detect_batch(sample_images, batch_size=16)
+        results = det.detect_batch(sample_images, batch_size=2)
         assert len(results) == 3
         for r in results:
             assert isinstance(r, DetectionResult)
+            assert [x.class_name for x in r.regions] == ["title_block"]
+        assert len(session.feeds) == 3
 
-    @patch("core.detector.DrawingDetector._init_model")
-    def test_batch_fallback_on_error(self, mock_init, sample_images):
-        """배치 실패 시 개별 처리로 폴백"""
-        det = DrawingDetector(model_path="models/test.pt")
-
-        # predict가 첫 호출에서 실패
-        mock_model = MagicMock()
-        call_count = [0]
-
-        def predict_side_effect(**kwargs):
-            call_count[0] += 1
-            if call_count[0] == 1:
-                raise RuntimeError("Batch failed")
-            # 개별 호출 시 빈 결과
-            mock_result = MagicMock()
-            mock_result.boxes = None
-            mock_result.orig_shape = (224, 224)
-            return [mock_result]
-
-        mock_model.predict.side_effect = predict_side_effect
-        mock_model.names = {0: "title_block"}
-        det._model = mock_model
+    def test_batch_failure_gives_empty_results(self, make_detector, sample_images):
+        """추론이 실패해도 이미지마다 빈 결과를 돌려준다"""
+        det, _ = make_detector(error=RuntimeError("Batch failed"))
 
         results = det.detect_batch(sample_images, batch_size=16)
-        # 폴백으로 개별 처리된 결과
         assert len(results) == 3
+        assert all(r.regions == [] for r in results)
 
 
 # ─────────────────────────────────────────────
@@ -472,7 +524,7 @@ class TestPipelineDetectorIntegration:
 # ─────────────────────────────────────────────
 
 class TestSettingsDetector:
-    """config/settings.py의 YOLO-det 설정 필드 검증"""
+    """config/settings.py의 탐지기(yolo_det_*) 설정 필드 검증"""
 
     def test_settings_has_det_fields(self):
         """Settings 클래스에 det 관련 필드가 존재"""
@@ -490,8 +542,9 @@ class TestSettingsDetector:
         from config.settings import Settings
 
         s = Settings()
-        assert s.yolo_det_model_path == "./models/yolo_det_best.pt"
-        assert s.yolo_det_confidence_threshold == 0.3
+        assert s.yolo_det_model_path == "./models/detector.onnx"
+        assert s.yolo_det_confidence_threshold == 0.889
+        assert s.yolo_det_sha256 == "240a53e7971ad55769f899a9e90bb236220393563abc82a6130db92e77395e9d"
         assert s.yolo_det_enabled is True
         assert s.yolo_det_device == ""
         assert s.yolo_det_iou_threshold == 0.5

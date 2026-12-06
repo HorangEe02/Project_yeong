@@ -101,50 +101,62 @@ class TestModelChecksumClassifier:
         assert classifier.num_classes == 2
 
 
+def _write_detector(path: Path) -> Path:
+    """생성자가 받아들이는 곁 파일(detector.json)과 아무 바이트 모델 파일"""
+    import json
+
+    path.write_bytes(b"known detector model content")
+    path.with_suffix(".json").write_text(json.dumps({
+        "classes": ["title_block", "dimension_area", "parts_table"],
+        "input_size": [640, 640], "resize": "stretch", "mean": None, "std": None,
+        "onnx_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def fake_detector_session(monkeypatch):
+    """onnxruntime.InferenceSession을 출력 이름만 아는 가짜로 바꾼다"""
+    from types import SimpleNamespace
+
+    import onnxruntime
+
+    session = MagicMock()
+    session.get_outputs.return_value = [SimpleNamespace(name=n) for n in ("labels", "boxes", "scores")]
+    monkeypatch.setattr(onnxruntime, "InferenceSession", lambda *a, **k: session)
+    return session
+
+
 class TestModelChecksumDetector:
-    """YOLO-det 모델 SHA256 검증 테스트"""
+    """D-FINE S ONNX 탐지기 SHA256 검증 테스트 (생성자 계약)"""
 
-    def test_checksum_skip_when_empty(self, tmp_path):
-        """SHA256 미설정 시 검증 스킵"""
+    def test_checksum_skip_when_empty(self, tmp_path, fake_detector_session):
+        """SHA256 미설정 시 곁 파일 대조만 하고 생성"""
         from core.detector import DrawingDetector
 
-        model_file = tmp_path / "test.pt"
-        model_file.write_bytes(b"fake model data")
+        model_file = _write_detector(tmp_path / "detector.onnx")
+        detector = DrawingDetector(model_path=model_file, expected_sha256="")
+        assert detector.num_classes == 3
 
-        detector = DrawingDetector(
-            model_path=model_file,
-            expected_sha256="",
-        )
-        detector._verify_model_checksum()
-
-    def test_checksum_pass(self, tmp_path):
-        """올바른 SHA256 → 검증 통과"""
+    def test_checksum_pass(self, tmp_path, fake_detector_session):
+        """올바른 SHA256 → 생성"""
         from core.detector import DrawingDetector
 
-        model_file = tmp_path / "test.pt"
-        content = b"known detector model content"
-        model_file.write_bytes(content)
+        model_file = _write_detector(tmp_path / "detector.onnx")
+        expected = hashlib.sha256(model_file.read_bytes()).hexdigest()
+        detector = DrawingDetector(model_path=model_file, expected_sha256=expected)
+        assert detector.num_classes == 3
 
-        expected = hashlib.sha256(content).hexdigest()
-        detector = DrawingDetector(
-            model_path=model_file,
-            expected_sha256=expected,
-        )
-        detector._verify_model_checksum()
-
-    def test_checksum_fail(self, tmp_path):
-        """잘못된 SHA256 → ValueError"""
+    def test_checksum_fail(self, tmp_path, fake_detector_session):
+        """잘못된 SHA256 → 생성에서 ValueError"""
         from core.detector import DrawingDetector
 
-        model_file = tmp_path / "test.pt"
-        model_file.write_bytes(b"original content")
-
-        detector = DrawingDetector(
-            model_path=model_file,
-            expected_sha256="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        )
+        model_file = _write_detector(tmp_path / "detector.onnx")
         with pytest.raises(ValueError, match="무결성 검증 실패"):
-            detector._verify_model_checksum()
+            DrawingDetector(
+                model_path=model_file,
+                expected_sha256="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            )
 
 
 # ─────────────────────────────────────────────
@@ -550,6 +562,14 @@ class TestSecuritySettings:
         assert hasattr(s, "yolo_cls_sha256")
         assert hasattr(s, "yolo_det_sha256")
         assert s.yolo_cls_sha256 == "4a53a39e4698fb1f8708966e8c6bbfc6569dbea7a9f968a174a39bfcb193d4da"
+
+    def test_detector_settings_defaults(self):
+        """탐지기는 채택한 D-FINE S ONNX와 임계값 0.889(R4)를 기본으로 쓴다"""
+        from config.settings import Settings
+        s = Settings()
+        assert s.yolo_det_model_path == "./models/detector.onnx"
+        assert s.yolo_det_confidence_threshold == 0.889
+        assert s.yolo_det_sha256 == "240a53e7971ad55769f899a9e90bb236220393563abc82a6130db92e77395e9d"
 
     def test_gnn_settings_defaults(self):
         """구조 채널은 CPU로 돌고 체크포인트 sha256을 기본으로 대조한다"""
