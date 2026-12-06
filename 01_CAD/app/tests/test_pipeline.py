@@ -857,3 +857,85 @@ def test_pipeline_expected_uses_effective_revisions(tmp_path):
         "model": "intfloat/multilingual-e5-small", "revision": "override-rev", "dim": 384,
     }
     assert expected["image"]["revision"] == "datacomp_xl_s13b_b90k+clip_ft.pt"
+
+
+# ─────────────────────────────────────────────
+# 색인 구축용 등록 인자 (dxf_path, extra_metadata, strict)
+# ─────────────────────────────────────────────
+
+def test_register_with_dxf_path_keeps_given_image(mock_pipeline, sample_image, tmp_path):
+    """PNG와 dxf_path를 주면 DXF→PNG 변환 없이 받은 PNG를 쓰고 구조 채널은 그 DXF"""
+    dxf = tmp_path / "part.dxf"
+    dxf.write_text("")
+    mock_pipeline._gnn_embedder = MagicMock()
+    mock_pipeline._gnn_embedder.embed_dxf.return_value = np.ones(256, dtype=np.float32)
+    with patch("core.pipeline.DXFRenderer") as mock_renderer_cls:
+        record = mock_pipeline.register_drawing(
+            sample_image, use_llm=False, copy_to_store=False, dxf_path=str(dxf),
+        )
+    mock_renderer_cls.assert_not_called()
+    mock_pipeline._gnn_embedder.embed_dxf.assert_called_once_with(str(dxf))
+    mock_pipeline._image_embedder.embed_image.assert_called_once_with(str(sample_image))
+    assert record.file_path == str(sample_image)
+    assert record.dxf_path == str(dxf)
+
+
+def test_register_extra_metadata_stored(mock_pipeline, sample_image):
+    extra = {"source": "synth", "license": "own", "manifest_path": "images/synth/a/a_00001.png"}
+    mock_pipeline.register_drawing(sample_image, use_llm=False, extra_metadata=extra)
+    meta = mock_pipeline._vector_store.add_drawing.call_args.kwargs["metadata"]
+    assert {k: meta[k] for k in extra} == extra
+    assert meta["file_name"] == "test_drawing.png"
+
+
+def test_register_extra_metadata_collision_is_error(mock_pipeline, sample_image):
+    with pytest.raises(ValueError, match="category"):
+        mock_pipeline.register_drawing(sample_image, use_llm=False, extra_metadata={"category": "x"})
+    mock_pipeline._vector_store.add_drawing.assert_not_called()
+
+
+def _break_stage(pipeline, stage, tmp_path):
+    """stage에서 예외가 나게 만들고 넘길 dxf_path를 돌려준다."""
+    dxf = tmp_path / "part.dxf"
+    dxf.write_text("")
+    pipeline._gnn_embedder = MagicMock()
+    pipeline._gnn_embedder.embed_dxf.return_value = np.ones(256, dtype=np.float32)
+    boom = RuntimeError(f"{stage} 고장")
+    if stage == "ocr":
+        pipeline._ocr.extract.side_effect = boom
+    elif stage == "detect":
+        pipeline._detector = MagicMock()
+        pipeline._detector.detect.side_effect = boom
+    elif stage == "classify":
+        pipeline._classifier = MagicMock()
+        pipeline._classifier.classify_embedding.side_effect = boom
+    elif stage == "text":
+        pipeline._text_embedder.embed_passage.side_effect = boom
+    else:
+        pipeline._gnn_embedder.embed_dxf.side_effect = boom
+    return str(dxf)
+
+
+@pytest.mark.parametrize("stage", ["ocr", "detect", "classify", "text", "gnn"])
+def test_register_strict_raises_on_ocr_and_embedding_errors(mock_pipeline, sample_image, tmp_path, stage):
+    dxf = _break_stage(mock_pipeline, stage, tmp_path)
+    with pytest.raises(RuntimeError, match=f"{stage} 고장"):
+        mock_pipeline.register_drawing(sample_image, use_llm=False, dxf_path=dxf, strict=True)
+    mock_pipeline._vector_store.add_drawing.assert_not_called()
+
+    record = mock_pipeline.register_drawing(sample_image, use_llm=False, dxf_path=dxf)
+    mock_pipeline._vector_store.add_drawing.assert_called_once()
+    assert mock_pipeline.get_record(record.drawing_id) is record
+
+
+def test_register_regenerates_id_on_collision(mock_pipeline, sample_image):
+    import uuid
+
+    same, other = uuid.UUID(int=1 << 124), uuid.UUID(int=2 << 124)
+    with patch("core.pipeline.uuid.uuid4", side_effect=[same, same, other]):
+        first = mock_pipeline.register_drawing(sample_image, use_llm=False)
+        second = mock_pipeline.register_drawing(sample_image, use_llm=False)
+    assert first.drawing_id == "10000000"
+    assert second.drawing_id == "20000000"
+    assert mock_pipeline.get_record(first.drawing_id) is first
+    assert mock_pipeline.get_record(second.drawing_id) is second

@@ -61,3 +61,6 @@ node_modules/
 01_CAD/.venv/
 01_CAD/.venv-yolo/
 01_CAD/datasets/
+01_CAD/app/models/*
+!01_CAD/app/models/.gitkeep
+01_CAD/app/data/vector_store/
