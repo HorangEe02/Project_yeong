@@ -1480,6 +1480,87 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 PYTHONUTF8=1 ../.venv/Scripts/p
 - 시간은 이 PC 한 대에서 한 번 잰 값이고, 도는 동안 다른 작업이 CPU를 나눠 썼다.
 - 이 절은 색인의 건수와 시간만 적는다. 검색 품질, E2E 확인, 응답 시간은 이 절에 없다.
 
+### E2E와 응답 시간 (계획 7)
+
+**결론.** `scripts/e2e_check.py`로 상태 확인, 등록, 텍스트·이미지·DXF 검색, LLM 분석, 응답 시간, 삭제의 여덟 단계를 실제 파이프라인과 위 색인으로 돌렸다. 두 번 돌렸다. 첫 실행은 7/8이었고 LLM 분석이 실패했다. 앱 코드는 고치지 않고 환경 변수 `OLLAMA_MODEL` 하나만 정해 다시 돌린 재실행은 8/8 통과다. R7의 판정은 리랭커를 켠 채로 두는 것이다. 켠 쪽 응답 시간 중앙값 0.130초가 문턱 2.0초 아래다. 이 확인은 도면 한 장으로 기능이 도는지를 본 것이고 품질을 잰 것이 아니다.
+
+**돌린 명령.** `01_CAD/app`에서 실행했다.
+
+```
+HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/python scripts/e2e_check.py --data-root ../datasets --out e2e.json
+OLLAMA_MODEL=qwen3.5:9b-q4_K_M HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/python scripts/e2e_check.py --data-root ../datasets --out e2e_run2.json
+```
+
+| 실행 | 시작 HEAD | 시각 (2026-12-07) | 바꾼 것 | 결과 | 종료 코드 |
+|---|---|---|---|---|---|
+| 첫 실행 | `330aff9` | 04:48:30~04:50:45 | 없음 | 7/8, 6번 LLM 분석 `FAIL` | 1 |
+| 재실행 | `7a661b8` | 04:52:05~04:56:15 | `OLLAMA_MODEL=qwen3.5:9b-q4_K_M` | 8/8 `PASS`, 전체 249.5초 | 0 |
+
+재실행 도중(04:54:45)에 `01695ea`가 커밋됐다. `330aff9`부터 `01695ea`까지 바뀐 파일은 이 RESULTS.md 하나다(`git diff --stat 330aff9..01695ea`). 그래서 두 실행의 코드는 같다. 스크립트는 FastAPI의 `TestClient`로 같은 프로세스 안에서 API를 부르고 HTTP 서버를 띄우지 않는다. LLM 호출은 시간 제한 300초, 재시도 0번으로 둔다. 로그와 보고서 JSON은 저장소 밖에 있고 커밋하지 않았다.
+
+**첫 실행에서 LLM 분석이 실패한 원인.** 로그에 `Ollama API 오류 (시도 1/1): HTTP 404: model 'qwen3.5:4b' not found`가 찍혔다. 응답은 200이고 본문이 `[오류]`로 시작해서 6번 단계가 `FAIL`을 줬다. 앱 설정의 `_auto_select_ollama_model()`(`app/config/settings.py:10-51`)은 RAM이 16 GB 이상 48 GB 미만이면 선호 목록 `gemma4:12b`, `qwen3.5:9b`, `gemma4:4b`, `qwen3.5:4b`를 Ollama에 설치된 이름과 글자 그대로 견준다. 이 PC에 받아 둔 모델은 `qwen3.5:9b-q4_K_M`처럼 꼬리표가 붙은 이름이라 하나도 맞지 않았고, 함수는 목록의 맨 끝 `qwen3.5:4b`를 돌려줬다. 그 모델은 받아 두지 않았다. 이 함수는 이 브랜치에서 바뀌지 않았다. `git log 1b4b900..HEAD -- app/config/settings.py`에 커밋 여섯이 있지만 `git diff 1b4b900..HEAD`의 변경 구간은 모두 68줄부터이고 함수는 10~51줄이다. 재실행에서는 설정이 읽는 환경 변수 `OLLAMA_MODEL`로 받아 둔 모델을 정했다. 새로 받은 모델은 없다.
+
+**단계별 결과(재실행).** 값은 재실행 보고서 JSON에서 옮겼다. `PASS` 조건은 `scripts/e2e_check.py`의 각 단계 함수에 있는 것이다.
+
+| 단계 | `PASS` 조건 | 결과 |
+|---|---|---|
+| 1 상태 | 200이고 `version`이 `"6.0"` | 200, `{"status": "ok", "version": "6.0"}` |
+| 2 등록 | 200, 카테고리가 9개 안, 탐지 영역 1개 이상, OCR 글이 비지 않음 | `images/synth/adapter/adapter_00001.png`(`synth` test 행을 `path`로 정렬한 첫 행). 96.4초(모델 읽기 포함). 분류 `flanges`, 매니페스트 카테고리도 `flanges`. 탐지 영역 4, OCR 글 202자 |
+| 3 텍스트 검색 | 질의마다 200이고 결과 1건 이상, 결과의 메타데이터에 `source`와 `license`가 있음 | 질의 10개(플랜지, 축, 기어, 브래킷, 밸브, flange, shaft, gear, bracket, valve) 모두 200, 5건. 열 질의에 4.2초 |
+| 4 이미지 검색 | 200이고 결과 1건 이상 | `adapter_00017.png`(카테고리 `flanges`), 5건, 상위 5건의 카테고리 모두 `flanges` |
+| 5 DXF 검색 | 구조 채널이 켜져 있고 200이고 결과 1건 이상 | `dxf/synth/adapter/adapter_00021.dxf`, 5건, 상위 5건의 카테고리 모두 `flanges` |
+| 6 LLM 분석 | 200이고 답이 비지 않고 `[오류]`로 시작하지 않음 | 200, 답 2,632자, 134.1초, 모델 `qwen3.5:9b-q4_K_M` |
+| 7 응답 시간 | 아래 R7 | 켠 쪽 중앙값 0.130초, 끈 쪽 0.036초 |
+| 8 삭제 | 200이고 세 채널과 레코드 저장소에 그 id가 없음 | 200, 남은 곳 없음 |
+
+- 등록한 도면은 `adapter` 유형인데 카테고리가 `flanges`인 것은 매니페스트의 카테고리가 그렇기 때문이다(보고서의 `expected_category`). 2번 단계는 카테고리가 맞는지를 판정에 쓰지 않는다.
+- 상위 5건의 카테고리는 성능 근거가 아니다. 합성 도면은 파일 이름과 표제란에 유형 이름이 있다(결정 25). 이미지와 DXF 질의도 색인과 같은 합성 유형의 도면이다.
+- 텍스트 질의의 상위 5건 카테고리는 보고서에 남기지 않았다. 건수만 있다.
+- 3번 단계의 `source`·`license` 확인은 각 질의의 상위 5건에만 걸린다.
+
+**R7 판정.** 질의 10개를 리랭커를 켠 채로 한 번, 같은 파이프라인의 `_reranker`를 잠깐 `None`으로 두고 한 번 돌렸다. `judge_latency`는 열 질의 모두에서 켠 것과 끈 것의 결과(id와 점수)가 달라야 시간을 적는다. 하나라도 같으면 리랭커가 돌지 않은 것으로 보고 `FAIL`이다. 재실행에서 이 확인을 통과했다. 중앙값은 첫 질의를 예열로 버린 9개의 값이다.
+
+| | 켠 쪽 | 끈 쪽 |
+|---|---|---|
+| 중앙값 (9개) | 0.130초 | 0.036초 |
+| 문턱 | 2.0초 | - |
+
+켠 쪽 중앙값이 2.0초를 넘지 않아 멈춰 묻는 관문에 걸리지 않았고, `reranker_enabled`는 켠 채로 둔다. 첫 실행의 7번도 켠 쪽 0.124초, 끈 쪽 0.055초로 문턱 아래였다. 이 PC(GPU)의 값이고, GPU 없는 환경의 값은 재지 않았다.
+
+**GPU 메모리.** 재실행 동안 `nvidia-smi --query-gpu=memory.used`를 2초마다 받았다. 앱과 Ollama를 합친 GPU 전체의 사용량이다. 이 GPU의 메모리는 16,376 MiB다(첫 실행 로그의 `nvidia-smi` 줄).
+
+| 시점 | 사용량 |
+|---|---|
+| 시작 전 | 26 MiB |
+| 앱 모델을 다 올린 뒤, LLM 호출 전 | 6,605 MiB |
+| LLM 호출 중 최대 | 13,036 MiB |
+
+재실행 로그의 끝줄은 표본 118개의 최대를 13,036 MiB로 적었다. 표본 파일에는 시각이 없어서 6,605 MiB 구간이 LLM 호출 전이라는 것은 값의 순서(6,605 MiB에서 11,626 MiB로 뛴 뒤 13,036 MiB까지 오름)로 읽은 것이다. 표본 파일은 E2E가 끝난 뒤에도 기록이 이어져 286줄이고, 최대는 같다. Ollama가 올린 `qwen3.5:9b-q4_K_M`은 `ollama ps`로 5.5 GB, `100% GPU`, 컨텍스트 4096이었다.
+
+**쓴 Ollama 모델.** `qwen3.5:9b-q4_K_M`(이미 받아 둔 모델). 첫 실행의 자동 선택 값은 `qwen3.5:4b`였다.
+
+**E2E 뒤 색인 재검증.** 재실행이 끝난 뒤(04:56:41) "색인 (계획 7)" 절과 같은 `--verify`를 다시 돌렸다. 검증 문제 0건이고, 건수는 이미지 2,840, 텍스트 2,837, 구조 2,340, 레코드 2,840, 고른 행 2,840이다. OCR 글이 빈 도면은 `archive_tm` 3, `synth` 0이고 실패는 0이다. 등록했다가 지운 도면이 색인에 흔적을 남기지 않았다. 등록 API는 올린 파일의 사본을 `data/sample_drawings/`에 두고 삭제 API는 그 사본을 지우지 않는다(`core/pipeline.py`의 `register_drawing` 517~519줄, `delete_drawing` 1112줄부터). E2E가 남긴 PNG 둘은 진행자가 손으로 지웠다.
+
+**서버 기동.** `01_CAD/app`에서 `../.venv/Scripts/python run_api.py --host 127.0.0.1 --port 8011`을 띄우고 `GET /api/v1/health`가 200 `{"status":"ok","version":"6.0"}`인 것을 본 뒤 멈췄다. 프론트엔드(`web/`)는 띄우지 않았다.
+
+**마지막 전체 시험.** HEAD `01695ea`에서 각 폴더의 `PYTHONUTF8=1 ../.venv/Scripts/python -m pytest`다.
+
+| 위치 | 결과 |
+|---|---|
+| `01_CAD/app` | 685 passed, 9 warnings (실패·오류 0) |
+| `01_CAD/training` | 933 passed (실패·오류 0, 경고 0) |
+
+앱 시험의 경고 9건은 starlette의 `TestClient` 1건, ezdxf가 쓰는 pyparsing 7건, 앱 설정의 pydantic `class Config` 1건이다.
+
+**읽을 때의 한계.**
+
+- 도면 한 장(`synth` test의 `adapter` 유형)으로 한 번 돌렸다. 기능이 도는지를 본 것이고 검색이나 분류의 품질을 잰 것이 아니다.
+- LLM 답의 내용은 평가하지 않았다. 비어 있지 않고 `[오류]`로 시작하지 않는 것만 봤다.
+- 기본 설정으로는 이 PC에서 LLM 분석이 실패한다. 재실행은 `OLLAMA_MODEL`로 모델을 정해서 통과했다.
+- DXF 검색은 통과했지만 로그에 `DXF 프로파일 추출 실패: 'EntityInfo' object has no attribute 'get'`(DEBUG)이 찍혔다. 질의 DXF의 프로파일 재정렬은 빈 프로파일로 돌았다("남은 한계와 후속" 절).
+- 응답 시간은 이 PC(GPU)에서 질의 10개를 한 번씩 잰 값이고 같은 프로세스 안의 호출이다. HTTP 왕복은 들어 있지 않다.
+- API로 등록한 도면은 기본 OCR 모드를 거치고, 색인은 fast OCR로 만들었다.
+
 ### 지표 정의
 
 - 검색의 질의는 한 출처의 test 행이고, 인덱스는 같은 출처의 나머지(train·val) 라벨 있는 행이다. 같은 카테고리면 관련 있다고 본다. 관련 행이 하나도 없는 질의는 빼고 그 수를 기록한다.
@@ -1745,3 +1826,104 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 PYTHONUTF8=1 ../.venv/Scripts/p
 - git 밖 산출물(`<데이터 루트>/derived/gnn/`, 2026-12-06에 `du -sh`로 잰 값): 모두 81M. `gin/` 35M(폴더 아홉), `gine/` 35M(폴더 아홉), `gin-untrained/` 12M(폴더 셋). 모델 폴더 하나는 3.9M이고 `gnn_encoder.pt`, `emb.npz`, `train_log.json`이 들어 있다.
   - 지워도 되는 것: `gine/` 전부(채택하지 않았다), `gin/hoa-s*`와 `gin/hob-s*`(유형 보류 체크포인트, 여섯 폴더 합계 23M). 기록 여섯은 `results/runs`에 있으므로 판정을 다시 하는 데는 필요 없다. 다만 사후 관찰을 다시 내려면 `gin/std-s*`, `gin-untrained/`, `gine/std-s*`의 `emb.npz`가 있어야 한다. 다만 `structure_runs`는 한 구조의 표준 기록과 유형 보류 기록을 함께 만들기 때문에, `gin/hoa-s*`나 `gin/hob-s*`를 지우면 `--arch gin`의 두 기록을 모두 다시 만들 수 없다(다시 학습해야 한다).
   - 남길 것: `gin/std-s0`(규칙대로 고른 후보 가중치. 쓸지는 정해지지 않았다 → 2026-12-06 쓰지 않기로 정했다. 사후 관찰을 다시 낼 때와 계획 7의 재학습과 견줄 때만 필요하다), 그리고 기록을 다시 만들 일이 있으면 `gin/` 전부와 `gin-untrained/`. 기록을 `--overwrite`로 다시 만들면 기록의 날짜가 그날로 바뀐다.
+
+### v6 완료 기준 대조 (계획 7)
+
+**결론.** 설계서(`2026-12-04_모델교체_설계.md`) 8장의 완료 기준 여섯 줄 가운데 성립하는 것은 둘(색인의 출처, 시험)이다. 넷은 일부만 성립한다(라이선스 표, 결과표, 탐지 보고, Windows 실행). 성립하지 않는 조건 가운데 굵은 것은 라이선스 칸이 "확인하지 못함"인 항목들, 부품표 실평가 AP의 부재, 기본 설정에서 실패하는 LLM 분석이다.
+
+**읽는 법.** 한 줄에 조건이 여럿이면 조건마다 따로 봤다. 근거를 직접 읽어 확인한 것만 "성립"으로 적었고, 근거를 찾지 못한 조건은 "성립하지 않음" 또는 "확인하지 못함"으로 적었다. 설계가 전제한 모델과 실제 채택이 다른 곳이 둘 있다. 탐지는 설계가 DEIM을 적었지만 가중치 라이선스 문구가 없어 빼고 D-FINE S를 채택했다("탐지기 선택 (계획 4, 2026-12-05)" 절). 이미지 인코더는 설계가 DINOv3를 적었지만 OpenCLIP ViT-L-14를 유지했다("이미지 인코더 선택 (계획 3, 2026-12-05)" 절). 이 두 곳의 조건은 지금 채택에 맞춰 읽었다.
+
+| 기준 (설계 8장 원문) | 근거 | 판정 | 성립하지 않는 부분 |
+|---|---|---|---|
+| 앱 의존성과 사용 모델 전부가 라이선스 표에 있고, AGPL·비상업 항목이 없다. DINOv3는 약관과 함께 표기돼 있다. | `01_CAD/NOTICE.md`, 이 문서 "쓴 패키지와 가중치" 절, `app/tests/test_no_agpl.py`, `app/requirements.txt` | 일부만 성립 | 라이선스 칸이 "확인하지 못함"인 모델 둘(OpenCLIP 가중치, Ollama LLM)과 라이브러리 여덟 줄이 있고, ChromaDB·FastAPI 등 나머지 의존성은 표에 없다. 그래서 비상업 항목이 없다는 것도 확인하지 못했다 |
+| 인덱스의 모든 레코드가 매니페스트에 있고 출처와 라이선스가 적혀 있다. | 이 문서 "색인 (계획 7)"과 "E2E와 응답 시간 (계획 7)" 절, `app/scripts/build_index.py`의 `verify` | 성립 | 없음. 단 지금 색인(2,840장)에 대해서다. API로 새로 등록하는 도면에는 출처 메타데이터가 붙지 않는다 |
+| 결과표에 채널별·분류·탐지별로 기준선(YOLO 포함)과 새 모델 수치가 같은 test 분할, 같은 지표 정의(6.2), 95% 구간과 함께 있다. 새 모델이 기준선보다 낮은 채널은 그 사실과 채택 여부의 이유가 적혀 있다. | 이 문서 "측정값 (모델 선택용)" 표와 그 아래 계획 3~7의 절, "지표 정의" 절 | 일부만 성립 | 구조 채널은 채택한 가중치(`gin-cat`)와 기준(학습하지 않은 GIN)을 가를 수 있는 같은 분할의 수치가 없다. "측정값" 표 한 곳에는 텍스트 기록과 계획 7의 기록이 없다 |
+| 탐지는 합성 test의 mAP50·클래스별 AP, 부품표 실평가 AP, 실도면 육안 확인 결과가 보고돼 있고, 표제란·치수 영역의 실도면 정량 수치가 없다는 점이 명시돼 있다. | 이 문서 "측정값" 표의 `dfine-s-r2__*` 기록, "탐지기 선택" 절, "보류" 절, "탐지기 재학습 안정성 (계획 7, 2026-12-06)" 절 | 일부만 성립 | 부품표 실평가 AP가 없다. 부품표 실데이터 100장의 라벨링이 사용자 작업으로 남아 재지 않았다 |
+| 기존 테스트가 통과하고(모델을 모킹하는 테스트는 새 구현에 맞게 수정), 새 임베더·분류 헤드·탐지기·매니페스트 검증·평가 지표 계산에 테스트가 있다. | 이 문서 "E2E와 응답 시간 (계획 7)" 절의 마지막 전체 시험, `app/tests/`, `training/tests/` | 성립 | 없음 |
+| Windows에서 이미지 등록, 텍스트·이미지·DXF 검색, LLM 분석이 한 번씩 실제로 돈다. | 이 문서 "E2E와 응답 시간 (계획 7)" 절 | 일부만 성립 | LLM 분석은 기본 설정으로는 실패했다. 환경 변수 `OLLAMA_MODEL`로 받아 둔 모델을 정한 뒤에야 돌았다 |
+
+**1. 라이선스 표.**
+
+- 앱 의존성과 사용 모델 전부가 표에 있다: **성립하지 않음.** NOTICE.md의 "앱이 쓰는 모델" 표에서 OpenCLIP `ViT-L-14` / `datacomp_xl_s13b_b90k`의 개정과 라이선스, Ollama의 Gemma 4 / Qwen3.5의 개정과 라이선스가 "확인하지 못함"이다. "라이브러리" 표에서 open-clip-torch, sentence-transformers, transformers, torch, torch_geometric, ezdxf, onnxruntime, paddlepaddle·paddleocr·paddlex의 여덟 줄이 "확인하지 못함"이다. ChromaDB, FastAPI 등 나머지 의존성은 표에 없다고 NOTICE.md가 스스로 적는다.
+- AGPL 항목이 없다: **성립.** NOTICE.md가 YOLO 라이브러리(AGPL-3.0)는 앱과 배포물에 없다고 적고, `app/tests/test_no_agpl.py`가 앱의 `.py`와 `requirements.txt`를 검사한다. 이 시험은 마지막 전체 시험에서 통과했다. `app/requirements.txt`에 `ultralytics`와 `yolo`라는 글자가 없는 것을 직접 봤다.
+- 비상업 항목이 없다: **확인하지 못함.** 라이선스를 모르는 항목이 위와 같이 남아 있다. NOTICE.md의 "리랭커의 MS MARCO 단서"는 MS MARCO 약관(비상업 연구용 데이터)이 그것으로 학습한 가중치에 어디까지 미치는지를 닫지 못했다고 적는다.
+- DINOv3 약관 표기: **성립.** DINOv3는 채택하지 않아 앱에 없다. 평가에 쓴 것으로 NOTICE.md의 "평가에만 쓰고 배포물에 없는 것" 표와 이 문서 "쓴 패키지와 가중치" 절에 "DINOv3 License (Meta 자체 약관)"로 적혀 있다.
+
+**2. 색인의 출처.**
+
+- 모든 레코드가 매니페스트에 있다: **성립.** `build_index.py`의 `verify`는 이미지 컬렉션의 id 집합과 레코드 저장소의 id 집합이 같은지, 이미지 컬렉션의 각 id가 `manifest_path`로 고른 매니페스트 행에 1:1로 대응하는지, 같은 `manifest_path`가 둘 이상인지를 본다. 색인 직후와 E2E 뒤 두 번 모두 검증 문제 0건이었다.
+- 출처와 라이선스가 적혀 있다: **성립.** 같은 `verify`가 각 id에 `license`가 있고 비지 않았는지, `source`와 `license`가 매니페스트 행과 같은지를 본다. E2E 3번 단계도 텍스트 질의 열 개의 상위 5건에서 `source`와 `license`를 확인했다.
+- 단서: 색인은 매니페스트 전체가 아니라 `synth` train·val 2,340장과 `archive_tm` train·val 3,801장 가운데 500장 표본이다. API로 새로 등록하는 도면에는 출처 메타데이터가 붙지 않는다(`scripts/e2e_check.py`의 3번 단계 주석). 사용자가 도면을 등록하면 색인에 매니페스트 밖의 레코드가 생기고, 이 기준은 그 레코드에는 걸리지 않는다.
+
+**3. 결과표.**
+
+- 이미지 채널: **성립.** 설계는 DINOv3를 새 모델로 적었고 OpenCLIP을 유지했다. 기준선 OpenCLIP과 후보 DINOv3 네 구성이 같은 유형 제외 분할(질의 160)에서 같은 지표(P@5, mAP@10)와 95% 구간으로 있다. DINOv3가 낮았다는 사실과 채택하지 않은 이유가 "이미지 인코더 선택" 절에 있다.
+- 텍스트 채널: **성립.** 기준선 e5-small(과 ms-marco 리랭커)과 새 모델 arctic(과 bge-reranker-v2-m3)이 같은 HUPD 질의 128개에서 nDCG@10, P@5, RR@10과 95% 구간으로 있다("텍스트 벤치마크", "텍스트 임베딩 선택", "리랭커와 질의 확장" 절). arctic이 몇 카테고리에서 e5-small보다 낮은 것도 적혀 있다. 단 이 수치는 특허 글에서 잰 것이고 도면의 OCR 글에서 잰 것이 아니다.
+- 구조 채널: **일부만 성립.** 채택한 `gin-cat`의 수치는 표준 분할(P@5 1.000)과 형제 찾기(학습에 든 유형, P@5 1.000)뿐이다. 기준인 학습하지 않은 GIN도 표준 분할에서 1.000이라 이 분할은 둘을 가르지 못한다. 형제 찾기는 `gin-cat`이 질의의 유형을 보고 학습한 구성이라 공정한 비교가 아니다. 본 적 없는 유형에서 채택한 가중치의 값은 없다("채널 가중치 (계획 7)" 절). 그래서 채택한 가중치가 기준보다 낮은지는 **확인하지 못함**이다. 수치는 합성 데이터만이다.
+- 분류: **성립.** 기준선 YOLOv8s-cls와 새 선형 헤드가 같은 `synth` test 260장에서 Top-1, Top-5와 95% 구간으로 있다. 셋 다 1.000인 천장값이라 어느 쪽이 나은지는 말할 수 없다고 "이미지 인코더 선택" 절이 적는다.
+- 탐지: **성립.** 기준선 YOLOv8s와 채택한 D-FINE S가 `synth_layout` test 240장과 `synth_layout_ood` 400장에서 같은 지표와 95% 구간으로 있다. 분포 밖 세트에서 부품표 AP가 YOLO보다 0.166 낮다는 것과 비열등 규칙으로 채택한 이유가 "탐지기 선택" 절에 있다.
+- 결과표 한 곳: **성립하지 않음.** "측정값 (모델 선택용)" 표에는 텍스트(HUPD) 기록과 계획 7의 기록(`gin-cat__synth`, `gin-cat__synth-sib`, `gin__synth-sib`, `dfine-s-r2-s0__*`, `dfine-s-r2-s1__*`)이 없다. 이 수치들은 각 절에만 있다.
+
+**4. 탐지 보고.**
+
+- 합성 test의 mAP50·클래스별 AP: **성립.** `dfine-s-r2__synth_layout`과 `dfine-s-r2__synth_layout_ood` 기록에 `map50`과 클래스별 `ap50_*`, `ap_*`가 구간과 함께 있다.
+- 부품표 실평가 AP: **성립하지 않음.** "보류" 절이 부품표 실데이터 100장의 라벨링이 사용자 작업으로 남아 재지 않았다고 적는다.
+- 실도면 육안 확인: **성립.** "탐지기 선택" 절의 "실제 그림 육안 확인"이 `archive_tm` 쪽 24장을 본 결과를 적는다. 부품 목록 표가 있는 3장을 하나도 잡지 못했다.
+- 표제란·치수 영역의 실도면 정량 수치가 없다는 명시: **성립.** "보류" 절이 "표제란, 치수 영역, 부품표 어느 것도 실제 도면에서 잰 수치가 없다"고 적는다.
+- 단서: 앱의 탐지기는 계획 4의 채택본이다. 같은 설정으로 다시 학습했을 때 결과가 유지되지 않았다("탐지기 재학습 안정성 (계획 7, 2026-12-06)" 절).
+
+**5. 시험.**
+
+- 기존 시험 통과: **성립.** 마지막 전체 시험에서 앱 685개, `training` 933개가 통과했고 실패와 오류가 0이다. 브랜치 시작점 `1b4b900`부터 지운 시험 파일은 없다(`git diff --stat --diff-filter=D 1b4b900..HEAD -- 01_CAD/app/tests 01_CAD/training/tests`가 비어 있다).
+- 새 구현의 시험이 있다: **성립.** 파일과 시험 함수 이름으로 확인했다. 시험의 충분함은 판단하지 않았다.
+  - 새 임베더: `app/tests/test_embeddings.py`(arctic의 접두어와 개정), `training/tests/test_eval_text_models.py`.
+  - 분류 헤드: `app/tests/test_classifier.py`(`classify_embedding`), `training/tests/test_eval_heads.py`.
+  - 탐지기: `app/tests/test_detector.py`(D-FINE S, ONNX Runtime), `training/tests/test_eval_onnx_detect.py`, `test_eval_detr_finetune.py`, `test_eval_detr_export.py`.
+  - 매니페스트 검증: `training/tests/test_manifest.py`(`validate_manifest`), `test_build_manifest.py`.
+  - 평가 지표 계산: `training/tests/test_eval_metrics.py`.
+  - 그 밖에 구조 채널 `app/tests/test_gnn.py`, 리랭커 `app/tests/test_reranker.py`, 색인 `app/tests/test_build_index.py`, E2E 판정 `app/tests/test_e2e_check.py`가 있다.
+
+**6. Windows 실행.**
+
+- 이미지 등록: **성립.** E2E 2번 단계.
+- 텍스트·이미지·DXF 검색: **성립.** E2E 3~5번 단계. DXF 검색은 벡터 검색이 돌았고, 질의 DXF의 프로파일 재정렬은 빈 프로파일로 돌았다(아래 "남은 한계와 후속").
+- LLM 분석: **일부만 성립.** 기본 설정의 자동 선택은 받아 두지 않은 `qwen3.5:4b`를 골라 실패했다. `OLLAMA_MODEL=qwen3.5:9b-q4_K_M`로 정한 재실행에서 200과 답 2,632자를 받았다.
+- 단서: E2E는 `TestClient`로 같은 프로세스 안에서 API를 불렀다. HTTP 서버(`run_api.py`)는 띄워서 상태 확인 하나만 봤다. 이 PC 한 대에서 한 번 돌린 것이다.
+
+### 남은 한계와 후속 (계획 7)
+
+이 절은 적기만 한다. 아래 항목은 이 계획에서 고치지 않았다.
+
+**해당 없음으로 닫은 것.**
+
+- 관문 G2는 승인돼 옛 임베딩 재생성 스크립트 넷을 지웠다. 남은 스크립트가 없다.
+- 과제 3이 사용자에게 넘긴 앱 시험 실패는 과제 9까지에서 모두 없어졌다. 마지막 전체 시험의 앱 실패는 0이다.
+
+**계획을 쓸 때 확인하지 못한 것 가운데 남은 것.**
+
+- 실제 도면과 실제 DXF. 이 계획의 수치는 합성 도면과 특허 글에서 나왔다. `archive_tm`은 색인에 넣었지만 정답이 없어 수치를 내지 못한다.
+- Docker 빌드, 프론트엔드(`web/`), GPU 없는 환경에서의 동작. arctic과 bge-reranker의 CPU 속도. GPU 없는 환경에서 만든 색인과 섞어 쓸 때의 임베딩 차이.
+- 과제 11이 지운 스크립트를 저장소 밖에서 누가 쓰는지. 저장소 안의 참조만 봤다.
+
+**결정 23에서 건드리지 않은 것.**
+
+- `web/`의 버전 문자열.
+- pydantic `class Config` 경고. 마지막 앱 시험의 경고 9건 가운데 1건이다.
+- Docker 파일. `app/docker-compose.yml`이 옛 모델 경로와 옛 가중치를 환경 변수로 정해 v6 기본값을 덮는다. `app/README.md`의 "알려진 한계"에 있는 그대로다.
+- 유사 도면 알림의 점수 정규화. DXF 없이 등록한 도면은 점수가 0.81을 넘지 못해 문턱 0.85에 닿지 않는다("채널 가중치 (계획 7)" 절의 한계, 합성 데이터만으로 정한 가중치에서 나온 값).
+- `app/README.md` 맨 아래의 "MIT License" 문구. 저장소 루트의 `LICENSE`(All rights reserved, 열람 목적 공개)와 어긋난다. 저장소 주인이 정할 일이다. 결정 23의 괄호 "LICENSE 파일이 없다"는 `01_CAD` 안만 본 것이고, 파일은 저장소 루트에 있다.
+
+**결정 30의 옛 말뭉치용 스크립트.** `app/scripts/`의 `evaluate_search.py`, `register_new_datasets.py`, `incremental_register.py`, `migrate_to_sqlite.py`는 지금도 있고 고치지 않았다. `app/README.md`의 "후속"에 있다.
+
+**실행하면서 드러난 것.**
+
+- LLM 모델 자동 선택. `app/config/settings.py`의 `_auto_select_ollama_model()`(10~51줄)은 선호 목록을 설치된 이름과 글자 그대로 견주므로 `qwen3.5:9b-q4_K_M`처럼 꼬리표가 붙은 이름을 알아보지 못한다. 맞는 것이 없으면 목록의 맨 끝을 돌려주고, 그 모델이 받아져 있지 않으면 LLM 호출이 200에 `[오류] …` 글을 돌려준다. `OLLAMA_MODEL`로 정하면 돈다. 이 함수는 이 브랜치에서 바뀌지 않았다.
+- DXF 검색의 프로파일 재정렬. `app/core/dxf_reranker.py`의 `extract_dxf_profile`(26줄)이 `DXFGraphBuilder.parse_dxf`가 돌려준 `EntityInfo` 객체에 `.get`을 부르고(38·40줄), 넓은 `except`(58~60줄)가 DEBUG 로그만 남기고 빈 프로파일을 돌려준다. 그래서 질의 DXF의 프로파일은 늘 비어 있다. `parse_dxf`는 브랜치 시작점 `1b4b900`에서도 `EntityInfo` 목록을 돌려줬고, 이 파일은 이 브랜치에서 바뀌지 않았다(`git diff --stat 1b4b900..HEAD -- 01_CAD/app/core/dxf_reranker.py`가 비어 있다). 구조 채널의 벡터 검색은 돌고 E2E 5번은 통과했다.
+- 색인 범위와 OCR. `archive_tm`은 3,801장 가운데 500장 표본이다. OCR은 CPU에서 돌고(GPU판 paddle은 Windows Smart App Control이 막았다) `enable_mkldnn=False`다. "색인 (계획 7)" 절에 있다.
+- 탐지기 재학습은 결과가 유지되지 않았고 앱은 계획 4의 채택본을 그대로 쓴다. "탐지기 재학습 안정성 (계획 7, 2026-12-06)" 절에 있다.
+- OCR 빠른 모드는 `lang`이 무엇이든 한국어 인식 모델을 쓴다. 색인은 빠른 모드, API 등록은 기본 모드다(`app/README.md`의 "알려진 한계").
+- 설치. `paddlex` 때문에 PyYAML이 6.0.2이고 `pip check`가 `kubernetes … requires PyYAML>=6.0.3` 한 줄을 낸다(`app/README.md`의 "알려진 한계").
+- `app/scripts/preload_models.py`는 내려받기 단계마다 예외를 잡아 경고만 출력하고(38~39, 49~50, 60~61, 81~82줄), 끝에서 `sys.exit(0)`으로 끝난다(111줄). 내려받기가 실패해도 종료 코드는 0이다. 이 스크립트와 Docker 빌드는 실행으로 확인하지 못했다.
+- `app/scripts/evaluate_ocr_accuracy.py`의 `--det-model` 기본값이 옛 경로 `./models/yolo_det_best.pt`다(305줄, `app/README.md`의 "후속"에 있다).
+- E2E는 도면 한 장으로 한 번 돌린 것이다. 기능이 도는지를 본 것이고 품질을 잰 것이 아니다. LLM 답의 내용은 평가하지 않았다.
+- 등록 API는 올린 파일의 사본을 `data/sample_drawings/`에 남기고(`core/pipeline.py` 517~519줄) 삭제 API는 그 사본을 지우지 않는다(`delete_drawing`, 1112줄부터).
