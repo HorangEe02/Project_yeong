@@ -125,20 +125,14 @@ class DrawingPipeline:
         # YOLO-cls 분류기 (모델 경로가 있으면 초기화)
         self._classifier: DrawingClassifier | None = None
         if yolo_cls_model and Path(yolo_cls_model).exists():
-            try:
-                self._classifier = DrawingClassifier(
-                    model_path=yolo_cls_model,
-                    confidence_threshold=yolo_cls_confidence,
-                    device=yolo_cls_device,
-                    expected_sha256=yolo_cls_sha256,
-                    embedder=self._image_embedder,
-                )
-                logger.info(f"YOLO-cls 분류기 설정 완료: {yolo_cls_model}")
-            except ValueError:
-                raise
-            except Exception as e:
-                logger.warning(f"YOLO-cls 분류기 초기화 실패 (비활성): {e}")
-                self._classifier = None
+            self._classifier = DrawingClassifier(
+                model_path=yolo_cls_model,
+                confidence_threshold=yolo_cls_confidence,
+                device=yolo_cls_device,
+                expected_sha256=yolo_cls_sha256,
+                embedder=self._image_embedder,
+            )
+            logger.info(f"YOLO-cls 분류기 설정 완료: {yolo_cls_model}")
         else:
             if yolo_cls_model:
                 logger.warning(f"YOLO-cls 모델 파일 없음 (비활성): {yolo_cls_model}")
@@ -163,20 +157,14 @@ class DrawingPipeline:
         # YOLO-det 탐지기 (모델 경로가 있으면 초기화)
         self._detector: DrawingDetector | None = None
         if yolo_det_model and Path(yolo_det_model).exists():
-            try:
-                self._detector = DrawingDetector(
-                    model_path=yolo_det_model,
-                    confidence_threshold=yolo_det_confidence,
-                    iou_threshold=yolo_det_iou,
-                    device=yolo_det_device,
-                    expected_sha256=yolo_det_sha256,
-                )
-                logger.info(f"YOLO-det 탐지기 설정 완료: {yolo_det_model}")
-            except ValueError:
-                raise
-            except Exception as e:
-                logger.warning(f"YOLO-det 탐지기 초기화 실패 (비활성): {e}")
-                self._detector = None
+            self._detector = DrawingDetector(
+                model_path=yolo_det_model,
+                confidence_threshold=yolo_det_confidence,
+                iou_threshold=yolo_det_iou,
+                device=yolo_det_device,
+                expected_sha256=yolo_det_sha256,
+            )
+            logger.info(f"YOLO-det 탐지기 설정 완료: {yolo_det_model}")
         else:
             if yolo_det_model:
                 logger.warning(f"YOLO-det 모델 파일 없음 (비활성): {yolo_det_model}")
@@ -184,20 +172,14 @@ class DrawingPipeline:
         # GNN 구조 임베더 (DXF 구조 유사도 검색)
         self._gnn_embedder: GNNEmbedder | None = None
         if gnn_model and Path(gnn_model).exists():
-            try:
-                self._gnn_embedder = GNNEmbedder(
-                    model_path=gnn_model,
-                    embedding_dim=gnn_embedding_dim,
-                    device=gnn_device,
-                    k_neighbors=gnn_k_neighbors,
-                    expected_sha256=gnn_sha256,
-                )
-                logger.info(f"GNN 임베더 설정 완료: {gnn_model}")
-            except (ValueError, RuntimeError):
-                raise
-            except Exception as e:
-                logger.warning(f"GNN 임베더 초기화 실패 (비활성): {e}")
-                self._gnn_embedder = None
+            self._gnn_embedder = GNNEmbedder(
+                model_path=gnn_model,
+                embedding_dim=gnn_embedding_dim,
+                device=gnn_device,
+                k_neighbors=gnn_k_neighbors,
+                expected_sha256=gnn_sha256,
+            )
+            logger.info(f"GNN 임베더 설정 완료: {gnn_model}")
         else:
             if gnn_model:
                 logger.warning(f"GNN 모델 파일 없음 (비활성): {gnn_model}")

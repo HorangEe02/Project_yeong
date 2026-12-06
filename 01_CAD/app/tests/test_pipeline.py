@@ -5,6 +5,7 @@ DrawingPipeline 통합 테스트
 """
 
 import json
+import zipfile
 import pytest
 import numpy as np
 from pathlib import Path
@@ -857,6 +858,61 @@ def test_pipeline_expected_uses_effective_revisions(tmp_path):
         "model": "intfloat/multilingual-e5-small", "revision": "override-rev", "dim": 384,
     }
     assert expected["image"]["revision"] == "datacomp_xl_s13b_b90k+clip_ft.pt"
+
+
+# ─────────────────────────────────────────────
+# 모델 파일이 있는데 읽기 실패 → 그 예외가 올라간다 / 파일 없음 → 그 기능만 꺼진다
+# ─────────────────────────────────────────────
+
+_COMPONENTS = [
+    ("DrawingClassifier", "yolo_cls_model"),
+    ("DrawingDetector", "yolo_det_model"),
+    ("GNNEmbedder", "gnn_model"),
+]
+
+
+def _build_pipeline(tmp_path, **kwargs):
+    with patch("core.pipeline.DrawingOCR"), \
+         patch("core.pipeline.ImageEmbedder"), \
+         patch("core.pipeline.TextEmbedder"), \
+         patch("core.pipeline.VectorStore"), \
+         patch("core.pipeline.DrawingLLM"):
+        return DrawingPipeline(
+            upload_dir=str(tmp_path / "uploads"),
+            vector_store_dir=str(tmp_path / "vs"),
+            **kwargs,
+        )
+
+
+@pytest.mark.parametrize("cls_name,path_arg", _COMPONENTS)
+@pytest.mark.parametrize("error", [
+    ValueError("sha256 불일치"),
+    zipfile.BadZipFile("잘린 파일"),
+])
+def test_pipeline_raises_when_existing_model_fails_to_load(tmp_path, cls_name, path_arg, error):
+    model_file = tmp_path / "model.bin"
+    model_file.write_bytes(b"x")
+    with patch(f"core.pipeline.{cls_name}", side_effect=error):
+        with pytest.raises(type(error)) as exc_info:
+            _build_pipeline(tmp_path, **{path_arg: str(model_file)})
+    assert exc_info.value is error
+
+
+def test_pipeline_disables_components_when_model_files_missing(tmp_path):
+    with patch("core.pipeline.DrawingClassifier") as cls, \
+         patch("core.pipeline.DrawingDetector") as det, \
+         patch("core.pipeline.GNNEmbedder") as gnn:
+        pipeline = _build_pipeline(
+            tmp_path,
+            yolo_cls_model=str(tmp_path / "missing_cls.npz"),
+            yolo_det_model=str(tmp_path / "missing_det.onnx"),
+            gnn_model=str(tmp_path / "missing_gnn.pt"),
+        )
+    for mock_cls in (cls, det, gnn):
+        mock_cls.assert_not_called()
+    assert pipeline._classifier is None
+    assert pipeline._detector is None
+    assert pipeline._gnn_embedder is None
 
 
 # ─────────────────────────────────────────────
