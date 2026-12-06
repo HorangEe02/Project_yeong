@@ -105,6 +105,47 @@ def test_run_one_untrained(tiny, tmp_path):
     assert not np.allclose(e0.emb, e1.emb)
 
 
+CKPT_KEYS = {"arch", "in_channels", "hidden_channels", "out_channels", "num_layers", "k_neighbors",
+             "exclude_layers", "layer_hash", "seed", "holdout", "epochs"}
+
+
+def test_run_one_category_label(tiny, tmp_path):
+    index, rows, graphs = tiny
+    out = gt.run_one(index, rows, graphs, "gin", "none", 0, tmp_path / "o", CFG, label="category")
+    log = json.loads((out / "train_log.json").read_text(encoding="utf-8"))
+    cats = sorted({r.category for r in rows if r.split == "train"})
+    assert cats == ["flanges", "gears", "shafts"]
+    assert log["checkpoint_config"]["label"] == "category" and log["label"] == "category"
+    assert log["families_trained"] == cats and log["n_train"] == 20
+    assert load_embeddings(out / "emb.npz").meta["label"] == "category"
+
+
+def test_run_one_family_checkpoint_keys_unchanged(tiny, tmp_path):
+    index, rows, graphs = tiny
+    out = gt.run_one(index, rows, graphs, "gin", "none", 0, tmp_path / "o", CFG)
+    log = json.loads((out / "train_log.json").read_text(encoding="utf-8"))
+    assert set(log["checkpoint_config"]) == CKPT_KEYS and "label" not in log
+    assert "label" not in load_embeddings(out / "emb.npz").meta
+
+
+def test_main_category_label_writes_cat_dir(tiny, tmp_path, monkeypatch):
+    index, _, _ = tiny
+    monkeypatch.setenv("CAD_DATA_ROOT", str(index.root))
+    assert gt.main(["--arch", "gin", "--label", "category", "--out", str(tmp_path), "--seeds", "0", "--epochs", "2"]) == 0
+    assert (tmp_path / "gin-cat" / "std-s0" / "gnn_encoder.pt").is_file()
+    assert not (tmp_path / "gin").exists()
+
+
+def test_main_category_label_rejects_holdouts_and_untrained(tiny, tmp_path, monkeypatch):
+    index, _, _ = tiny
+    monkeypatch.setenv("CAD_DATA_ROOT", str(index.root))
+    base = ["--arch", "gin", "--label", "category", "--out", str(tmp_path), "--seeds", "0", "--epochs", "1"]
+    with pytest.raises(SystemExit):
+        gt.main(base + ["--holdouts", "a"])
+    with pytest.raises(SystemExit):
+        gt.main(base + ["--untrained"])
+
+
 def test_checkpoint_loads_in_app_embedder(tiny, tmp_path):
     # 앱은 기본 크기(hidden 128, 4층, 256차원)로만 읽는다. 읽기에 실패하면 무작위 초기값이 되어 임베딩이 달라진다.
     index, rows, graphs = tiny

@@ -1,11 +1,12 @@
 """구조 채널 GNN(GIN·GINE) SupCon 학습. 매니페스트 행으로 학습하고 seed를 고정하며 유형을 보류할 수 있다.
 
-학습 행은 split이 train이고 raw_label이 보류 목록(structure.HOLDOUTS)에 없는 행이고, 라벨은 raw_label이다.
+학습 행은 split이 train이고 raw_label이 보류 목록(structure.HOLDOUTS)에 없는 행이고, 라벨은 raw_label(--label category면 category)이다.
 모델 하나마다 out_dir에 gnn_encoder.pt(앱이 읽는 체크포인트), emb.npz(rows 전체의 임베딩), train_log.json을 쓴다.
 
 Usage:
     python -m evalkit.candidates.gnn_train --arch gin --out ROOT [--seeds 0 1 2] [--holdouts none a b]
     python -m evalkit.candidates.gnn_train --arch gin --untrained --out ROOT
+    python -m evalkit.candidates.gnn_train --arch gin --label category --out ROOT   # ROOT/gin-cat, 표준 분할만
 """
 
 import argparse
@@ -252,8 +253,11 @@ def run_dir(root: Path, arch_dir: str, holdout: str, seed: int) -> Path:
 
 
 def run_one(index, rows, graphs, arch: str, holdout: str, seed: int, out_dir: Path,
-            cfg: TrainConfig = TrainConfig(), untrained: bool = False) -> Path:
+            cfg: TrainConfig = TrainConfig(), untrained: bool = False, label: str = "family") -> Path:
     t0 = time.perf_counter()
+    field = {"family": "raw_label", "category": "category"}[label]
+    # family는 키를 더하지 않는다: 옛 체크포인트와 바이트가 같아야 sha256 재현이 남는다
+    extra = {} if label == "family" else {"label": label}
     held = structure.HOLDOUTS[holdout]
     train_idx = [i for i, r in enumerate(rows) if r.split == "train" and r.raw_label not in held]
     if untrained:
@@ -261,7 +265,7 @@ def run_one(index, rows, graphs, arch: str, holdout: str, seed: int, out_dir: Pa
         model = structure.make_encoder(arch, hidden=cfg.hidden, out_dim=cfg.out_dim, num_layers=cfg.num_layers)
         epochs, families, n_train = [], [], 0
     else:
-        labels = [rows[i].raw_label for i in train_idx]
+        labels = [getattr(rows[i], field) for i in train_idx]
         model, epochs = train_encoder([graphs[i] for i in train_idx], labels, arch, seed, cfg)
         families, n_train = sorted(set(labels)), len(train_idx)
     emb = structure.embed_graphs(model, arch, graphs)
@@ -279,14 +283,15 @@ def run_one(index, rows, graphs, arch: str, holdout: str, seed: int, out_dir: Pa
         "seed": seed,
         "holdout": holdout,
         "epochs": len(epochs),
+        **extra,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     ckpt_path = out_dir / "gnn_encoder.pt"
     torch.save({"model_state_dict": model.state_dict(), "config": ckpt_config, "categories": families}, ckpt_path)
     save_embeddings(Embeddings([r.path for r in rows], emb,
-                               {"encoder": arch, "seed": str(seed), "holdout": holdout}), out_dir / "emb.npz")
+                               {"encoder": arch, "seed": str(seed), "holdout": holdout, **extra}), out_dir / "emb.npz")
     log = {
-        "arch": arch, "seed": seed, "holdout": holdout, "untrained": untrained,
+        "arch": arch, "seed": seed, "holdout": holdout, "untrained": untrained, **extra,
         "config": asdict(cfg), "checkpoint_config": ckpt_config,
         "families_trained": families, "n_train": n_train, "epochs": epochs, "seconds": seconds,
         "checkpoint_sha256": hashlib.sha256(ckpt_path.read_bytes()).hexdigest(),
@@ -306,14 +311,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--source", default="synth")
     ap.add_argument("--epochs", type=int, default=TrainConfig.epochs)
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--label", choices=("family", "category"), default="family")
     args = ap.parse_args(argv)
-    if args.untrained:
+    if args.label == "category":
+        if args.untrained or (args.holdouts is not None and args.holdouts != ["none"]):
+            ap.error("--label category는 --untrained 없이 --holdouts none일 때만 쓴다")
+        holdouts = ["none"]
+    elif args.untrained:
         if args.arch != "gin" or (args.holdouts is not None and args.holdouts != ["none"]):
             ap.error("--untrained는 --arch gin, --holdouts none일 때만 쓴다")
         holdouts = ["none"]
     else:
         holdouts = args.holdouts or list(structure.HOLDOUTS)
-    arch_dir = "gin-untrained" if args.untrained else args.arch
+    arch_dir = "gin-untrained" if args.untrained else args.arch + ("-cat" if args.label == "category" else "")
     jobs = [(seed, h, run_dir(args.out, arch_dir, h, seed)) for seed in args.seeds for h in holdouts]
 
     existing = [d for _, _, d in jobs if (d / "emb.npz").exists()]
@@ -330,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
     graphs = structure.load_graphs(index, rows)
     cfg = TrainConfig(epochs=args.epochs)
     for seed, holdout, d in jobs:
-        run_one(index, rows, graphs, args.arch, holdout, seed, d, cfg, untrained=args.untrained)
+        run_one(index, rows, graphs, args.arch, holdout, seed, d, cfg, untrained=args.untrained, label=args.label)
         log = json.loads((d / "train_log.json").read_text(encoding="utf-8"))
         losses = f"{log['epochs'][0]['loss']:.4f} -> {log['epochs'][-1]['loss']:.4f}" if log["epochs"] else "-"
         print(f"{arch_dir}/{d.name}: {log['n_train']}행, loss {losses}, {log['seconds']:.1f}s")
