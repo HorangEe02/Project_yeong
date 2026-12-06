@@ -101,9 +101,15 @@ class TestDocumentTextBuild:
         reranker = CrossEncoderReranker()
         r = _make_result("x", 0.8, "Shafts", "S45C shaft 10mm")
         text = reranker._build_document_text(r)
-        assert "Shafts" in text
         assert "S45C" in text
         assert "x.png" in text
+
+    def test_reranker_document_text_has_no_category(self):
+        reranker = CrossEncoderReranker()
+        r = _make_result("x", 0.8, "Shafts", "S45C shaft 10mm")
+        text = reranker._build_document_text(r)
+        assert "Shafts" not in text
+        assert text == "S45C shaft 10mm x.png"
 
     def test_empty_metadata(self):
         reranker = CrossEncoderReranker()
