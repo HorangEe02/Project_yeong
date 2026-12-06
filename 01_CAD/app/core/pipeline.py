@@ -90,6 +90,7 @@ class DrawingPipeline:
         gnn_weight: float = 0.0,
         gnn_device: str = "",
         gnn_k_neighbors: int = 8,
+        gnn_sha256: str = "",
         reranker_enabled: bool = False,
         reranker_model: str = "BAAI/bge-reranker-v2-m3",
         reranker_weight: float = 0.7,
@@ -188,8 +189,11 @@ class DrawingPipeline:
                     embedding_dim=gnn_embedding_dim,
                     device=gnn_device,
                     k_neighbors=gnn_k_neighbors,
+                    expected_sha256=gnn_sha256,
                 )
                 logger.info(f"GNN 임베더 설정 완료: {gnn_model}")
+            except (ValueError, RuntimeError):
+                raise
             except Exception as e:
                 logger.warning(f"GNN 임베더 초기화 실패 (비활성): {e}")
                 self._gnn_embedder = None
@@ -609,7 +613,8 @@ class DrawingPipeline:
         if effective_dxf_path and self._gnn_embedder:
             try:
                 gnn_embedding = self._gnn_embedder.embed_dxf(effective_dxf_path)
-                logger.info("GNN 구조 임베딩 생성 완료")
+                if gnn_embedding is not None:
+                    logger.info("GNN 구조 임베딩 생성 완료")
             except Exception as e:
                 logger.warning(f"GNN 임베딩 실패 (계속 진행): {e}")
 
@@ -940,6 +945,8 @@ class DrawingPipeline:
             gnn_embedding = self._gnn_embedder.embed_dxf(dxf_path)
         except Exception as e:
             logger.error(f"DXF 임베딩 실패: {e}")
+            return []
+        if gnn_embedding is None:
             return []
 
         where_filter = {"category": category} if category else None

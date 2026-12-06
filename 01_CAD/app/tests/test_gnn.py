@@ -266,12 +266,6 @@ class TestGNNEmbedder:
         from core.gnn import GINEncoder, GNNEmbedder
         return GINEncoder, GNNEmbedder
 
-    def test_lazy_loading(self):
-        """모델이 첫 호출 전까지 로드되지 않는지 확인"""
-        _, GNNEmbedder = self._get_classes()
-        embedder = GNNEmbedder(model_path="nonexistent.pt")
-        assert embedder._model is None
-
     @patch("torch.cuda.is_available", return_value=False)
     @patch("torch.backends.mps.is_available", return_value=False)
     def test_cpu_fallback(self, mock_mps, mock_cuda):
@@ -310,13 +304,6 @@ class TestGNNEmbedder:
         result = embedder.embed_dxf("test.dxf")
         assert isinstance(result, np.ndarray)
         assert result.shape == (64,)
-
-    def test_model_not_found_warning(self):
-        """모델 파일 없을 때 경고 후 랜덤 초기화"""
-        _, GNNEmbedder = self._get_classes()
-        embedder = GNNEmbedder(model_path="does_not_exist.pt", embedding_dim=64)
-        embedder._init_model()
-        assert embedder._model is not None  # 랜덤 초기화로 생성됨
 
 
 class TestDXFParsing:
@@ -403,3 +390,136 @@ def test_layer_feature_same_across_hash_seeds():
     outs = {subprocess.run([sys.executable, "-c", code], cwd=app_dir, check=True, capture_output=True, text=True,
                            env={**os.environ, "PYTHONHASHSEED": seed}).stdout.strip() for seed in ("1", "2", "3")}
     assert outs == {"0.25"}
+
+
+# ─────────────────────────────────────────────
+# 체크포인트 계약 (그래프 정책·읽기 실패)
+# ─────────────────────────────────────────────
+
+_CKPT_CONFIG = {
+    "arch": "gin", "in_channels": NODE_FEATURE_DIM, "hidden_channels": 128, "out_channels": 256,
+    "num_layers": 4, "k_neighbors": 8, "exclude_layers": ["SHEET"], "layer_hash": "crc32",
+    "seed": 0, "holdout": "none", "epochs": 1, "label": "category",
+}
+
+
+def _write_dxf(path, lines):
+    """lines: (layer, 길이) 목록. 선마다 y를 달리해 겹치지 않게 둔다."""
+    import ezdxf
+    doc = ezdxf.new()
+    msp = doc.modelspace()
+    for i, (layer, length) in enumerate(lines):
+        msp.add_line((0, i), (length, i), dxfattribs={"layer": layer})
+    doc.saveas(path)
+    return path
+
+
+def _write_ckpt(path, state_dict=None, **config):
+    from core.gnn import GINEncoder
+    state = GINEncoder().state_dict() if state_dict is None else state_dict
+    torch.save({"model_state_dict": state, "config": {**_CKPT_CONFIG, **config}, "categories": ["a"]}, path)
+    return path
+
+
+def _mixed_dxf(tmp_path):
+    return _write_dxf(tmp_path / "mixed.dxf", [("PART", 10)] * 3 + [("SHEET", 10)] * 2 + [("sheet", 10)] * 2)
+
+
+def test_builder_excludes_layers_case_insensitive(tmp_path):
+    dxf = _mixed_dxf(tmp_path)
+    assert len(DXFGraphBuilder(exclude_layers=("SHEET",)).parse_dxf(dxf)) == 3
+    assert len(DXFGraphBuilder().parse_dxf(dxf)) == 7
+
+
+def test_builder_excludes_before_truncation(tmp_path):
+    dxf = _write_dxf(tmp_path / "t.dxf", [("SHEET", 100)] * 5 + [("PART", 1)] * 3)
+    kept = DXFGraphBuilder(max_nodes=3, exclude_layers=("SHEET",)).parse_dxf(dxf)
+    assert [e.layer for e in kept] == ["PART"] * 3
+
+
+def test_embedder_reads_exclude_layers_from_checkpoint(tmp_path):
+    from core.gnn import GNNEmbedder
+    embedder = GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt")), device="cpu")
+    assert len(embedder._graph_builder.parse_dxf(_mixed_dxf(tmp_path))) == 3
+
+
+def test_embedder_rejects_checkpoint_without_config(tmp_path):
+    from core.gnn import GINEncoder, GNNEmbedder
+    path = tmp_path / "g.pt"
+    torch.save({"model_state_dict": GINEncoder().state_dict()}, path)
+    with pytest.raises(ValueError):
+        GNNEmbedder(model_path=str(path), device="cpu")
+
+
+def test_embedder_rejects_k_mismatch(tmp_path):
+    from core.gnn import GNNEmbedder
+    with pytest.raises(ValueError):
+        GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt", k_neighbors=7)), device="cpu", k_neighbors=8)
+
+
+def test_embedder_rejects_dim_mismatch(tmp_path):
+    from core.gnn import GNNEmbedder
+    with pytest.raises(ValueError):
+        GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt", out_channels=128)), device="cpu", embedding_dim=256)
+
+
+def test_embedder_rejects_non_gin_arch(tmp_path):
+    from core.gnn import GNNEmbedder
+    with pytest.raises(ValueError):
+        GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt", arch="gine")), device="cpu")
+
+
+def test_embedder_rejects_sha_mismatch(tmp_path):
+    from core.gnn import GNNEmbedder
+    with pytest.raises(ValueError):
+        GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt")), device="cpu", expected_sha256="0" * 64)
+
+
+def test_embedder_load_failure_raises_not_random_init(tmp_path):
+    from core.gnn import GINEncoder, GNNEmbedder
+    state = {f"renamed.{k}": v for k, v in GINEncoder().state_dict().items()}
+    embedder = None
+    with pytest.raises(RuntimeError):
+        embedder = GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt", state_dict=state)), device="cpu")
+    assert embedder is None
+
+
+def test_embedder_missing_path_raises(tmp_path):
+    from core.gnn import GNNEmbedder
+    with pytest.raises(FileNotFoundError):
+        GNNEmbedder(model_path=str(tmp_path / "없는" / "파일.pt"), device="cpu")
+    assert GNNEmbedder(model_path="", device="cpu").checkpoint_sha256 == ""
+
+
+def test_embedder_loads_in_constructor(tmp_path):
+    from core.gnn import GNNEmbedder
+    embedder = GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt")), device="cpu")
+    assert embedder._model is not None
+    assert embedder.checkpoint_sha256
+
+
+def test_embedder_exposes_checkpoint_sha256(tmp_path):
+    import hashlib
+    from core.gnn import GNNEmbedder
+    path = _write_ckpt(tmp_path / "g.pt")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert GNNEmbedder(model_path=str(path), device="cpu").checkpoint_sha256 == digest
+    # 기대값은 대문자로 줘도 맞는다
+    assert GNNEmbedder(model_path=str(path), device="cpu", expected_sha256=digest.upper()).checkpoint_sha256 == digest
+
+
+def test_embed_dxf_returns_none_when_no_entities(tmp_path):
+    from core.gnn import GNNEmbedder
+    embedder = GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt")), device="cpu")
+    assert embedder.embed_dxf(_write_dxf(tmp_path / "sheet.dxf", [("SHEET", 10)] * 3)) is None
+    assert embedder.embed_dxf(_write_dxf(tmp_path / "empty.dxf", [])) is None
+
+
+def test_embed_dxf_batch_none_per_item(tmp_path):
+    from core.gnn import GNNEmbedder
+    embedder = GNNEmbedder(model_path=str(_write_ckpt(tmp_path / "g.pt")), device="cpu")
+    part = _write_dxf(tmp_path / "part.dxf", [("PART", 10)] * 3)
+    sheet = _write_dxf(tmp_path / "sheet.dxf", [("SHEET", 10)] * 3)
+    out = embedder.embed_dxf_batch([part, sheet, tmp_path / "missing.dxf"])
+    assert out[0].shape == (256,) and out[1] is None and out[2] is None
+    assert np.allclose(out[0], embedder.embed_dxf(part), atol=1e-5)
