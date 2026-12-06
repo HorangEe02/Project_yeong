@@ -25,6 +25,37 @@
 | kaggle | 2.2.5 |
 | CUDA (`torch.cuda.is_available()`) | True (CUDA 12.4) |
 
+### 계획 7: OCR 설치 (2026-12-06)
+
+- `pip install "paddlepaddle>=3.0,<4" "paddleocr>=3.0,<4"`로 paddlepaddle 3.3.1(CPU 빌드), paddleocr 3.8.0, paddlex 3.8.0, opencv-contrib-python 4.10.0.84를 포함한 새 패키지 26개를 설치했다. Smart App Control은 막지 않았다.
+- 기존 패키지 중 바뀐 것은 PyYAML 하나다(6.0.4 → 6.0.2). paddlex 3.0~3.8이 모두 `PyYAML==6.0.2`를 고정하기 때문이고, 사용자가 2026-12-06에 이 내림을 승인했다. 설치 전후 `pip freeze`를 견주면 지워진 줄은 `PyYAML==6.0.4` 하나이고 더해진 줄은 27개다.
+- `pip check`는 `kubernetes 37.0.3 has requirement PyYAML>=6.0.3, but you have pyyaml 6.0.2.` 한 줄을 낸다. kubernetes는 chromadb의 전이 의존성이고, 앱이 쓰는 chromadb 로컬 클라이언트는 kubernetes를 import하지 않으므로 앱에는 영향이 없다.
+- 한 프로세스에서 `torch.zeros(1).cuda()`, `paddle.utils.run_check()`, `import cv2`를 차례로 돌렸고 오류 없이 끝났다(paddle은 CPU에서 돈다).
+- `01_CAD/app/requirements.txt`의 핀을 `paddlepaddle>=3.3.0,<4.0.0`, `paddleocr>=3.8.0,<4.0.0`, `opencv-contrib-python>=4.10.0,<5.0.0`, `ezdxf>=0.18.0,<1.0.0`으로 맞췄다.
+
+OCR 모델(모두 `https://huggingface.co/PaddlePaddle/<이름>`에서 받았고, 라이선스는 apache-2.0, 형식은 json·yml·`inference.pdiparams`):
+
+| 모델 | 쓰는 모드 | 크기(바이트) | 저장소 sha |
+|---|---|---|---|
+| PP-OCRv5_server_det | 기본 | 88,356,628 | ca867c897ecbca8873081573a802ad70d499cb94 |
+| korean_PP-OCRv5_mobile_rec | 기본, 빠른 | 13,894,248 | c02ecaf1f22bfd1c618cce154fd19185b47e663a |
+| PP-LCNet_x1_0_doc_ori | 기본 | 6,870,359 | d3b95a6dff5fe8a94f2748e12b61cb26818a0df8 |
+| UVDoc | 기본 | 32,253,154 | 16c3f0ea9c2f0c6a57e24160f7eeaa7574613fa3 |
+| PP-LCNet_x1_0_textline_ori | 기본 | 6,856,668 | cd237a44b0e359d4fe38310a416203cf7403faa5 |
+| PP-OCRv5_mobile_det | 빠른 | 4,944,306 | 0d63e78e2b680928f6b1747d76a08db6e645efb7 |
+
+- 빠른 모드가 한국어 인식 모델을 쓰도록 고쳤다. paddleocr 3.x는 모델 이름을 하나라도 받으면 `lang`을 버린다. 빠른 모드는 검출 모델 이름만 주었기 때문에 인식 모델이 파이프라인 기본값 PP-OCRv6_medium_rec로 떨어졌고, 이 모델의 문자 사전에는 한글이 없다. 이제 인식 모델도 `korean_PP-OCRv5_mobile_rec`로 이름을 준다. PP-OCRv6_medium_rec는 받지 않았다.
+- 캐시 폴더 `~/.paddlex/official_models`에는 위 여섯 폴더만 있다. 파일마다 크기가 Hugging Face 목록과 같다. 각 폴더의 hf 메타데이터에 적힌 sha도 위 표와 같다. `inference.pdiparams`의 첫 바이트는 여섯 개 모두 `0x00`이다(pickle 표지 `0x80`이 아니다). `*.pdparams`, `*.pkl`, `*.pt`, `*.bin`, `*.msgpack` 파일은 없다.
+- `DrawingOCR(lang="korean", fast_mode=True).extract()`는 synth 도면(`images/synth/adapter/adapter_00000.png`)에서 paddle 3.3.1 CPU의 oneDNN 실행기 오류로 멈춘다: `NotImplementedError: (Unimplemented) ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]`. 앱 코드는 고치지 않고 사용자 결정으로 넘겼다.
+- 같은 도면에 같은 모델을 쓰고 `PaddleOCR(..., enable_mkldnn=False)`만 더하면 두 모드 모두 돈다. 빠른 모드는 10.3초에 16줄을, 기본 모드는 104.8초에 16줄을 읽었다(둘 다 CPU, 예측 시간만 잰 값). 기본 모드 앞 200자는 `0100 / 00IØ / 090 / 58 / PART NAME / ADAPTER / MATERIAL / SCALE / SCM440 / 1:1 / DRAWING NO / DATE / SYN-ADA-00000 / 2020-02-25 / SYNTHETIC DRAWING / SHEET 1/1`이다.
+
+앱 시험(`01_CAD/app`, `python -m pytest`):
+
+- 과제 3 전: 17 failed, 439 passed, 9 warnings, 19 errors.
+- 과제 3 뒤: 577 passed, 9 warnings(실패 0, 오류 0). 경고 9개의 출처는 starlette testclient 1개, ezdxf의 pyparsing 7개, pydantic `class Config` 1개다. paddle에서 새로 생긴 경고는 없다.
+- 시험에서 고친 것은 두 곳이다. `tests/test_api.py`의 fixture를 `app.dependency_overrides[get_pipeline]`로 바꿨다. 또 mock 파이프라인에 `_llm.model` 문자열을 주었다(`StatsResponse.ollama_model`은 str이어야 한다).
+- 뒤 과제로 넘긴 실패는 없다.
+
 ## 테스트 기준선 (v5.6)
 
 날짜: 2026-12-04. 위치: `01_CAD/app`.
