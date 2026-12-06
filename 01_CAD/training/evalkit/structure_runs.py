@@ -20,7 +20,9 @@ MODELS: dict[str, str] = {
     "gin-untrained": "GIN 4층 256차원 (학습 안 함, 무작위 초기값)",
     "gin": "GIN 4층 256차원 (SupCon, 합성 DXF)",
     "gine": "GINE 4층 256차원 (엣지 특징 3개, SupCon, 합성 DXF)",
+    "gin-cat": "GIN 4층 256차원 (SupCon, 카테고리 라벨, 합성 DXF)",
 }
+KINDS: tuple[str, ...] = ("std", "lfo", "sib")
 SOURCE = "synth"
 METRICS = ("p_at_5", "ap_at_10")
 
@@ -74,29 +76,36 @@ def _load(root: Path, arch_dir: str, holdout: str, seed: int, seen: dict[Path, f
     return e
 
 
-def build_records(index, root: Path, arch_dir: str, *, date: str,
-                  seeds: tuple[int, ...] = SEEDS) -> tuple[RunRecord, RunRecord]:
+def _record(index, root: Path, arch_dir: str, kind: str, *, date: str,
+            seeds: tuple[int, ...] = SEEDS) -> RunRecord:
+    """kind: std(표준 분할), lfo(유형 보류 벌로 채점), sib(표준 폴더의 임베딩을 유형 제외 구성으로 채점)."""
     model = MODELS[arch_dir]
     untrained = arch_dir == "gin-untrained"
     notes = "합성 데이터만, SHEET 레이어 제외, seed 3개 평균"
     common = {"arch": arch_dir, "exclude_layers": ["SHEET"], "layer_hash": "crc32"}
-    out = []
-    for lfo in (False, True):
-        seen: dict[Path, float] = {}
-        runs = []
-        for s in seeds:
-            nm = f"{arch_dir}-s{s}"
-            if not lfo:
-                runs.append(evaluate_retrieval(index, SOURCE, _load(root, arch_dir, "none", s, seen), name=nm,
-                                               model=model, config={}, notes=notes, date=date))
-            else:
-                folds = {k: _load(root, arch_dir, "none" if untrained else k, s, seen) for k in ("a", "b")}
-                runs.append(heldout_record(index, SOURCE, folds, name=nm, model=model, notes=notes, date=date))
-        out.append(seed_mean(
-            runs, seeds=list(seeds), name=f"{arch_dir}__synth{'-lfo' if lfo else ''}", model=model,
-            notes=notes + ((", 학습 없음" if untrained else ", 질의의 유형은 학습에서도 뺌") if lfo else ""),
-            extra=common | {"train_seconds": sum(seen.values())}))
-    return out[0], out[1]
+    if arch_dir == "gin-cat":
+        common["label"] = "category"
+    seen: dict[Path, float] = {}
+    runs = []
+    for s in seeds:
+        nm = f"{arch_dir}-s{s}"
+        if kind == "lfo":
+            folds = {k: _load(root, arch_dir, "none" if untrained else k, s, seen) for k in ("a", "b")}
+            runs.append(heldout_record(index, SOURCE, folds, name=nm, model=model, notes=notes, date=date))
+        else:
+            runs.append(evaluate_retrieval(index, SOURCE, _load(root, arch_dir, "none", s, seen), name=nm,
+                                           model=model, config={}, notes=notes, date=date,
+                                           leave_family_out=kind == "sib"))
+    suffix = {"std": "", "lfo": ", 학습 없음" if untrained else ", 질의의 유형은 학습에서도 뺌",
+              "sib": ", 표준 모델의 임베딩을 유형 제외 구성으로 채점(질의의 유형은 학습에 있음)"}[kind]
+    return seed_mean(runs, seeds=list(seeds), name=f"{arch_dir}__synth{'' if kind == 'std' else '-' + kind}",
+                     model=model, notes=notes + suffix, extra=common | {"train_seconds": sum(seen.values())})
+
+
+def build_records(index, root: Path, arch_dir: str, *, date: str,
+                  seeds: tuple[int, ...] = SEEDS) -> tuple[RunRecord, RunRecord]:
+    return (_record(index, root, arch_dir, "std", date=date, seeds=seeds),
+            _record(index, root, arch_dir, "lfo", date=date, seeds=seeds))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -106,8 +115,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arch", choices=list(MODELS), required=True)
     ap.add_argument("--runs-dir", type=Path, default=RUNS_DIR)
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--kinds", nargs="+", choices=KINDS, default=["std", "lfo"])
     args = ap.parse_args(argv)
-    records = build_records(ManifestIndex.load(), args.root, args.arch, date=datetime.date.today().isoformat())
+    index, date = ManifestIndex.load(), datetime.date.today().isoformat()
+    records = [_record(index, args.root, args.arch, k, date=date) for k in args.kinds]
     exist = [r.name for r in records if (args.runs_dir / f"{r.name}.json").exists()]
     if exist and not args.overwrite:
         print("record exists: " + ", ".join(exist), file=sys.stderr)

@@ -155,6 +155,38 @@ def test_build_records_names_missing_file(tmp_path):
         sr.build_records(idx, tmp_path / "gnn", "gin", date=D)
 
 
+def test_record_sib_uses_only_standard_folders(tmp_path):
+    idx = _index(tmp_path / "data")
+    _write_runs(idx, tmp_path / "gnn", "gin", ("none",))
+    sib = sr._record(idx, tmp_path / "gnn", "gin", "sib", date=D)
+    plain = evaluate_retrieval(idx, "synth", _emb(idx, frozenset(SIB)), name="x", model="m", config={}, notes="",
+                               date=D, leave_family_out=True)
+    assert sib.name == "gin__synth-sib" and sib.ids == plain.ids
+    assert set(sib.config["per_seed"]) == {"0", "1", "2"} and sib.config["train_seconds"] == 6.0
+    # 표준 폴더의 seed 1은 질의가 전부 gear 축이라 0점, 나머지는 형제 축이라 만점
+    assert [sib.config["per_seed"][s]["p_at_5"] for s in "012"] == pytest.approx([1.0, 0.0, 1.0])
+    assert sib.notes.endswith("(질의의 유형은 학습에 있음)")
+
+
+def test_record_sib_equals_lfo_for_untrained(tmp_path):
+    idx = _index(tmp_path / "data")
+    _write_runs(idx, tmp_path / "gnn", "gin-untrained", ("none",))
+    sib = sr._record(idx, tmp_path / "gnn", "gin-untrained", "sib", date=D)
+    lfo = sr._record(idx, tmp_path / "gnn", "gin-untrained", "lfo", date=D)
+    assert sib.name == "gin-untrained__synth-sib" and sib.notes != lfo.notes
+    assert sib.ids == lfo.ids and sib.per_item == lfo.per_item and sib.summary == lfo.summary
+    assert sib.config["per_seed"] == lfo.config["per_seed"]
+
+
+def test_main_kinds_sib_writes_one_record(tmp_path, monkeypatch):
+    idx = _index(tmp_path / "data")
+    _write_runs(idx, tmp_path / "gnn", "gin", ("none",))
+    monkeypatch.setenv("CAD_DATA_ROOT", str(idx.root))
+    runs = tmp_path / "runs"
+    assert sr.main(["--root", str(tmp_path / "gnn"), "--arch", "gin", "--runs-dir", str(runs), "--kinds", "sib"]) == 0
+    assert sorted(p.name for p in runs.iterdir()) == ["gin__synth-sib.json"]
+
+
 def test_cli_writes_two_records(tmp_path, monkeypatch, capsys):
     idx = _index(tmp_path / "data")
     _write_runs(idx, tmp_path / "gnn", "gin", ("none", "a", "b"))

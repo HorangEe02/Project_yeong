@@ -5,6 +5,7 @@ import torch
 from torch_geometric.data import Batch, Data
 
 from cadset.manifest import ManifestError, ManifestIndex, ManifestRow
+from cadset.taxonomy import SYNTH_FAMILIES, category_for
 from evalkit import structure as st
 from tests.eval_fixtures import make_synth_index
 
@@ -129,3 +130,10 @@ def test_holdouts_cover_two_family_categories():
     assert not st.HOLDOUTS["a"] & st.HOLDOUTS["b"]
     assert st.HOLDOUTS["a"] | st.HOLDOUTS["b"] == {
         "adapter", "flange", "bracket", "bracket_mount", "shaft", "shaft_assembly", "valve", "valve_body"}
+
+
+def test_holdout_folds_make_family_category_one_to_one():
+    # 보류 벌에서는 남은 유형 하나가 카테고리 하나라, 카테고리 라벨로 다시 학습해도 유형 라벨 학습과 같아진다
+    for k in ("a", "b"):
+        kept = [f for f in SYNTH_FAMILIES if f not in st.HOLDOUTS[k]]
+        assert len(kept) == 9 and len({category_for("synth", f) for f in kept}) == 9
