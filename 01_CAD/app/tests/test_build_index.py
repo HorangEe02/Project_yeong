@@ -68,6 +68,7 @@ def test_load_rows_rejects_missing_license(tmp_path, field):
 
 @pytest.mark.parametrize("path", [
     "images/synth/MiSUMi/a.png", "images/synth/grabcad_x/a.png", "images/synth/a/nsk_6204.png",
+    "images/synth/PartCommunity/a.png",
 ])
 def test_load_rows_rejects_banned_marker(tmp_path, path):
     csv_path = _write_manifest(tmp_path, [_row(path)])

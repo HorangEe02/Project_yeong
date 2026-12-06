@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-BANNED_MARKERS = ("misumi", "grabcad", "nsk")
+BANNED_MARKERS = ("misumi", "grabcad", "partcommunity", "nsk")
 UNLABELED = "unlabeled"
 PROGRESS_EVERY = 100
 
