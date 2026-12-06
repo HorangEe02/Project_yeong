@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from scripts.build_index import (
-    build, indexed_paths, load_rows, main, require_components, row_metadata, verify,
+    build, indexed_paths, limit_per_source, load_rows, main, require_components, row_metadata, verify,
 )
 
 HEADER = ["path", "source", "source_id", "source_url", "license", "raw_label",
@@ -351,3 +351,76 @@ def test_time_only_stops_at_two_empty_synth_ocr(tmp_path, monkeypatch, n_empty, 
 
     assert rc == want_rc
     assert ("synth OCR 글이 빈 도면" in capsys.readouterr().out) is bool(want_rc)
+
+
+# ─────────────────────────────────────────────
+# --source-limit
+# ─────────────────────────────────────────────
+
+SYNTH5 = [_row(f"images/synth/a/a_{i}.png") for i in range(5)]
+ARCHIVE20 = [_row(f"images/archive_tm/b/b_{i:02d}.png", source="archive_tm", category="", license="PD")
+             for i in range(20)]
+
+
+def test_limit_per_source_is_deterministic_sample():
+    import random
+
+    rows = [r for pair in zip(ARCHIVE20[:5], SYNTH5) for r in pair] + ARCHIVE20[5:]
+    got = limit_per_source(rows, {"archive_tm": 7})
+    assert [r for r in got if r["source"] == "synth"] == SYNTH5
+    assert sum(r["source"] == "archive_tm" for r in got) == 7
+    assert limit_per_source(rows, {"archive_tm": 7}) == got
+    assert got == [r for r in rows if r in got]
+
+    shuffled = rows[:]
+    random.Random(1).shuffle(shuffled)
+    assert {r["path"] for r in limit_per_source(shuffled, {"archive_tm": 7})} == {r["path"] for r in got}
+
+
+def test_limit_per_source_keeps_all_when_fewer():
+    rows = SYNTH5 + ARCHIVE20
+    assert limit_per_source(rows, {"archive_tm": 20}) == rows
+    assert limit_per_source(rows, {"archive_tm": 50}) == rows
+    assert limit_per_source(rows, {}) == rows
+
+
+def test_limit_per_source_is_not_a_head_cut():
+    got = {r["path"] for r in limit_per_source(ARCHIVE20, {"archive_tm": 7})}
+    head = {r["path"] for r in sorted(ARCHIVE20, key=lambda r: r["path"])[:7]}
+    assert len(got) == 7 and got != head
+
+
+def test_source_limit_argument_reaches_build_and_verify(tmp_path):
+    data_root = tmp_path / "datasets"
+    _write_manifest(data_root, SYNTH5 + ARCHIVE20)
+    args = ["--data-root", str(data_root), "--sources", "synth", "archive_tm", "--splits", "train",
+            "--source-limit", "archive_tm=3"]
+    pipeline = MagicMock()
+    pipeline._vector_store.image_metadata.return_value = {}
+    pipeline.get_all_records.return_value = []
+    checked = []
+
+    def fake_check(_pipeline, rows, **kw):
+        checked.extend(rows)
+        return []
+
+    with patch("core.dependencies.make_pipeline", return_value=pipeline),          patch("scripts.build_index._check", side_effect=fake_check):
+        assert main(args) == 0
+        assert main(args + ["--verify"]) == 0
+
+    built = {c.kwargs["extra_metadata"]["manifest_path"] for c in pipeline.register_drawing.call_args_list}
+    assert len(built) == 8
+    assert sum("archive_tm" in p for p in built) == 3
+    assert built == {r["path"] for r in checked}
+
+
+@pytest.mark.parametrize("value", ["archive_tm", "archive_tm=abc", "archive_tm=0", "archive_tm=-1", "nope=3"])
+def test_source_limit_rejects_bad_value(tmp_path, value):
+    data_root = tmp_path / "datasets"
+    _write_manifest(data_root, SYNTH5 + ARCHIVE20)
+    with patch("core.dependencies.make_pipeline") as make:
+        with pytest.raises(SystemExit) as exc:
+            main(["--data-root", str(data_root), "--sources", "synth", "archive_tm", "--splits", "train",
+                  "--source-limit", value, "--verify"])
+    assert exc.value.code == 2
+    make.assert_not_called()
