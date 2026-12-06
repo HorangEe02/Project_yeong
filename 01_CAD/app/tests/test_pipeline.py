@@ -175,49 +175,10 @@ class TestGetStats:
 
 
 class TestBuildRichText:
-    """텍스트 보강 테스트"""
+    """텍스트 채널은 OCR 글만 색인한다"""
 
-    def test_build_rich_text_full(self, mock_pipeline):
-        """OCR + 카테고리 + 키워드 보강"""
-        mock_pipeline._category_keywords = {
-            "Shafts": "shaft 샤프트 축 precision ground",
-        }
-        result = mock_pipeline._build_rich_text("SUS304 Ø50mm", "Shafts")
-        assert "SUS304 Ø50mm" in result
-        assert "Shafts" in result
-        assert "shaft 샤프트" in result
-
-    def test_build_rich_text_no_keywords(self, mock_pipeline):
-        """키워드 없는 카테고리"""
-        mock_pipeline._category_keywords = {}
-        result = mock_pipeline._build_rich_text("test ocr", "Unknown")
-        assert "test ocr" in result
-        assert "Unknown" in result
-
-    def test_build_rich_text_no_category(self, mock_pipeline):
-        """카테고리 없음"""
-        mock_pipeline._category_keywords = {"Shafts": "shaft"}
-        result = mock_pipeline._build_rich_text("test ocr", "")
-        assert result == "test ocr"
-
-    def test_build_rich_text_empty(self, mock_pipeline):
-        """OCR + 카테고리 모두 없음"""
-        mock_pipeline._category_keywords = {}
-        result = mock_pipeline._build_rich_text("", "")
-        assert result == ""
-
-    def test_build_rich_text_underscore_to_space(self, mock_pipeline):
-        """카테고리명 언더스코어 → 공백 변환"""
-        mock_pipeline._category_keywords = {}
-        result = mock_pipeline._build_rich_text("", "Bearings_with_Holder")
-        assert "Bearings with Holder" in result
-
-    def test_build_rich_text_ocr_truncated(self, mock_pipeline):
-        """OCR 텍스트 500자 제한"""
-        mock_pipeline._category_keywords = {}
-        long_ocr = "A" * 600
-        result = mock_pipeline._build_rich_text(long_ocr, "")
-        assert len(result) == 500
+    def test_rich_text_is_ocr_only(self, mock_pipeline):
+        assert mock_pipeline._build_rich_text(" M5 bolt \n") == "M5 bolt"
 
 
 class TestSearchWithCategory:
@@ -225,9 +186,6 @@ class TestSearchWithCategory:
 
     def test_search_by_text_with_category(self, mock_pipeline):
         """텍스트 검색 + 카테고리 필터"""
-        mock_pipeline._category_keywords = {
-            "Gears": "gear 기어 spur helical",
-        }
         from core.vector_store import SearchResult
         mock_pipeline._vector_store.hybrid_search.return_value = [
             SearchResult(
@@ -244,25 +202,23 @@ class TestSearchWithCategory:
 
     def test_search_by_text_no_category(self, mock_pipeline):
         """텍스트 검색 카테고리 미지정 → 필터 없음"""
-        mock_pipeline._category_keywords = {}
         mock_pipeline._vector_store.hybrid_search.return_value = []
         mock_pipeline.search_by_text("test query")
 
         call_kwargs = mock_pipeline._vector_store.hybrid_search.call_args[1]
         assert call_kwargs["where_filter"] is None
 
-    def test_search_by_text_expands_query(self, mock_pipeline):
-        """텍스트 검색 시 카테고리 키워드로 쿼리 확장"""
-        mock_pipeline._category_keywords = {
-            "Gears": "gear 기어 spur helical",
-        }
+    def test_search_by_text_does_not_append_keywords(self, mock_pipeline):
+        """카테고리는 필터로만 쓰이고 질의 글에는 붙지 않는다"""
+        mock_pipeline._category_keywords = {"shafts": "shaft 샤프트 축"}
         mock_pipeline._vector_store.hybrid_search.return_value = []
-        mock_pipeline.search_by_text("도면 검색", category="Gears")
+        mock_pipeline.search_by_text("도면 검색", category="shafts")
 
-        # text_embedder.embed에 확장된 쿼리가 전달되었는지 확인
+        from core.ko_en_dict import expand_query
         embed_call = mock_pipeline._text_embedder.embed.call_args[0][0]
-        assert "gear 기어" in embed_call
-        assert "도면 검색" in embed_call
+        assert embed_call == expand_query("도면 검색")
+        call_kwargs = mock_pipeline._vector_store.hybrid_search.call_args[1]
+        assert call_kwargs["where_filter"] == {"category": "shafts"}
 
     def test_search_by_image_with_manual_category(self, mock_pipeline):
         """이미지 검색 + 수동 카테고리 필터"""
@@ -457,21 +413,41 @@ def test_pipeline_passes_text_model_settings(tmp_path):
 
 
 class TestRegisterWithRichText:
-    """등록 시 보강 텍스트 사용 테스트"""
+    """등록 시 텍스트 채널은 OCR 글만 쓴다"""
 
-    def test_register_uses_rich_text(self, mock_pipeline, sample_image):
-        """등록 시 _build_rich_text가 사용되는지 확인"""
-        mock_pipeline._category_keywords = {
-            "Gears": "gear 기어 spur helical",
-        }
-        record = mock_pipeline.register_drawing(
-            sample_image, category="Gears", use_llm=False,
+    def test_register_text_embedding_has_no_category(self, mock_pipeline, sample_image):
+        mock_pipeline._category_keywords = {"Gears": "gear 기어 spur helical"}
+        mock_pipeline.register_drawing(sample_image, category="Gears", use_llm=False)
+
+        text = mock_pipeline._text_embedder.embed_passage.call_args[0][0]
+        assert text == "SUS304 Ø50mm"
+        assert "Gears" not in text
+        assert "gear" not in text
+
+    @pytest.mark.parametrize("empty", ["", "   \n"])
+    def test_register_skips_text_embedding_when_ocr_empty(
+        self, mock_pipeline, sample_image, empty
+    ):
+        mock_pipeline._ocr.extract.return_value = MagicMock(
+            full_text=empty, part_numbers=[], dimensions=[], materials=["SUS"],
         )
+        mock_pipeline.register_drawing(sample_image, category="Gears", use_llm=False)
 
-        # TextEmbedder.embed_passage가 보강된 텍스트로 호출되었는지 확인
-        call_args = mock_pipeline._text_embedder.embed_passage.call_args[0][0]
-        assert "gear 기어" in call_args
-        assert "Gears" in call_args
+        mock_pipeline._text_embedder.embed_passage.assert_not_called()
+        kwargs = mock_pipeline._vector_store.add_drawing.call_args[1]
+        assert kwargs["text_embedding"] is None
+
+    @pytest.mark.parametrize("category", ["Shafts", "bearing_UCP", ""])
+    def test_register_does_not_infer_material_from_category(
+        self, mock_pipeline, sample_image, category
+    ):
+        mock_pipeline._ocr.extract.return_value = MagicMock(
+            full_text="plain text", part_numbers=[], dimensions=[], materials=[],
+        )
+        record = mock_pipeline.register_drawing(
+            sample_image, category=category, use_llm=False,
+        )
+        assert record.materials == []
 
 
 # ─────────────────────────────────────────────

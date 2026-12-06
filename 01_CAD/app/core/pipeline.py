@@ -30,105 +30,6 @@ from core.dxf_renderer import DXFRenderer
 from core.reranker import CrossEncoderReranker
 from core.record_store import RecordStore
 
-# ─────────────────────────────────────────────
-# 카테고리 → 대표 재질 매핑 (C-1 전략)
-# ─────────────────────────────────────────────
-# YOLO-cls 분류 결과(93.87% 정확도)를 기반으로
-# OCR에서 재질을 추출하지 못한 경우 대표 재질을 추론한다.
-# 값은 리스트이며, 첫 번째가 가장 대표적인 재질이다.
-CATEGORY_MATERIAL_MAP: dict[str, list[str]] = {
-    # ── 샤프트/축 ──
-    "Shafts": ["S45C", "SUS304"],
-    "Rotary_Shafts": ["S45C", "SUJ2"],
-    "Rods": ["S45C", "SUS304"],
-    # ── 베어링 계열 ──
-    "Bearings_with_Holder": ["SUJ2"],
-    "bearing_UCP": ["FC250", "SUJ2"],
-    "bearing_UCF": ["FC250", "SUJ2"],
-    "bearing_UCFC": ["FC250", "SUJ2"],
-    "bearing_UCFL": ["FC250", "SUJ2"],
-    "bearing_UCFS": ["FC250", "SUJ2"],
-    "bearing_UCT": ["FC250", "SUJ2"],
-    "bearing_UKP": ["FC250", "SUJ2"],
-    "bearing_UKFC": ["FC250", "SUJ2"],
-    "bearing_UKFL": ["FC250", "SUJ2"],
-    "bearing_UKFS": ["FC250", "SUJ2"],
-    "bearing_UKT": ["FC250", "SUJ2"],
-    "bearing_H_ADAPTER": ["S45C"],
-    "bearing_SN플러머블록": ["FC250", "SUJ2"],
-    "bearing_TAKEUP": ["FC250", "SUJ2"],
-    # ── 기어/전동 ──
-    "Gears": ["S45C", "SCM415", "MC Nylon"],
-    "Timing_Pulleys": ["S45C", "A5052"],
-    "Sprockets_and_Chains": ["S45C", "SUS304"],
-    "Flat_Belts_and_Round_Belts": ["Urethane", "Rubber"],
-    # ── 리니어 모션 ──
-    "Ball_Screws": ["SUS304", "SCM415"],
-    "Ball_Splines": ["SUJ2", "SUS304"],
-    "Linear_Bushings": ["SUJ2"],
-    "Linear_Guides": ["SUS440C", "SUJ2"],
-    "Slide_Rails": ["SUS304", "SPCC"],
-    "Slide_Screws": ["SUS304"],
-    # ── 체결/나사 ──
-    "Screws": ["SCM435", "SUS304"],
-    "Bolts_and_Nuts": ["SCM435", "SUS304"],
-    "Washers": ["SUS304", "SPCC"],
-    # ── 알루미늄 프레임 ──
-    "Aluminum_Frames": ["A6063-T5"],
-    "Brackets": ["A5052", "SPCC"],
-    "Angles": ["A6063", "SS400"],
-    "Ribs_and_Angle_Plates": ["SS400", "A5052"],
-    # ── 위치결정/핀 ──
-    "Locating_Pins": ["SUJ2", "SUS420J2"],
-    "Locating_and_Guide_Components": ["SUJ2", "SUS304"],
-    "Hinge_Pins": ["SUS304", "S45C"],
-    "Plungers": ["SUS304", "S45C"],
-    # ── 포스트/컬럼 ──
-    "Posts": ["S45C", "SUS304"],
-    "Set_Collars": ["S45C", "SUS304"],
-    "Holders_for_Shaft": ["S45C", "A5052"],
-    # ── 공압/실린더 ──
-    "Cylinders": ["A6063", "SUS304"],
-    "Manifolds": ["A5052", "SUS304"],
-    "Fitting_and_Nozzles": ["SUS304", "Brass"],
-    "Pipes_Fitting_Valves": ["SUS304", "SUS316"],
-    "Pipe_Frames": ["SS400", "STKM"],
-    # ── 스프링 ──
-    "Springs": ["SWP-A", "SUS304-WPB"],
-    # ── 수지/우레탄 ──
-    "Urethanes": ["Urethane"],
-    "Resin_Plates": ["POM", "MC Nylon"],
-    # ── 컨베이어/스테이지 ──
-    "Conveyors": ["A5052", "SUS304"],
-    "Stages": ["A5052", "SUS304"],
-    # ── 자동차 ──
-    "Wheels": ["A6061-T6"],
-    "Tires": ["Rubber"],
-    "Suspension": ["S50C", "SUP"],
-    "Brakes": ["FC250", "SUS304"],
-    "Powertrain": ["SCM420", "S45C"],
-    "Clutches": ["S45C", "SCM415"],
-    "Pistons": ["AC8A", "A4032"],
-    "Differential": ["SCM420"],
-    "Turbocharger": ["Inconel", "SUS310S"],
-    "Flanges": ["SS400", "SUS304"],
-    "Housing": ["FC250", "ADC12"],
-    "Airbag_Module": ["PA66", "SUS304"],
-    # ── 기타 ──
-    "Couplings": ["S45C", "A5052"],
-    "Rollers": ["SUS304", "S45C"],
-    "Casters": ["SUS304", "Rubber"],
-    "Pulls": ["A5052", "SUS304"],
-    "Levers": ["S45C", "SUS304"],
-    "Clamps": ["S45C", "SUS304"],
-    "Cover_Panels": ["SPCC", "A5052"],
-    "Antivibration": ["Rubber", "Urethane"],
-    "Simplified_Adjustment_Units": ["A5052"],
-    "Actuator": ["A6063", "SUS304"],
-    "Sanitary_Vacuum_Tanks": ["SUS316L"],
-}
-
-
 @dataclass
 class DrawingRecord:
     """등록된 도면 레코드"""
@@ -376,30 +277,9 @@ class DrawingPipeline:
     # 텍스트 보강
     # ─────────────────────────────────────────────
 
-    def _build_rich_text(self, ocr_text: str, category: str) -> str:
-        """임베딩용 보강 텍스트 생성 (OCR + 카테고리명 + 카테고리 키워드).
-
-        카테고리 키워드(category_keywords.json)를 병합하여
-        E5 텍스트 임베딩의 시맨틱 커버리지를 높인다.
-
-        Args:
-            ocr_text: OCR 추출 텍스트
-            category: 카테고리 식별자 (예: "Shafts", "bearing_UCP")
-
-        Returns:
-            보강된 텍스트 문자열
-        """
-        parts: list[str] = []
-        if ocr_text:
-            parts.append(ocr_text[:500])
-        if category:
-            # 언더스코어를 공백으로 변환해 자연어화
-            parts.append(category.replace("_", " "))
-        # 카테고리 키워드 추가 (한영 혼합 시맨틱 키워드)
-        kw = self._category_keywords.get(category, "")
-        if kw:
-            parts.append(kw)
-        return " ".join(parts).strip()
+    def _build_rich_text(self, ocr_text: str) -> str:
+        """임베딩용 텍스트 생성 (OCR 글의 양끝 공백만 뗀다)."""
+        return ocr_text.strip()
 
     # ─────────────────────────────────────────────
     # Phase 4: LLM 분석 컨텍스트 빌더
@@ -712,17 +592,8 @@ class DrawingPipeline:
                 ocr_result.part_numbers = filename_parts
                 logger.info(f"파일명 기반 부품번호 보충 (pipeline): {filename_parts}")
 
-        # 2.9. 카테고리 기반 재질 추론 (OCR에서 재질 미검출 시)
-        if not ocr_result.materials and category:
-            inferred = CATEGORY_MATERIAL_MAP.get(category, [])
-            if inferred:
-                ocr_result.materials = list(inferred)
-                logger.info(
-                    f"카테고리 기반 재질 추론: {category} → {inferred}"
-                )
-
-        # 4. 텍스트 임베딩 (OCR 텍스트 + 카테고리 + 키워드, passage용)
-        text_for_embedding = self._build_rich_text(ocr_result.full_text, category)
+        # 4. 텍스트 임베딩 (OCR 텍스트만, passage용)
+        text_for_embedding = self._build_rich_text(ocr_result.full_text)
         text_embedding = None
         if text_for_embedding:
             try:
@@ -924,10 +795,7 @@ class DrawingPipeline:
         # CLIP 텍스트 임베딩 (이미지 공간 — 확장된 쿼리 사용)
         clip_text_embedding = self._image_embedder.embed_text(expanded_query)
 
-        # 텍스트 임베딩 (카테고리 키워드 추가 병합)
-        if category and category in self._category_keywords:
-            kw = self._category_keywords[category]
-            expanded_query = f"{expanded_query} {kw}"
+        # 텍스트 임베딩
         text_embedding = self._text_embedder.embed(expanded_query)
 
         # 카테고리 필터 구성

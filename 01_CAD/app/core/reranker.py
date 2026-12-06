@@ -92,11 +92,6 @@ class CrossEncoderReranker:
 
         meta = result.metadata or {}
 
-        # 카테고리
-        category = meta.get("category", "")
-        if category:
-            parts.append(category.replace("_", " "))
-
         # OCR 텍스트
         ocr_text = meta.get("ocr_text", "")
         if ocr_text:
