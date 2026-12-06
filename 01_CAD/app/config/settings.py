@@ -87,11 +87,11 @@ class Settings(BaseSettings):
     yolo_cls_device: str = ""  # 쓰지 않음 (선형 헤드는 numpy로 계산)
 
     # === YOLO 객체탐지기 ===
-    yolo_det_model_path: str = "./models/yolo_det_best.pt"
-    yolo_det_confidence_threshold: float = 0.3  # det는 recall 우선 → cls(0.5)보다 낮게
+    yolo_det_model_path: str = "./models/detector.onnx"  # D-FINE S ONNX, 옆에 곁 파일 detector.json
+    yolo_det_confidence_threshold: float = 0.889  # val에서 F1이 1.000인 구간의 아래 끝 (RESULTS.md R4)
     yolo_det_enabled: bool = True
-    yolo_det_device: str = ""  # 빈 문자열이면 자동 선택
-    yolo_det_iou_threshold: float = 0.5  # NMS IoU 임계값
+    yolo_det_device: str = ""  # 쓰지 않음(D-FINE은 NMS가 없고 CPU 실행기만 쓴다)
+    yolo_det_iou_threshold: float = 0.5  # 쓰지 않음(D-FINE은 NMS가 없고 CPU 실행기만 쓴다)
 
     # === Phase 4: LLM 컨텍스트 주입 ===
     llm_context_injection: bool = True       # YOLO/OCR 컨텍스트를 LLM에 주입
@@ -133,7 +133,8 @@ class Settings(BaseSettings):
     # === 보안: 모델 무결성 검증 ===
     # 분류 헤드 openclip-vit-l-14__synth9.npz의 SHA256 (빈 문자열이면 스킵)
     yolo_cls_sha256: str = "4a53a39e4698fb1f8708966e8c6bbfc6569dbea7a9f968a174a39bfcb193d4da"
-    yolo_det_sha256: str = ""   # YOLO-det 모델 SHA256 (빈 문자열이면 스킵)
+    # 탐지 모델 dfine-s__synth_layout-r2/onnx/detector.onnx의 SHA256 (빈 문자열이면 곁 파일 대조만)
+    yolo_det_sha256: str = "240a53e7971ad55769f899a9e90bb236220393563abc82a6130db92e77395e9d"
 
     # === 보안: LLM 레이트 리미팅 ===
     llm_rate_limit_rpm: int = 30   # 분당 최대 LLM 호출 횟수 (0이면 무제한)

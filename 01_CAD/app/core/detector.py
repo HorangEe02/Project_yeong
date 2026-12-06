@@ -1,22 +1,61 @@
 """
-YOLO-det 기반 도면 영역 탐지 모듈
+D-FINE S(ONNX Runtime, CPU) 기반 도면 영역 탐지 모듈
 
 도면 이미지에서 표제란(title_block), 치수 영역(dimension_area), 부품표(parts_table)를
 자동 탐지하여 영역별 OCR 파이프라인의 기반을 제공한다.
+모델 계약은 모델 옆 곁 파일(detector.json)이 적고, 생성자에서 sha256·곁 파일을 대조해
+세션까지 만든다(지연 로딩 없음). 계약이 맞지 않으면 ValueError다.
 
 주요 클래스:
   - DetectedRegion: 단일 탐지 영역 데이터
   - DetectionResult: 전체 탐지 결과
-  - DrawingDetector: YOLO-det 추론 래퍼
+  - DrawingDetector: ONNX 탐지기 추론 래퍼
 """
 
 import hashlib
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+import onnxruntime
 from loguru import logger
 from PIL import Image
+
+INPUT_SIZE = 640
+_MODES = frozenset({"L", "LA", "RGB", "RGBA", "P", "1"})
+_OUTPUTS = ("labels", "boxes", "scores")
+
+
+# 아래 세 함수는 training/evalkit/onnx_detect.py에서 그대로 옮겨 적었다 (앱은 training을 import하지 않는다).
+def to_rgb(img: Image.Image) -> Image.Image:
+    """투명도가 있으면 흰 바탕에 합성해 RGB로 바꾼다. 지원하지 않는 모드는 ValueError."""
+    if img.mode not in _MODES:
+        raise ValueError(f"지원하지 않는 이미지 모드: {img.mode}")
+    if img.mode in ("LA", "RGBA", "P"):  # P는 투명색을 가질 수 있다
+        rgba = img.convert("RGBA")
+        img = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba)
+    return img.convert("RGB")
+
+
+def preprocess_image(img: Image.Image, size: int = INPUT_SIZE) -> np.ndarray:
+    """(3, size, size) float32, RGB, 0~1. 비율을 지키지 않고 늘려 맞춘다. 평균·표준편차 정규화는 없다."""
+    rgb = to_rgb(img).resize((size, size), Image.BILINEAR)
+    return np.ascontiguousarray((np.asarray(rgb, dtype=np.float32) / 255.0).transpose(2, 0, 1))
+
+
+def to_detections(labels: np.ndarray, boxes_xyxy: np.ndarray, scores: np.ndarray, size: tuple[int, int],
+                  classes: tuple[str, ...], *, min_score: float = 0.001, max_det: int = 100) -> list[dict]:
+    """한 이미지분. 상자는 이미지 안으로 자르고, 빈 상자와 min_score 미만은 버리고, 점수 내림차순으로 max_det개."""
+    w, h = size
+    b = np.asarray(boxes_xyxy, dtype=np.float64).reshape(-1, 4)
+    x1, x2 = np.clip(b[:, 0], 0, w), np.clip(b[:, 2], 0, w)
+    y1, y2 = np.clip(b[:, 1], 0, h), np.clip(b[:, 3], 0, h)
+    s = np.clip(np.asarray(scores, dtype=np.float64).reshape(-1), 0.0, 1.0)
+    keep = np.flatnonzero((x2 - x1 > 0) & (y2 - y1 > 0) & (s >= min_score))  # NaN은 비교가 거짓이라 빠진다
+    keep = keep[np.argsort(-s[keep], kind="stable")][:max_det]
+    return [{"category": classes[int(labels[i])], "bbox": [float(x1[i]), float(y1[i]), float(x2[i] - x1[i]), float(y2[i] - y1[i])],
+             "score": float(s[i])} for i in keep]
 
 
 @dataclass
@@ -58,15 +97,10 @@ class DetectionResult:
 
 
 class DrawingDetector:
-    """YOLO-det 기반 도면 영역 탐지기
-
-    DrawingClassifier와 동일한 지연 로딩 패턴을 따른다:
-      - __init__에서 설정만 저장
-      - 첫 번째 detect() 호출 시 _init_model() 실행
-      - GPU OOM 시 CPU 폴백
+    """D-FINE S ONNX 도면 영역 탐지기 (CPUExecutionProvider)
 
     사용법:
-        detector = DrawingDetector("models/yolo_det_best.pt")
+        detector = DrawingDetector("models/detector.onnx")
         result = detector.detect("path/to/drawing.png")
         for region in result.title_blocks:
             print(region.class_name, region.confidence, region.bbox)
@@ -74,29 +108,73 @@ class DrawingDetector:
 
     def __init__(
         self,
-        model_path: str | Path = "./models/yolo_det_best.pt",
-        confidence_threshold: float = 0.3,
+        model_path: str | Path = "./models/detector.onnx",
+        confidence_threshold: float = 0.889,
         iou_threshold: float = 0.5,
         device: str = "",
         expected_sha256: str = "",
     ):
         """
         Args:
-            model_path: YOLO-det 학습 완료 모델 (.pt) 경로
+            model_path: ONNX 모델 경로. 같은 이름의 .json 곁 파일이 옆에 있어야 한다
             confidence_threshold: 이 값 미만의 탐지 결과는 제외
-            iou_threshold: NMS(Non-Maximum Suppression) IoU 임계값
-            device: 연산 디바이스 ("", "cpu", "cuda", "mps"). 빈 문자열이면 자동 선택.
-            expected_sha256: 모델 파일의 기대 SHA256 해시 (빈 문자열이면 검증 스킵)
+            iou_threshold: 쓰지 않음 (D-FINE은 NMS가 없다, 설정 호환용)
+            device: 쓰지 않음 (CPU 실행기만 쓴다, 설정 호환용)
+            expected_sha256: 모델 파일의 기대 SHA256 해시 (빈 문자열이면 곁 파일 대조만 한다)
+
+        Raises:
+            FileNotFoundError: 모델 파일이 없을 때
+            ValueError: sha256·곁 파일·세션 출력이 계약과 다를 때
         """
         self.model_path = Path(model_path)
         self.confidence_threshold = confidence_threshold
         self.iou_threshold = iou_threshold
         self._device = device
         self._expected_sha256 = expected_sha256
-        self._model = None
+
+        if not self.model_path.exists():
+            raise FileNotFoundError(f"탐지 모델 파일 없음: {self.model_path}")
+
+        sidecar = self.model_path.with_suffix(".json")
+        try:
+            meta = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise ValueError(f"탐지 모델 곁 파일 읽기 실패: {sidecar} ({e})") from e
+        if not isinstance(meta, dict):
+            raise ValueError(f"탐지 모델 곁 파일이 객체가 아님: {sidecar}")
+
+        actual = self._verify_model_checksum()
+        if str(meta.get("onnx_sha256", "")).lower() != actual:
+            raise ValueError(
+                f"모델 파일 무결성 검증 실패!\n"
+                f"  경로: {self.model_path}\n"
+                f"  곁 파일 SHA256: {meta.get('onnx_sha256')}\n"
+                f"  실제 SHA256: {actual}"
+            )
+
+        if meta.get("resize") != "stretch":
+            raise ValueError(f"곁 파일의 resize가 stretch가 아님: {meta.get('resize')!r}")
+        if meta.get("mean") is not None or meta.get("std") is not None:
+            raise ValueError("곁 파일에 mean/std가 있음: 이 전처리는 정규화를 하지 않는다")
+        size = meta.get("input_size")
+        if not (isinstance(size, list) and len(size) == 2 and size[0] == size[1]
+                and isinstance(size[0], int) and size[0] > 0):
+            raise ValueError(f"곁 파일의 input_size가 정사각 양의 정수가 아님: {size!r}")
+        classes = meta.get("classes")
+        if not (isinstance(classes, list) and classes and all(isinstance(c, str) for c in classes)):
+            raise ValueError(f"곁 파일의 classes가 비었거나 문자열 목록이 아님: {classes!r}")
+
+        self._input_size = size[0]
+        self._classes = tuple(classes)
+        self._session = onnxruntime.InferenceSession(str(self.model_path), providers=["CPUExecutionProvider"])
+        self._output_names = [o.name for o in self._session.get_outputs()]
+        missing = set(_OUTPUTS) - set(self._output_names)
+        if missing:
+            raise ValueError(f"탐지 모델 출력에 {sorted(missing)} 없음: {self._output_names}")
+        logger.info(f"탐지 모델 로딩 완료: {self.model_path.name} ({len(self._classes)}클래스, CPU)")
 
     # ─────────────────────────────────────────────
-    # 모델 초기화
+    # 무결성 확인
     # ─────────────────────────────────────────────
 
     @staticmethod
@@ -108,17 +186,17 @@ class DrawingDetector:
                 sha256.update(chunk)
         return sha256.hexdigest()
 
-    def _verify_model_checksum(self):
-        """모델 파일의 SHA256 체크섬을 검증한다 (pickle 역직렬화 전 안전 확인).
+    def _verify_model_checksum(self) -> str:
+        """모델 파일의 SHA256을 계산해 expected_sha256(있으면)과 대조하고 실제 값을 돌려준다.
 
         Raises:
             ValueError: 체크섬 불일치 시
         """
-        if not self._expected_sha256:
-            logger.debug("모델 SHA256 체크섬 미설정 → 검증 스킵")
-            return
-
         actual = self.compute_file_sha256(self.model_path)
+        if not self._expected_sha256:
+            logger.debug("모델 SHA256 체크섬 미설정 → 곁 파일 대조만 한다")
+            return actual
+
         if actual != self._expected_sha256.lower():
             raise ValueError(
                 f"모델 파일 무결성 검증 실패!\n"
@@ -128,55 +206,7 @@ class DrawingDetector:
                 f"  → 모델 파일이 변조되었을 수 있습니다. 원본 파일로 교체하세요."
             )
         logger.info(f"모델 SHA256 체크섬 검증 통과: {actual[:16]}...")
-
-    def _init_model(self):
-        """YOLO-det 모델 지연 로딩
-
-        ultralytics는 detect() 최초 호출 시점에만 import/로딩된다.
-        GPU OOM 발생 시 CPU로 자동 폴백한다.
-        """
-        if self._model is not None:
-            return
-
-        if not self.model_path.exists():
-            raise FileNotFoundError(
-                f"YOLO-det 모델 파일 없음: {self.model_path}\n"
-                f"  → python scripts/train_yolo_det.py --data ./data/det_dataset\n"
-                f"  → cp runs/detect/train/weights/best.pt {self.model_path}"
-            )
-
-        # pickle 역직렬화 전 체크섬 검증
-        self._verify_model_checksum()
-
-        try:
-            from ultralytics import YOLO
-
-            logger.info(f"YOLO-det 모델 로딩: {self.model_path}")
-            self._model = YOLO(str(self.model_path), task="detect")
-
-            if self._device:
-                logger.info(f"YOLO-det 디바이스: {self._device}")
-
-            logger.info(
-                f"YOLO-det 모델 로딩 완료 "
-                f"(클래스: {len(self._model.names)}개)"
-            )
-        except ImportError:
-            raise RuntimeError(
-                "ultralytics 미설치: pip install ultralytics>=8.4.0"
-            )
-        except RuntimeError as e:
-            if "out of memory" in str(e).lower() or "CUDA" in str(e):
-                logger.error(
-                    f"GPU 메모리 부족으로 YOLO-det 로딩 실패, CPU로 재시도: {e}"
-                )
-                from ultralytics import YOLO
-
-                self._device = "cpu"
-                self._model = YOLO(str(self.model_path), task="detect")
-                logger.info("YOLO-det 모델 CPU 로딩 완료 (GPU 메모리 부족)")
-            else:
-                raise RuntimeError(f"YOLO-det 모델 로딩 실패: {e}") from e
+        return actual
 
     # ─────────────────────────────────────────────
     # 탐지 추론
@@ -190,84 +220,45 @@ class DrawingDetector:
             image_path: 도면 이미지 파일 경로
 
         Returns:
-            DetectionResult: 탐지된 영역 목록
+            DetectionResult: 탐지된 영역 목록 (추론 실패 시 빈 결과)
 
         Raises:
             FileNotFoundError: 이미지 파일이 없을 때
-            RuntimeError: 모델 로딩 실패 시
         """
-        self._init_model()
-
         image_path = Path(image_path)
         if not image_path.exists():
             raise FileNotFoundError(f"이미지 파일 없음: {image_path}")
 
         try:
-            # Note: YOLO26 end-to-end 모델은 NMS가 내장되어 있어 'iou' 파라미터가
-            # 무시될 수 있음. YOLOv8 모델이나 YOLO26 end2end=False 모드에서만 유효.
-            # 출력 형식(result.boxes.*)은 ultralytics가 통일하므로 호환성 문제 없음.
-            predict_kwargs = {
-                "source": str(image_path),
-                "verbose": False,
-                "conf": self.confidence_threshold,
-                "iou": self.iou_threshold,
+            with Image.open(image_path) as im:
+                img = to_rgb(im)
+            w, h = img.size
+            feed = {
+                "images": preprocess_image(img, self._input_size)[None],
+                "orig_target_sizes": np.array([[w, h]], dtype=np.int64),
             }
-            if self._device:
-                predict_kwargs["device"] = self._device
-
-            results = self._model.predict(**predict_kwargs)
-
-            if not results or len(results) == 0:
-                logger.warning(f"YOLO-det 결과 없음: {image_path.name}")
-                return DetectionResult(model_name=self.model_path.name)
-
-            result = results[0]
-            boxes = result.boxes
-
-            # 이미지 크기 (height, width) → (width, height)
-            orig_h, orig_w = result.orig_shape
-            image_size = (orig_w, orig_h)
+            out = dict(zip(self._output_names, self._session.run(None, feed)))
+            dets = to_detections(
+                out["labels"][0], out["boxes"][0], out["scores"][0], (w, h), self._classes,
+                min_score=self.confidence_threshold, max_det=100,
+            )
 
             regions = []
-            if boxes is not None and len(boxes) > 0:
-                xyxy_arr = boxes.xyxy.cpu().numpy()
-                conf_arr = boxes.conf.cpu().numpy()
-                cls_arr = boxes.cls.cpu().numpy().astype(int)
+            for d in dets:
+                x, y, bw, bh = d["bbox"]
+                x1, y1, x2, y2 = int(x), int(y), int(x + bw), int(y + bh)
+                regions.append(DetectedRegion(
+                    class_name=d["category"],
+                    confidence=round(d["score"], 4),
+                    bbox=(x1, y1, x2, y2),
+                    bbox_normalized=(round(x1 / w, 4), round(y1 / h, 4), round(x2 / w, 4), round(y2 / h, 4)),
+                ))
 
-                for xyxy, conf, cls_idx in zip(xyxy_arr, conf_arr, cls_arr):
-                    x1, y1, x2, y2 = int(xyxy[0]), int(xyxy[1]), int(xyxy[2]), int(xyxy[3])
-                    class_name = self._model.names.get(cls_idx, f"class_{cls_idx}")
+            logger.info(f"영역 탐지 완료: {image_path.name} ({len(regions)}개 영역)")
+            return DetectionResult(regions=regions, image_size=(w, h), model_name=self.model_path.name)
 
-                    # 정규화 좌표
-                    bbox_norm = (
-                        round(x1 / orig_w, 4),
-                        round(y1 / orig_h, 4),
-                        round(x2 / orig_w, 4),
-                        round(y2 / orig_h, 4),
-                    )
-
-                    regions.append(DetectedRegion(
-                        class_name=class_name,
-                        confidence=round(float(conf), 4),
-                        bbox=(x1, y1, x2, y2),
-                        bbox_normalized=bbox_norm,
-                    ))
-
-            logger.info(
-                f"YOLO-det 탐지 완료: {image_path.name} "
-                f"({len(regions)}개 영역)"
-            )
-
-            return DetectionResult(
-                regions=regions,
-                image_size=image_size,
-                model_name=self.model_path.name,
-            )
-
-        except FileNotFoundError:
-            raise
         except Exception as e:
-            logger.error(f"YOLO-det 추론 실패 ({image_path.name}): {e}")
+            logger.error(f"영역 탐지 추론 실패 ({image_path.name}): {e}")
             return DetectionResult(model_name=self.model_path.name)
 
     def detect_batch(
@@ -276,93 +267,23 @@ class DrawingDetector:
         batch_size: int = 16,
     ) -> list[DetectionResult]:
         """
-        여러 도면 이미지를 배치로 탐지한다.
+        여러 도면 이미지를 탐지한다 (입력 순서 유지).
 
         Args:
             image_paths: 이미지 파일 경로 리스트
-            batch_size: 배치 크기
+            batch_size: 쓰지 않음 (호환용, 이미지마다 detect를 부른다)
 
         Returns:
             list[DetectionResult]: 입력 순서에 대응하는 탐지 결과 리스트
         """
-        self._init_model()
-
-        all_results = []
-        total = len(image_paths)
-
-        for i in range(0, total, batch_size):
-            batch_paths = image_paths[i:i + batch_size]
-            batch_str = [str(p) for p in batch_paths]
-
+        results = []
+        for path in image_paths:
             try:
-                predict_kwargs = {
-                    "source": batch_str,
-                    "verbose": False,
-                    "conf": self.confidence_threshold,
-                    "iou": self.iou_threshold,
-                }
-                if self._device:
-                    predict_kwargs["device"] = self._device
-
-                results = self._model.predict(**predict_kwargs)
-
-                for result in results:
-                    boxes = result.boxes
-                    orig_h, orig_w = result.orig_shape
-                    image_size = (orig_w, orig_h)
-
-                    regions = []
-                    if boxes is not None and len(boxes) > 0:
-                        xyxy_arr = boxes.xyxy.cpu().numpy()
-                        conf_arr = boxes.conf.cpu().numpy()
-                        cls_arr = boxes.cls.cpu().numpy().astype(int)
-
-                        for xyxy, conf, cls_idx in zip(xyxy_arr, conf_arr, cls_arr):
-                            x1, y1, x2, y2 = (
-                                int(xyxy[0]), int(xyxy[1]),
-                                int(xyxy[2]), int(xyxy[3]),
-                            )
-                            class_name = self._model.names.get(
-                                cls_idx, f"class_{cls_idx}"
-                            )
-                            bbox_norm = (
-                                round(x1 / orig_w, 4),
-                                round(y1 / orig_h, 4),
-                                round(x2 / orig_w, 4),
-                                round(y2 / orig_h, 4),
-                            )
-                            regions.append(DetectedRegion(
-                                class_name=class_name,
-                                confidence=round(float(conf), 4),
-                                bbox=(x1, y1, x2, y2),
-                                bbox_normalized=bbox_norm,
-                            ))
-
-                    all_results.append(DetectionResult(
-                        regions=regions,
-                        image_size=image_size,
-                        model_name=self.model_path.name,
-                    ))
-
-                logger.debug(
-                    f"배치 탐지 완료: {min(i + batch_size, total)}/{total}"
-                )
-
-            except Exception as e:
-                logger.error(
-                    f"배치 탐지 실패 (batch {i}~{i + len(batch_paths)}): {e}"
-                )
-                # 실패한 배치는 개별 처리로 폴백
-                for path in batch_paths:
-                    try:
-                        all_results.append(self.detect(path))
-                    except Exception as inner_e:
-                        logger.error(f"개별 탐지도 실패 ({path}): {inner_e}")
-                        all_results.append(DetectionResult(
-                            model_name=self.model_path.name,
-                        ))
-
-        return all_results
+                results.append(self.detect(path))
+            except FileNotFoundError as e:
+                logger.error(f"개별 탐지 실패 ({path}): {e}")
+                results.append(DetectionResult(model_name=self.model_path.name))
+        return results
 
     # ─────────────────────────────────────────────
     # 영역 크롭
@@ -407,15 +328,13 @@ class DrawingDetector:
 
     @property
     def class_names(self) -> list[str]:
-        """모델이 학습한 클래스명 목록"""
-        self._init_model()
-        return list(self._model.names.values())
+        """곁 파일의 클래스명 목록 (모델 출력 라벨 순서)"""
+        return list(self._classes)
 
     @property
     def num_classes(self) -> int:
         """모델 클래스 수"""
-        self._init_model()
-        return len(self._model.names)
+        return len(self._classes)
 
     def check_health(self) -> tuple[bool, str]:
         """모델 상태 확인
@@ -425,10 +344,4 @@ class DrawingDetector:
         """
         if not self.model_path.exists():
             return False, f"모델 파일 없음: {self.model_path}"
-
-        try:
-            self._init_model()
-            n = len(self._model.names)
-            return True, f"YOLO-det 정상 ({n}클래스, {self.model_path.name})"
-        except Exception as e:
-            return False, f"YOLO-det 로딩 실패: {e}"
+        return True, f"D-FINE S 탐지기 정상 ({self.num_classes}클래스, {self.model_path.name})"
