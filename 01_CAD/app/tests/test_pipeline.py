@@ -103,6 +103,23 @@ class TestRegisterDrawing:
         assert record.category == "Shafts"
 
 
+    def test_register_without_gnn_embedding_when_none(self, mock_pipeline, sample_image, tmp_path):
+        """구조 임베딩이 None(형상 엔티티 0개)이어도 등록은 되고 gnn_embedding은 None으로 넘긴다"""
+        import shutil
+        dxf = tmp_path / "sheet_only.dxf"
+        dxf.write_text("")  # 렌더러와 임베더를 mock으로 바꾸므로 내용은 읽지 않는다
+        mock_pipeline._gnn_embedder = MagicMock()
+        mock_pipeline._gnn_embedder.embed_dxf.return_value = None
+        with patch("core.pipeline.DXFRenderer") as mock_renderer_cls:
+            mock_renderer_cls.return_value.render_to_png.side_effect = (
+                lambda src, dst: shutil.copy(sample_image, dst)
+            )
+            record = mock_pipeline.register_drawing(dxf, use_llm=False)
+        assert record.drawing_id
+        mock_pipeline._gnn_embedder.embed_dxf.assert_called_once()
+        assert mock_pipeline._vector_store.add_drawing.call_args.kwargs["gnn_embedding"] is None
+
+
 class TestSaveRecords:
     """레코드 저장 테스트"""
 
@@ -776,3 +793,11 @@ class TestPipelineContextIntegration:
         else:
             ctx = call_kwargs.args[2] if len(call_kwargs.args) > 2 else None
         assert ctx is None
+
+
+def test_search_by_dxf_returns_empty_when_no_entities(mock_pipeline, tmp_path):
+    """구조 임베딩이 None이면 벡터 검색을 부르지 않고 빈 목록"""
+    mock_pipeline._gnn_embedder = MagicMock()
+    mock_pipeline._gnn_embedder.embed_dxf.return_value = None
+    assert mock_pipeline.search_by_dxf(tmp_path / "sheet_only.dxf") == []
+    mock_pipeline._vector_store.search_by_gnn.assert_not_called()

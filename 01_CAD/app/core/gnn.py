@@ -6,6 +6,7 @@ GIN(Graph Isomorphism Network)으로 고정 차원 임베딩을 생성한다.
 ChromaDB 3번째 컬렉션에 저장하여 구조적 유사도 검색에 사용된다.
 """
 
+import hashlib
 import math
 import zlib
 from dataclasses import dataclass, field
@@ -65,10 +66,13 @@ class DXFGraphBuilder:
         k_neighbors: int = 8,
         endpoint_tolerance: float = 0.01,
         max_nodes: int = 5000,
+        exclude_layers=(),
     ):
         self.k_neighbors = k_neighbors
         self.endpoint_tolerance = endpoint_tolerance
         self.max_nodes = max_nodes
+        # DXF 레이어 이름은 대소문자를 가리지 않는다
+        self.exclude_layers = frozenset(layer.upper() for layer in exclude_layers)
 
     def parse_dxf(self, dxf_path: str | Path) -> list[EntityInfo]:
         """DXF 파일에서 기하학적 엔티티를 추출한다."""
@@ -81,7 +85,7 @@ class DXFGraphBuilder:
         entities: list[EntityInfo] = []
         for entity in msp:
             info = self._extract_entity(entity)
-            if info is not None:
+            if info is not None and info.layer.upper() not in self.exclude_layers:
                 entities.append(info)
 
         # max_nodes 제한: 큰 엔티티 우선 보존
@@ -481,7 +485,8 @@ class GINEncoder(nn.Module):
 class GNNEmbedder:
     """DXF 구조 임베딩 생성기.
 
-    ImageEmbedder와 동일한 lazy-loading 패턴을 따른다.
+    model_path가 있으면 생성자에서 체크포인트를 읽고 대조한다(실패는 예외로 올린다).
+    model_path=""일 때만 무작위 초기값으로 돈다(시험용).
     """
 
     def __init__(
@@ -490,13 +495,18 @@ class GNNEmbedder:
         embedding_dim: int = 256,
         device: str = "",
         k_neighbors: int = 8,
+        expected_sha256: str = "",
     ):
         self.model_path = model_path
         self.embedding_dim = embedding_dim
         self.device = device or self._select_device()
         self.k_neighbors = k_neighbors
+        self.expected_sha256 = expected_sha256
+        self.checkpoint_sha256 = ""
         self._model: GINEncoder | None = None
         self._graph_builder: DXFGraphBuilder | None = None
+        if model_path:
+            self._init_model()
 
     @staticmethod
     def _select_device() -> str:
@@ -508,43 +518,67 @@ class GNNEmbedder:
         return "cpu"
 
     def _init_model(self):
-        """모델을 지연 로딩한다."""
+        """체크포인트를 읽고 그 config의 그래프 정책으로 빌더를 만든다. 두 번째 호출은 아무것도 하지 않는다."""
         if self._model is not None:
             return
 
-        self._graph_builder = DXFGraphBuilder(k_neighbors=self.k_neighbors)
-
         model = GINEncoder(out_channels=self.embedding_dim)
+        exclude_layers = ()
 
-        if self.model_path and Path(self.model_path).exists():
-            try:
-                checkpoint = torch.load(
-                    self.model_path, map_location=self.device, weights_only=True,
+        if self.model_path:
+            path = Path(self.model_path)
+            if not path.is_file():
+                raise FileNotFoundError(f"GNN 체크포인트 없음: {path}")
+            with open(path, "rb") as f:
+                digest = hashlib.file_digest(f, "sha256").hexdigest()
+            if self.expected_sha256 and digest != self.expected_sha256.lower():
+                raise ValueError(
+                    f"GNN 체크포인트 sha256 불일치: {path}\n"
+                    f"  기대: {self.expected_sha256}\n  실제: {digest}"
                 )
-                state_dict = checkpoint.get("model_state_dict", checkpoint)
-                model.load_state_dict(state_dict)
-                logger.info(f"GNN 모델 로드 완료: {self.model_path}")
-            except Exception as e:
-                logger.warning(f"GNN 체크포인트 로드 실패 (랜덤 초기화 사용): {e}")
+            checkpoint = torch.load(path, map_location=self.device, weights_only=True)
+            config = checkpoint.get("config") if isinstance(checkpoint, dict) else None
+            if not isinstance(config, dict) or "model_state_dict" not in checkpoint:
+                raise ValueError(f"GNN 체크포인트에 config·model_state_dict가 없다: {path}")
+            if (
+                config.get("arch") != "gin"
+                or config.get("k_neighbors") != self.k_neighbors
+                or config.get("out_channels") != self.embedding_dim
+                or not isinstance(config.get("exclude_layers"), list)
+            ):
+                raise ValueError(
+                    f"GNN 체크포인트 config가 임베더와 맞지 않는다: arch={config.get('arch')}, "
+                    f"k_neighbors={config.get('k_neighbors')}(임베더 {self.k_neighbors}), "
+                    f"out_channels={config.get('out_channels')}(임베더 {self.embedding_dim}), "
+                    f"exclude_layers={config.get('exclude_layers')!r}"
+                )
+            exclude_layers = tuple(config["exclude_layers"])
+            model.load_state_dict(checkpoint["model_state_dict"])  # strict: 키·모양이 다르면 RuntimeError
+            self.checkpoint_sha256 = digest
+            logger.info(f"GNN 모델 로드 완료: {path} (sha256 {digest[:12]}, 제외 레이어 {list(exclude_layers)})")
         else:
-            logger.info("GNN 학습된 모델 없음 (랜덤 초기화, 학습 필요)")
+            logger.info("GNN model_path 없음: 무작위 초기값 (시험용)")
 
+        self._graph_builder = DXFGraphBuilder(k_neighbors=self.k_neighbors, exclude_layers=exclude_layers)
         model = model.to(self.device)
         model.eval()
         self._model = model
 
-    def embed_dxf(self, dxf_path: str | Path) -> np.ndarray:
+    def embed_dxf(self, dxf_path: str | Path) -> np.ndarray | None:
         """단일 DXF 파일을 임베딩한다.
 
         Args:
             dxf_path: DXF 파일 경로
 
         Returns:
-            (embedding_dim,) float32 numpy array
+            (embedding_dim,) float32 numpy array. 형상 엔티티가 0개면 None
         """
         self._init_model()
 
         data = self._graph_builder.build_graph(dxf_path)
+        if not data.x.any():  # 엔티티가 없을 때 build_graph가 주는 0 더미 노드 (실제 노드는 one-hot이 있다)
+            logger.warning(f"형상 엔티티 없음, 구조 임베딩 생략: {dxf_path}")
+            return None
         data = data.to(self.device)
 
         with torch.no_grad():
@@ -554,7 +588,7 @@ class GNNEmbedder:
 
     def embed_dxf_batch(
         self, dxf_paths: list, batch_size: int = 32,
-    ) -> list[np.ndarray]:
+    ) -> list[np.ndarray | None]:
         """여러 DXF 파일을 배치 임베딩한다.
 
         Args:
@@ -562,7 +596,7 @@ class GNNEmbedder:
             batch_size: 배치 크기
 
         Returns:
-            list of (embedding_dim,) float32 numpy arrays
+            list of (embedding_dim,) float32 numpy arrays. 엔티티가 없거나 빌드에 실패한 항목은 None
         """
         self._init_model()
         from torch_geometric.loader import DataLoader
@@ -573,13 +607,18 @@ class GNNEmbedder:
         for i, path in enumerate(dxf_paths):
             try:
                 g = self._graph_builder.build_graph(path)
-                graphs.append(g)
-                valid_indices.append(i)
             except Exception as e:
                 logger.warning(f"DXF 그래프 빌드 실패 ({path}): {e}")
+                continue
+            if not g.x.any():
+                logger.warning(f"형상 엔티티 없음, 구조 임베딩 생략: {path}")
+                continue
+            graphs.append(g)
+            valid_indices.append(i)
 
+        results: list[np.ndarray | None] = [None] * len(dxf_paths)
         if not graphs:
-            return [np.zeros(self.embedding_dim, dtype=np.float32)] * len(dxf_paths)
+            return results
 
         # 배치 추론
         loader = DataLoader(graphs, batch_size=batch_size, shuffle=False)
@@ -593,8 +632,6 @@ class GNNEmbedder:
 
         embeddings_array = np.concatenate(all_embeddings, axis=0)
 
-        # 실패한 인덱스에 제로 벡터 삽입
-        results = [np.zeros(self.embedding_dim, dtype=np.float32)] * len(dxf_paths)
         for idx, valid_idx in enumerate(valid_indices):
             results[valid_idx] = embeddings_array[idx]
 

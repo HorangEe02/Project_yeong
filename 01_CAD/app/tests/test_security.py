@@ -551,6 +551,13 @@ class TestSecuritySettings:
         assert hasattr(s, "yolo_det_sha256")
         assert s.yolo_cls_sha256 == "4a53a39e4698fb1f8708966e8c6bbfc6569dbea7a9f968a174a39bfcb193d4da"
 
+    def test_gnn_settings_defaults(self):
+        """구조 채널은 CPU로 돌고 체크포인트 sha256을 기본으로 대조한다"""
+        from config.settings import Settings
+        s = Settings()
+        assert s.gnn_device == "cpu"
+        assert s.gnn_sha256 == "351fb3d238763e18ec9597d55e99415e41b124b271e82e2afa410d7c4712dfa7"
+
     def test_rate_limit_setting_exists(self):
         """레이트 리밋 설정 필드 존재"""
         from config.settings import Settings

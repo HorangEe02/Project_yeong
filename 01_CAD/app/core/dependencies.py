@@ -59,6 +59,7 @@ def get_pipeline():
             gnn_weight=settings.gnn_weight,
             gnn_device=settings.gnn_device,
             gnn_k_neighbors=settings.gnn_k_neighbors,
+            gnn_sha256=settings.gnn_sha256,
             reranker_enabled=settings.reranker_enabled,
             reranker_model=settings.reranker_model,
             reranker_weight=settings.reranker_weight,
