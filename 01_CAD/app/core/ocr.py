@@ -66,7 +66,8 @@ class DrawingOCR:
         Args:
             lang: OCR 언어 설정 ("korean", "en", "ch" 등)
             use_gpu: GPU 사용 여부
-            fast_mode: 고속 모드 (mobile_det + 전처리 비활성화, 25x 빠름)
+            fast_mode: 고속 모드 (PP-OCRv5_mobile_det + korean_PP-OCRv5_mobile_rec,
+                       전처리 비활성화, 25x 빠름)
                        텍스트 검출 수 동일, 문서 방향/왜곡 보정 없음.
                        CAD 도면 배치 등록에 적합.
         """
@@ -91,14 +92,19 @@ class DrawingOCR:
             if self.fast_mode:
                 # 고속 모드: mobile_det (25x 빠름) + 전처리 비활성화
                 # 벤치마크: server_det 255s → mobile_det+no_preproc 10s (동일 텍스트 수)
+                # 모델 이름을 하나라도 주면 paddleocr 3.x가 lang을 버리므로 인식 모델도 이름으로 준다
                 self._engine = PaddleOCR(
                     lang=ocr_lang,
                     text_detection_model_name="PP-OCRv5_mobile_det",
+                    text_recognition_model_name="korean_PP-OCRv5_mobile_rec",
                     use_doc_orientation_classify=False,
                     use_doc_unwarping=False,
                     use_textline_orientation=False,
                 )
-                logger.info(f"PaddleOCR 초기화 완료 (lang={ocr_lang}, FAST mode: mobile_det)")
+                logger.info(
+                    f"PaddleOCR 초기화 완료 (lang={ocr_lang}, FAST mode: "
+                    "PP-OCRv5_mobile_det + korean_PP-OCRv5_mobile_rec)"
+                )
             else:
                 self._engine = PaddleOCR(lang=ocr_lang)
                 logger.info(f"PaddleOCR 초기화 완료 (lang={ocr_lang})")
