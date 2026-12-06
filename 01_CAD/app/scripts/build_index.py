@@ -5,12 +5,13 @@
 
 사용법:
     python scripts/build_index.py --data-root ../datasets --sources synth archive_tm --splits train val
-        [--limit N] [--time-only N] [--reset] [--verify] [--no-gnn]
+        [--source-limit NAME=N ...] [--limit N] [--time-only N] [--reset] [--verify] [--no-gnn]
 """
 
 import argparse
 import csv
 import gc
+import random
 import shutil
 import statistics
 import sys
@@ -39,6 +40,25 @@ def load_rows(manifest_csv: Path, sources: list[str], splits: list[str]) -> list
         if hit:
             raise ValueError(f"금지 자료 표지 {hit}가 든 매니페스트 행: {row['path']}")
     return [r for r in all_rows if r["source"] in sources and r["split"] in splits]
+
+
+def limit_per_source(rows: list[dict], limits: dict[str, int], seed: int = 0) -> list[dict]:
+    """limits의 출처마다 path 순으로 정렬한 행에서 N개를 seed로 뽑는다(앞에서 자르면 매뉴얼 몇 권에 쏠린다).
+    남긴 행은 받은 순서를 따르고, N개 이하인 출처와 limits에 없는 출처는 그대로다."""
+    keep = set()
+    for source, n in limits.items():
+        picked = sorted((r for r in rows if r["source"] == source), key=lambda r: r["path"])
+        if len(picked) > n:
+            picked = random.Random(seed).sample(picked, n)
+        keep |= {r["path"] for r in picked}
+    return [r for r in rows if r["source"] not in limits or r["path"] in keep]
+
+
+def _source_limit(text: str) -> tuple[str, int]:
+    name, sep, n = text.partition("=")
+    if not sep or not name or not n.isdigit() or int(n) < 1:
+        raise argparse.ArgumentTypeError(f"NAME=N(N은 1 이상의 정수) 꼴이어야 한다: {text!r}")
+    return name, int(n)
 
 
 def row_metadata(row: dict) -> dict:
@@ -291,18 +311,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data-root", type=Path, required=True)
     ap.add_argument("--sources", nargs="+", required=True)
     ap.add_argument("--splits", nargs="+", required=True)
+    ap.add_argument("--source-limit", type=_source_limit, nargs="+", default=[], metavar="NAME=N",
+                    help="출처마다 N행만 고정 seed로 뽑는다")
     ap.add_argument("--limit", type=int, default=0, help="앞에서 N행만")
     ap.add_argument("--time-only", type=int, default=0, metavar="N", help="출처마다 N장을 임시 저장소에서 잰다")
     ap.add_argument("--reset", action="store_true", help="레코드 저장소와 벡터DB를 비우고 시작한다")
     ap.add_argument("--verify", action="store_true", help="색인을 고치지 않고 검증만 한다")
     ap.add_argument("--no-gnn", action="store_true", help="구조 채널을 끈다")
     args = ap.parse_args(argv)
+    limits = dict(args.source_limit)
+    unknown = sorted(set(limits) - set(args.sources))
+    if unknown:
+        ap.error(f"--source-limit의 출처가 --sources에 없다: {', '.join(unknown)}")
 
     from config.settings import settings
     from core import dependencies
 
     data_root = args.data_root.resolve()
-    rows = load_rows(data_root / "manifest.csv", args.sources, args.splits)
+    rows = limit_per_source(load_rows(data_root / "manifest.csv", args.sources, args.splits), limits)
     if args.limit:
         rows = rows[:args.limit]
     print(f"고른 행 {len(rows)}행: " + ", ".join(
