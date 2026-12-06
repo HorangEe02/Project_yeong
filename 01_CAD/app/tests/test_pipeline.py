@@ -86,6 +86,22 @@ class TestRegisterDrawing:
         record = mock_pipeline.register_drawing(sample_image, use_llm=False)
         assert mock_pipeline.get_record(record.drawing_id) is not None
 
+    def test_register_computes_image_embedding_once(
+        self, mock_pipeline, mock_classifier, sample_image,
+    ):
+        """분류기를 켜도 이미지 임베딩은 한 번, 분류는 그 벡터로"""
+        mock_pipeline._classifier = mock_classifier
+        embedder = mock_pipeline._image_embedder
+
+        record = mock_pipeline.register_drawing(sample_image, use_llm=False)
+
+        assert embedder.embed_image.call_count == 1
+        mock_classifier.classify_embedding.assert_called_once()
+        passed = mock_classifier.classify_embedding.call_args[0][0]
+        assert passed is embedder.embed_image.return_value
+        mock_classifier.classify.assert_not_called()
+        assert record.category == "Shafts"
+
 
 class TestSaveRecords:
     """레코드 저장 테스트"""
@@ -283,6 +299,8 @@ class TestSearchWithCategory:
             "/fake/path.png", use_yolo_filter=True,
         )
         assert len(results) == 1
+        assert mock_pipeline._image_embedder.embed_image.call_count == 1
+        mock_classifier.classify.assert_not_called()
 
         call_kwargs = mock_pipeline._vector_store.search_by_image.call_args[1]
         assert call_kwargs["where_filter"] == {"category": "Shafts"}

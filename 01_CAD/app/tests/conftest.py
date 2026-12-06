@@ -160,6 +160,7 @@ def mock_classifier():
         needs_review=False,
         model_name="yolo_cls_best.pt",
     )
+    classifier.classify_embedding.return_value = classifier.classify.return_value
     classifier.classify_batch.return_value = [
         ClassificationResult(
             category="Shafts",

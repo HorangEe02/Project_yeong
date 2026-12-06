@@ -1,16 +1,58 @@
 """
-YOLO-cls DrawingClassifier 단위 테스트
+DrawingClassifier 단위 테스트 (이미지 임베딩 위 선형 헤드)
 
-mock 기반으로 ultralytics 없이 분류기의 로직을 검증한다.
+tmp_path에 np.savez로 만든 작은 헤드(클래스 3, 차원 4)와 mock 임베더로 검증한다.
 """
+
+import json
 
 import pytest
 import numpy as np
 from pathlib import Path
-from unittest.mock import MagicMock, patch, PropertyMock
+from unittest.mock import MagicMock
 from dataclasses import asdict
 
 from core.classifier import ClassificationResult, DrawingClassifier
+
+
+CLASSES = ["gears", "shafts", "valves"]
+HEAD_SHA256 = "4a53a39e4698fb1f8708966e8c6bbfc6569dbea7a9f968a174a39bfcb193d4da"
+
+
+def _meta(**overrides) -> str:
+    meta = {
+        "encoder": "open_clip/ViT-L-14",
+        "resolution": "224",
+        "revision": "datacomp_xl_s13b_b90k",
+        "dim": "4",
+        "c": "100.0",
+        "val_top1": "1.0",
+        "subset_digest": "0" * 64,
+    }
+    meta.update(overrides)
+    return json.dumps(meta)
+
+
+def _write_head(path: Path, weight=None, bias=None, classes=None, meta=None) -> Path:
+    rng = np.random.default_rng(0)
+    weight = rng.standard_normal((3, 4)).astype(np.float32) if weight is None else weight
+    bias = rng.standard_normal(3).astype(np.float32) if bias is None else bias
+    classes = np.array(CLASSES) if classes is None else classes
+    np.savez(path, classes=classes, weight=weight, bias=bias, meta=np.array(meta or _meta()))
+    return path
+
+
+def _unit(v) -> np.ndarray:
+    v = np.asarray(v, dtype=np.float32)
+    return v / np.linalg.norm(v)
+
+
+def _embedder(model_name="ViT-L-14", pretrained="datacomp_xl_s13b_b90k", finetuned_path=""):
+    embedder = MagicMock()
+    embedder.model_name = model_name
+    embedder.pretrained = pretrained
+    embedder.finetuned_path = finetuned_path
+    return embedder
 
 
 # ─────────────────────────────────────────────
@@ -36,7 +78,7 @@ class TestClassificationResult:
             confidence=0.95,
             top_k=[("Shafts", 0.95), ("Gears", 0.03)],
             needs_review=False,
-            model_name="best.pt",
+            model_name="head.npz",
         )
         assert result.category == "Shafts"
         assert result.confidence == 0.95
@@ -67,139 +109,134 @@ class TestClassificationResult:
 
 
 # ─────────────────────────────────────────────
-# DrawingClassifier 테스트 (Mock 기반)
+# DrawingClassifier (선형 헤드) 테스트
 # ─────────────────────────────────────────────
 
 class TestDrawingClassifier:
-    """DrawingClassifier mock 기반 단위 테스트"""
+    """선형 헤드 분류기 검증"""
 
-    def test_init_stores_config(self):
-        """초기화 시 설정값 저장"""
-        clf = DrawingClassifier(
-            model_path="models/test.pt",
-            confidence_threshold=0.7,
-            device="cpu",
-        )
-        assert clf.model_path == Path("models/test.pt")
-        assert clf.confidence_threshold == 0.7
-        assert clf._device == "cpu"
-        assert clf._model is None  # 지연 로딩
+    def test_classify_embedding_matches_manual_softmax(self, tmp_path):
+        head = _write_head(tmp_path / "head.npz")
+        clf = DrawingClassifier(model_path=head)
+        data = np.load(head, allow_pickle=False)
+        x = _unit([0.3, -1.2, 0.5, 2.0])
 
-    def test_init_model_file_not_found(self):
-        """모델 파일이 없을 때 FileNotFoundError 발생"""
-        clf = DrawingClassifier(model_path="/nonexistent/model.pt")
-        with pytest.raises(FileNotFoundError, match="모델 파일 없음"):
-            clf._init_model()
+        z = x.astype(np.float64) @ data["weight"].T.astype(np.float64) + data["bias"]
+        p = np.exp(z - z.max())
+        p /= p.sum()
 
-    @patch("core.classifier.DrawingClassifier._init_model")
-    def test_classify_returns_result(self, mock_init, sample_image):
-        """classify()가 ClassificationResult를 반환"""
-        clf = DrawingClassifier(model_path="models/test.pt")
+        result = clf.classify_embedding(x, top_k=3)
+        expected_order = np.argsort(-p, kind="stable")
+        assert [name for name, _ in result.top_k] == [CLASSES[i] for i in expected_order]
+        for (_, prob), i in zip(result.top_k, expected_order):
+            assert abs(prob - p[i]) < 1e-6
+        assert result.category == CLASSES[int(np.argmax(p))]
+        assert abs(result.confidence - p.max()) < 1e-6
+        assert result.model_name == "linear-head/open_clip/ViT-L-14"
 
-        # mock YOLO 모델의 predict 결과 시뮬레이션
-        mock_probs = MagicMock()
-        mock_probs.top1 = 0
-        mock_probs.top1conf = MagicMock()
-        mock_probs.top1conf.cpu.return_value = 0.92
-        mock_probs.top5 = [0, 1, 2, 3, 4]
-        top5_conf_mock = MagicMock()
-        top5_conf_mock.cpu.return_value = MagicMock(
-            tolist=MagicMock(return_value=[0.92, 0.04, 0.02, 0.01, 0.005])
-        )
-        mock_probs.top5conf = top5_conf_mock
+    def test_top_k_order_is_stable_on_ties(self, tmp_path):
+        weight = np.array([[1, 0, 0, 0], [1, 0, 0, 0], [0, 1, 0, 0]], dtype=np.float32)
+        bias = np.zeros(3, dtype=np.float32)
+        head = _write_head(tmp_path / "head.npz", weight=weight, bias=bias)
+        clf = DrawingClassifier(model_path=head)
 
-        mock_result = MagicMock()
-        mock_result.probs = mock_probs
+        result = clf.classify_embedding(_unit([1, 0, 0, 0]), top_k=3)
+        assert result.top_k[0][1] == result.top_k[1][1]
+        assert [name for name, _ in result.top_k] == ["gears", "shafts", "valves"]
+        assert result.category == "gears"
 
-        mock_model = MagicMock()
-        mock_model.predict.return_value = [mock_result]
-        mock_model.names = {0: "Shafts", 1: "Gears", 2: "Bearings", 3: "Pulleys", 4: "Couplings"}
+    def test_needs_review_below_threshold(self, tmp_path):
+        weight = np.zeros((3, 4), dtype=np.float32)
+        bias = np.zeros(3, dtype=np.float32)
+        head = _write_head(tmp_path / "head.npz", weight=weight, bias=bias)
+        clf = DrawingClassifier(model_path=head, confidence_threshold=0.5)
 
-        clf._model = mock_model
-        clf.model_path = sample_image.parent / "test.pt"  # 존재하는 경로
-
-        result = clf.classify(sample_image, top_k=5)
-
-        assert isinstance(result, ClassificationResult)
-        assert result.category == "Shafts"
-        assert result.confidence == 0.92
-        assert len(result.top_k) == 5
-        assert result.needs_review is False  # 0.92 > 0.5 threshold
-
-    @patch("core.classifier.DrawingClassifier._init_model")
-    def test_classify_low_confidence_needs_review(self, mock_init, sample_image):
-        """낮은 신뢰도 시 needs_review=True"""
-        clf = DrawingClassifier(
-            model_path="models/test.pt",
-            confidence_threshold=0.7,
-        )
-
-        mock_probs = MagicMock()
-        mock_probs.top1 = 0
-        mock_probs.top1conf = MagicMock()
-        mock_probs.top1conf.cpu.return_value = 0.4  # < 0.7 threshold
-        mock_probs.top5 = [0]
-        top5_conf_mock = MagicMock()
-        top5_conf_mock.cpu.return_value = MagicMock(
-            tolist=MagicMock(return_value=[0.4])
-        )
-        mock_probs.top5conf = top5_conf_mock
-
-        mock_result = MagicMock()
-        mock_result.probs = mock_probs
-
-        mock_model = MagicMock()
-        mock_model.predict.return_value = [mock_result]
-        mock_model.names = {0: "Unknown"}
-
-        clf._model = mock_model
-
-        result = clf.classify(sample_image, top_k=1)
+        result = clf.classify_embedding(_unit([1, 1, 1, 1]))
+        assert result.confidence < 0.5
         assert result.needs_review is True
-        assert result.confidence == 0.4
 
-    @patch("core.classifier.DrawingClassifier._init_model")
-    def test_classify_image_not_found(self, mock_init):
-        """존재하지 않는 이미지 시 FileNotFoundError"""
-        clf = DrawingClassifier(model_path="models/test.pt")
-        clf._model = MagicMock()
+    def test_rejects_wrong_dim_nan_and_unnormalized(self, tmp_path):
+        clf = DrawingClassifier(model_path=_write_head(tmp_path / "head.npz"))
 
-        with pytest.raises(FileNotFoundError, match="이미지 파일 없음"):
-            clf.classify("/nonexistent/image.png")
+        with pytest.raises(ValueError):
+            clf.classify_embedding(_unit([1, 2, 3]))
+        with pytest.raises(ValueError):
+            clf.classify_embedding(np.array([np.nan, 0, 0, 1], dtype=np.float32))
+        with pytest.raises(ValueError):
+            clf.classify_embedding(np.array([1, 0, 0, 0.1], dtype=np.float32))
 
-    @patch("core.classifier.DrawingClassifier._init_model")
-    def test_classify_exception_returns_empty_result(self, mock_init, sample_image):
-        """추론 예외 시 빈 결과 (needs_review=True) 반환"""
-        clf = DrawingClassifier(model_path="models/test.pt")
+    def test_init_rejects_bad_shapes(self, tmp_path):
+        bad_weight = _write_head(tmp_path / "w.npz", weight=np.zeros((3, 4, 1), dtype=np.float32))
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=bad_weight)
 
-        mock_model = MagicMock()
-        mock_model.predict.side_effect = RuntimeError("GPU error")
-        clf._model = mock_model
+        bad_bias = _write_head(tmp_path / "b.npz", bias=np.zeros(2, dtype=np.float32))
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=bad_bias)
+
+        bad_classes = _write_head(tmp_path / "c.npz", classes=np.array(["gears", "shafts"]))
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=bad_classes)
+
+    def test_init_rejects_object_array_file(self, tmp_path):
+        head = _write_head(
+            tmp_path / "head.npz", classes=np.array(CLASSES, dtype=object),
+        )
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=head)
+
+    def test_init_rejects_sha_mismatch(self, tmp_path):
+        head = _write_head(tmp_path / "head.npz")
+        with pytest.raises(ValueError, match="무결성 검증 실패"):
+            DrawingClassifier(model_path=head, expected_sha256="0" * 64)
+
+    def test_init_rejects_meta_mismatch_with_embedder(self, tmp_path):
+        head = _write_head(tmp_path / "head.npz")
+        DrawingClassifier(model_path=head, embedder=_embedder())
+
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=head, embedder=_embedder(model_name="ViT-B-32"))
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=head, embedder=_embedder(pretrained="openai"))
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=head, embedder=_embedder(finetuned_path="ft.pt"))
+
+        res_head = _write_head(tmp_path / "res.npz", meta=_meta(resolution="336"))
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=res_head, embedder=_embedder())
+
+        dim_head = _write_head(tmp_path / "dim.npz", meta=_meta(dim="768"))
+        with pytest.raises(ValueError):
+            DrawingClassifier(model_path=dim_head)
+
+    def test_classify_uses_embedder_once(self, tmp_path, sample_image):
+        embedder = _embedder()
+        embedder.embed_image.return_value = _unit([0.3, -1.2, 0.5, 2.0])
+        clf = DrawingClassifier(model_path=_write_head(tmp_path / "head.npz"), embedder=embedder)
 
         result = clf.classify(sample_image)
-        assert result.category == ""
-        assert result.needs_review is True
+        embedder.embed_image.assert_called_once_with(sample_image)
+        assert result.category in CLASSES
 
-    def test_classify_batch_with_mock(self, mock_classifier, sample_images):
-        """배치 분류 mock 테스트"""
-        results = mock_classifier.classify_batch(sample_images)
-        assert len(results) == 2
-        assert results[0].category == "Shafts"
-        assert results[1].category == "Gears"
+    def test_classify_without_embedder_is_error(self, tmp_path, sample_image):
+        clf = DrawingClassifier(model_path=_write_head(tmp_path / "head.npz"))
+        with pytest.raises(RuntimeError):
+            clf.classify(sample_image)
 
-    def test_class_names_property(self, mock_classifier):
-        """class_names 속성 테스트"""
-        names = mock_classifier.class_names
-        assert "Shafts" in names
-        assert len(names) == 4
+    def test_classify_batch_uses_embedder(self, tmp_path, sample_images):
+        embedder = _embedder()
+        embedder.embed_image.return_value = _unit([0.3, -1.2, 0.5, 2.0])
+        clf = DrawingClassifier(model_path=_write_head(tmp_path / "head.npz"), embedder=embedder)
 
-    def test_num_classes_property(self, mock_classifier):
-        """num_classes 속성 테스트"""
-        assert mock_classifier.num_classes == 4
+        results = clf.classify_batch(sample_images)
+        assert len(results) == len(sample_images)
+        assert all(r.category in CLASSES for r in results)
 
-    def test_check_health(self, mock_classifier):
-        """health check 테스트"""
-        healthy, msg = mock_classifier.check_health()
+    def test_class_names_num_classes_and_health(self, tmp_path):
+        clf = DrawingClassifier(model_path=_write_head(tmp_path / "head.npz"))
+        assert clf.class_names == CLASSES
+        assert clf.num_classes == 3
+        healthy, msg = clf.check_health()
         assert healthy is True
         assert "정상" in msg
 
@@ -306,7 +343,8 @@ class TestSettingsYolo:
         from config.settings import Settings
 
         s = Settings()
-        assert s.yolo_cls_model_path == "./models/yolo_cls_v2_best.pt"
+        assert s.yolo_cls_model_path == "./models/cls_head.npz"
+        assert s.yolo_cls_sha256 == HEAD_SHA256
         assert s.yolo_cls_confidence_threshold == 0.5
         assert s.yolo_cls_enabled is True
         assert s.yolo_cls_device == ""

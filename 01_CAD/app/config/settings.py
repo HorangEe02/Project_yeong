@@ -80,10 +80,10 @@ class Settings(BaseSettings):
     text_weight: float = 0.60
 
     # === YOLO 분류기 ===
-    yolo_cls_model_path: str = "./models/yolo_cls_v2_best.pt"
+    yolo_cls_model_path: str = "./models/cls_head.npz"  # 이미지 임베딩 위 선형 헤드
     yolo_cls_confidence_threshold: float = 0.5
     yolo_cls_enabled: bool = True
-    yolo_cls_device: str = ""  # 빈 문자열이면 자동 선택
+    yolo_cls_device: str = ""  # 쓰지 않음 (선형 헤드는 numpy로 계산)
 
     # === YOLO 객체탐지기 ===
     yolo_det_model_path: str = "./models/yolo_det_best.pt"
@@ -128,7 +128,8 @@ class Settings(BaseSettings):
     api_enabled: bool = False  # True면 Streamlit이 FastAPI를 통해 통신
 
     # === 보안: 모델 무결성 검증 ===
-    yolo_cls_sha256: str = ""   # YOLO-cls 모델 SHA256 (빈 문자열이면 스킵)
+    # 분류 헤드 openclip-vit-l-14__synth9.npz의 SHA256 (빈 문자열이면 스킵)
+    yolo_cls_sha256: str = "4a53a39e4698fb1f8708966e8c6bbfc6569dbea7a9f968a174a39bfcb193d4da"
     yolo_det_sha256: str = ""   # YOLO-det 모델 SHA256 (빈 문자열이면 스킵)
 
     # === 보안: LLM 레이트 리미팅 ===
