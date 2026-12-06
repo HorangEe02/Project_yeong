@@ -1,5 +1,39 @@
 # Changelog
 
+## v6.0 (2026-12-06) — 모델 교체
+
+v6.0에서 모델 구성이 바뀌었다. 아래 v5.6 이하의 수치는 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없다. v6의 측정값과 근거는 `../training/RESULTS.md`에 있다(합성 데이터와 특허 글로 잰 값이다).
+
+### Changed
+- **텍스트 임베딩**: `Snowflake/snowflake-arctic-embed-l-v2.0`(1024차원, 개정 고정)로 바꿨다. 질의에만 `query: `를 붙이고 512 토큰에서 자른다. 모델 이름·접두어·차원·개정은 `core/embeddings.py`의 등록부(`TEXT_MODELS`)에서만 읽는다.
+- **리랭커**: `BAAI/bge-reranker-v2-m3`(개정 고정, 512 토큰)로 바꿨다. 모델을 읽지 못하면 경고로 넘기지 않고 오류를 올린다.
+- **분류기**: YOLO 분류 모델을 OpenCLIP 이미지 임베딩 위 선형 헤드(`models/cls_head.npz`)로 바꿨다. 합성 9개 카테고리만 안다. 읽을 때 sha256과 `meta`를 대조하고 `np.load(allow_pickle=False)`로 읽는다.
+- **탐지기**: YOLO 탐지 모델을 D-FINE S ONNX(`models/detector.onnx`, 곁 파일 `detector.json`)로 바꿨다. ONNX Runtime CPU 실행기로 돌고 탐지 임계값은 0.889다. 읽을 때 sha256과 곁 파일을 대조한다.
+- **구조 채널**: 카테고리 라벨로 다시 학습한 GIN(`models/gnn_encoder.pt`)을 쓴다. 체크포인트에 적힌 그래프 정책(제외할 레이어 등)을 따르고, sha256 대조와 `weights_only=True` 읽기를 하며, 읽기 실패를 숨기지 않는다.
+- **채널 가중치**: 이미지 0.21, 텍스트 0.60, 구조 0.19로 바꿨다. 합성 데이터만으로 정한 대략의 규칙이다(RESULTS.md "채널 가중치 (계획 7)").
+- **벡터DB**: 컬렉션마다 모델 이름·개정·차원을 적고, 다른 모델로 만든 저장소를 열면 `IndexModelMismatch`로 멈춘다. 채널 저장이 실패하면 넣은 채널을 되돌린다.
+- **텍스트 채널**: OCR 글만 색인한다. 카테고리명·키워드 보강, 카테고리 기반 재질 추론, 리랭커 문서의 카테고리명, 카테고리별 프롬프트 힌트를 뺐다. `data/category_keywords.json`은 빈 사전이다.
+- **OCR**: PaddleOCR 3.x 인자를 쓰고 oneDNN을 끈다(`enable_mkldnn=False`, paddle 3.3.1 CPU 빌드의 실행기 오류 때문). 빠른 모드는 한국어 인식 모델(`korean_PP-OCRv5_mobile_rec`)을 쓴다.
+- **API 버전**: `"5.0"`에서 `"6.0"`으로 올렸다(`app/api/main.py`, `/api/v1/health`).
+- `ImageEmbedder`의 파인튜닝 체크포인트 읽기 두 곳에 `weights_only=True`를 줬다.
+- `core/benchmark.py`의 PaddleOCR 호출을 3.x 인자로 바꿨다. `scripts/preload_models.py`는 앱이 읽는 모델 이름과 개정(`config/settings.py`, `core/embeddings.py` 등록부)을 받는다.
+- 매니페스트 금지어(`training/cadset/manifest.py`의 `BANNED_MARKERS`)에 `nsk`를 더했다.
+
+### Removed
+- `requirements.txt`의 YOLO 라이브러리(AGPL) 핀과 앱의 모든 참조. `tests/test_no_agpl.py`가 앱의 `.py`와 `requirements.txt`에 그 이름이 없는지 본다.
+- `scripts/train_yolo_cls.py`, `scripts/train_yolo_det.py`는 `training/baseline/`으로 옮겼다(내용은 그대로, 기준선 측정 전용).
+- 옛 학습·데이터 준비 스크립트: `scripts/prepare_det_dataset.py`, `scripts/enhance_det_labels.py`, `data/det_dataset/`의 `dataset.yaml`·`dataset_stats.json`·`enhance_stats.json`, `training/scripts/`의 `train_clip.py`·`train_clip_multipos.py`·`train_clip_v2.py`·`prepare_clip_dataset.py`·`prepare_yolo_cls_dataset.py`·`evaluate_models.py`.
+- 옛 임베딩 재생성 스크립트: `scripts/register_gnn_embeddings.py`, `rebuild_embeddings.py`, `reindex_embeddings.py`, `enhance_embeddings.py`. 색인은 `scripts/build_index.py`로 만든다.
+
+### Added
+- `scripts/build_index.py`: 매니페스트의 행으로 색인을 만든다(`--reset`, `--verify`, `--time-only`, `--no-gnn`, `--limit`, `--source-limit NAME=N`).
+- `training/evalkit/app_parity.py`: 앱의 모델이 측정 쪽과 같은 값을 내는지 보는 수락 검사.
+- `tests/test_no_agpl.py`, API 버전 시험(`test_health_reports_version_6`), `tests/test_preload_models.py`(프리로드 스크립트의 모델 이름·개정이 앱 설정과 같은지 본다).
+- `01_CAD/NOTICE.md`: 모델, 데이터, 주요 라이브러리의 라이선스와 출처.
+- README의 "모델 두기", "색인 만들기", "라이선스", "알려진 한계".
+
+---
+
 ## v5.6 (2026-04-06) — AI 언어 선택 + IGES 지원 개선
 
 ### Added
