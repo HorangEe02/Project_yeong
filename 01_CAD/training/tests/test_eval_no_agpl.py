@@ -8,8 +8,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 LIB = "ultralytics"
 SELF = "tests/test_eval_no_agpl.py"
-# v5.6 평가 스크립트. 이 브랜치보다 먼저 있었고 Plan 7에서 정리한다
-ALLOWED = "scripts/evaluate_models.py"
 BASELINE_IMPORT = re.compile(r"^\s*(from|import)\s+(baseline|predict_yolo)\b", re.MULTILINE)
 
 
@@ -19,7 +17,7 @@ def offenders(root: Path) -> list[str]:
     out = []
     for p in files:
         rel = p.relative_to(root).as_posix()
-        if rel.startswith("baseline/") or rel in (SELF, ALLOWED):
+        if rel.startswith("baseline/") or rel == SELF:
             continue
         text = p.read_text(encoding="utf-8")
         if LIB in text or (rel.split("/")[0] in ("cadset", "evalkit") and BASELINE_IMPORT.search(text)):

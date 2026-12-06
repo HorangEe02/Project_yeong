@@ -4,6 +4,13 @@
 
 표기: `<루트>`는 데이터 루트, `<저장소>`는 저장소 루트다. `<yolo-python>`은 기준선 환경의 Python, 곧 `<저장소>/01_CAD/.venv-yolo/Scripts/python`이다.
 
+## 파일
+
+- `train_yolo_cls.py`: 분류 학습. v6.0 이전에는 `app/scripts/`에 있었고 `git mv`로 옮겼으며 내용은 고치지 않았다.
+- `train_yolo_det.py`: 탐지 학습. 위와 같다.
+- `predict_yolo.py`: 학습한 가중치로 시험 분할을 예측한다.
+- `requirements.txt`: 기준선 환경(`.venv-yolo`)의 패키지.
+
 ## 실행 순서
 
 1. 환경을 만들고 설치한다.
@@ -31,11 +38,11 @@ export YOLO_CONFIG_DIR="<루트>/derived/yolo_runs/config" YOLO_AUTOINSTALL=fals
 <yolo-python> -c "from ultralytics import settings; settings.update({'sync': False, 'datasets_dir': '<루트>/derived/yolo_runs/datasets', 'weights_dir': '<루트>/derived/yolo_runs/weights', 'runs_dir': '<루트>/derived/yolo_runs/runs'})"
 ```
 
-4. 학습한다. 작업 폴더는 `<루트>/derived/yolo_runs`이다. 학습은 앱의 두 스크립트를 기본값 그대로 쓴다.
+4. 학습한다. 작업 폴더는 `<루트>/derived/yolo_runs`이다. 학습은 이 폴더의 두 스크립트를 기본값 그대로 쓴다.
 
 ```bash
-<yolo-python> <저장소>/01_CAD/app/scripts/train_yolo_cls.py --data "<루트>/derived/yolo_cls" --project "<루트>/derived/yolo_runs/classify" --name baseline
-<yolo-python> <저장소>/01_CAD/app/scripts/train_yolo_det.py --data "<루트>/derived/yolo_det" --project "<루트>/derived/yolo_runs/detect" --name baseline
+<yolo-python> <저장소>/01_CAD/training/baseline/train_yolo_cls.py --data "<루트>/derived/yolo_cls" --project "<루트>/derived/yolo_runs/classify" --name baseline
+<yolo-python> <저장소>/01_CAD/training/baseline/train_yolo_det.py --data "<루트>/derived/yolo_det" --project "<루트>/derived/yolo_runs/detect" --name baseline
 ```
 
 5. 예측한다. 작업 폴더와 환경 변수는 4단계와 같다. 출력 파일이 이미 있으면 멈춘다.
@@ -54,7 +61,7 @@ export YOLO_CONFIG_DIR="<루트>/derived/yolo_runs/config" YOLO_AUTOINSTALL=fals
 
 ## 배치 흔든 세트
 
-표제란, 부품표, 뷰의 자리를 프리셋마다 바꾼 두 출처(`synth_layout`, `synth_layout_ood`)로 탐지 기준선을 다시 잰다. 환경과 시작 가중치(`yolov8s.pt`)는 위에서 받은 것을 그대로 쓴다. 새 내려받기 없음. 학습 값도 앱 스크립트 기본값 그대로다.
+표제란, 부품표, 뷰의 자리를 프리셋마다 바꾼 두 출처(`synth_layout`, `synth_layout_ood`)로 탐지 기준선을 다시 잰다. 환경과 시작 가중치(`yolov8s.pt`)는 위에서 받은 것을 그대로 쓴다. 새 내려받기 없음. 학습 값도 학습 스크립트 기본값 그대로다.
 
 1. 내보낸다. 작업 폴더는 `<저장소>/01_CAD/training`이다. 첫 명령은 train 1,920 / val 240 / test 240장을, 둘째 명령은 test 400장만 내보낸다(`synth_layout_ood`는 전부 test다).
 
@@ -66,7 +73,7 @@ export YOLO_CONFIG_DIR="<루트>/derived/yolo_runs/config" YOLO_AUTOINSTALL=fals
 2. 학습한다. 작업 폴더와 환경 변수는 위 3단계와 같다. 로그에 가중치를 내려받는 줄이 보이면 멈춘다.
 
 ```bash
-<yolo-python> <저장소>/01_CAD/app/scripts/train_yolo_det.py --data "<루트>/derived/yolo_det_layout" --project "<루트>/derived/yolo_runs/detect" --name layout
+<yolo-python> <저장소>/01_CAD/training/baseline/train_yolo_det.py --data "<루트>/derived/yolo_det_layout" --project "<루트>/derived/yolo_runs/detect" --name layout
 ```
 
 3. 예측한다. 새로 학습한 가중치(`detect/layout`)와 옛 합성 세트로만 학습한 가중치(`detect/baseline`)를 두 세트에 각각 돌린다.
@@ -81,15 +88,15 @@ export YOLO_CONFIG_DIR="<루트>/derived/yolo_runs/config" YOLO_AUTOINSTALL=fals
 4. 평가한다. 작업 폴더는 `<저장소>/01_CAD/training`이다. 옛 가중치 쪽 기록은 이름이 `yolov8s-det-oldfit__…`이고 비고가 "옛 합성 세트로만 학습한 가중치"다.
 
 ```bash
-../.venv/Scripts/python -m evalkit.detection --pred "<루트>/derived/yolo_runs/det_layout_test_preds.json" --source synth_layout --name yolov8s-det__synth_layout --model "YOLOv8s (Ultralytics, 기준선 전용)" --notes "새 세트로 재학습, 앱 스크립트 기본값"
-../.venv/Scripts/python -m evalkit.detection --pred "<루트>/derived/yolo_runs/det_layout_ood_test_preds.json" --source synth_layout_ood --name yolov8s-det__synth_layout_ood --model "YOLOv8s (Ultralytics, 기준선 전용)" --notes "새 세트로 재학습, 앱 스크립트 기본값"
+../.venv/Scripts/python -m evalkit.detection --pred "<루트>/derived/yolo_runs/det_layout_test_preds.json" --source synth_layout --name yolov8s-det__synth_layout --model "YOLOv8s (Ultralytics, 기준선 전용)" --notes "새 세트로 재학습, 학습 스크립트 기본값"
+../.venv/Scripts/python -m evalkit.detection --pred "<루트>/derived/yolo_runs/det_layout_ood_test_preds.json" --source synth_layout_ood --name yolov8s-det__synth_layout_ood --model "YOLOv8s (Ultralytics, 기준선 전용)" --notes "새 세트로 재학습, 학습 스크립트 기본값"
 ../.venv/Scripts/python -m evalkit.detection --pred "<루트>/derived/yolo_runs/det_oldfit_layout_test_preds.json" --source synth_layout --name yolov8s-det-oldfit__synth_layout --model "YOLOv8s (Ultralytics, 기준선 전용)" --notes "옛 합성 세트로만 학습한 가중치"
 ../.venv/Scripts/python -m evalkit.detection --pred "<루트>/derived/yolo_runs/det_oldfit_layout_ood_test_preds.json" --source synth_layout_ood --name yolov8s-det-oldfit__synth_layout_ood --model "YOLOv8s (Ultralytics, 기준선 전용)" --notes "옛 합성 세트로만 학습한 가중치"
 ```
 
 ## 값의 출처
 
-학습 값은 앱 스크립트의 기본값이며 바꾸지 않는다.
+학습 값은 이 폴더 스크립트의 기본값이며 바꾸지 않는다.
 
 | | 분류 | 탐지 |
 |---|---|---|

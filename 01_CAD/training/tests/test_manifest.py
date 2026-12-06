@@ -80,6 +80,12 @@ def test_validate_rejects_banned_marker(tmp_path):
         validate_manifest([row], tmp_path, CATS)
 
 
+def test_validate_rejects_nsk_marker_case_insensitive(tmp_path):
+    row = make_row(tmp_path, rel="images/uspto/NSK_x.png", source="uspto", license="PD")
+    with pytest.raises(ManifestError, match="banned marker 'nsk' in path"):
+        validate_manifest([row], tmp_path, CATS)
+
+
 def test_validate_rejects_banned_marker_in_url(tmp_path):
     row = make_row(tmp_path, source_url="https://www.partcommunity.com/x")
     with pytest.raises(ManifestError, match="banned marker 'partcommunity' in source_url"):

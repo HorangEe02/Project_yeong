@@ -18,4 +18,4 @@ async def health_check():
 @router.get("/api/v1/health")
 async def health_check_v1():
     """API v1 헬스체크."""
-    return {"status": "ok", "version": "5.0"}
+    return {"status": "ok", "version": "6.0"}
