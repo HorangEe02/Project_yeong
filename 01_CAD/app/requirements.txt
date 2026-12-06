@@ -7,7 +7,6 @@ open-clip-torch>=2.26.0,<3.0.0
 torch>=2.0.0,<2.6.0
 torchvision>=0.15.0,<0.21.0
 sentence-transformers>=2.7.0,<3.0.0
-ultralytics>=8.4.0
 
 # === GNN (DXF 구조 검색) ===
 torch-geometric>=2.5.0,<3.0.0

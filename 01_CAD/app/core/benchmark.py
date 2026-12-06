@@ -246,7 +246,7 @@ class Benchmarker:
 
             gc.collect()
             start = time.time()
-            ocr = PaddleOCR(use_angle_cls=True, lang="en", show_log=False, use_gpu=False)
+            ocr = PaddleOCR(lang="en", enable_mkldnn=False)
             elapsed = time.time() - start
             results["paddleocr"] = {"time_sec": round(elapsed, 3), "status": "ok"}
             del ocr

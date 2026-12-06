@@ -14,7 +14,7 @@ ALLOWED_LICENSE: dict[str, str] = {
     "synth_layout": "own",
     "synth_layout_ood": "own",
 }
-BANNED_MARKERS: tuple[str, ...] = ("misumi", "grabcad", "partcommunity")
+BANNED_MARKERS: tuple[str, ...] = ("misumi", "grabcad", "partcommunity", "nsk")
 SPLITS: tuple[str, ...] = ("train", "val", "test")
 
 MANIFEST_NAME = "manifest.csv"

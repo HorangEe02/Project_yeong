@@ -49,7 +49,7 @@ def _check_rate_limit(client_ip: str) -> bool:
 app = FastAPI(
     title="CAD Vision API",
     description="AI 기반 산업 도면 검색 및 분류 시스템",
-    version="5.0",
+    version="6.0",
 )
 
 # CORS

@@ -250,3 +250,12 @@ class TestCORS:
         # allow_origins=["*"] + allow_credentials=True → origin echo
         allow_origin = response.headers.get("access-control-allow-origin", "")
         assert allow_origin in ("*", "http://localhost:3000")
+
+
+# ── 버전 테스트 ──
+
+
+def test_health_reports_version_6(client):
+    response = client.get("/api/v1/health")
+    assert response.status_code == 200
+    assert response.json()["version"] == "6.0"

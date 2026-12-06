@@ -504,7 +504,7 @@ def main():
 
     print(f"\n  ✅ 데이터셋 준비 완료: {output_dir}")
     print(f"\n  다음 단계:")
-    print(f"    python scripts/train_yolo_cls.py --data {output_dir}")
+    print(f"    python ../training/baseline/train_yolo_cls.py --data {output_dir}")
 
 
 if __name__ == "__main__":
