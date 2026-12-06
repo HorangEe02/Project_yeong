@@ -25,6 +25,7 @@ from core.models import (
     SearchQuery,
     UnifiedSearchResult,
 )
+from core.reranker import RerankerLoadError
 
 if TYPE_CHECKING:
     from core.pipeline import DrawingPipeline
@@ -73,6 +74,8 @@ class UnifiedSearchEngine:
                 results = self._search_channel(channel, query, category)
                 if results:
                     channel_results[channel] = results
+            except RerankerLoadError:
+                raise  # 설정 오류는 채널을 빼서 숨기지 않는다 (결정 24)
             except Exception as e:
                 logger.error(f"채널 {channel.value} 검색 실패: {e}")
 
