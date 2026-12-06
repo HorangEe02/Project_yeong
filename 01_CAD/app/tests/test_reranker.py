@@ -8,7 +8,7 @@ import pytest
 import torch
 from unittest.mock import MagicMock
 
-from core.reranker import CrossEncoderReranker
+from core.reranker import CrossEncoderReranker, RerankerLoadError
 from core.vector_store import SearchResult
 
 
@@ -191,8 +191,10 @@ class TestBgeReranker:
         assert calls["kwargs"]["revision"] == "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
 
     def test_reranker_load_failure_raises(self, monkeypatch, mock_results):
-        _fake_cross_encoder(monkeypatch, init_error=OSError("no such revision"))
+        original = OSError("no such revision")
+        _fake_cross_encoder(monkeypatch, init_error=original)
         reranker = CrossEncoderReranker()
-        with pytest.raises(OSError, match="no such revision"):
+        with pytest.raises(RerankerLoadError) as e:
             reranker.rerank("query", mock_results, top_k=3)
+        assert e.value.__cause__ is original
         assert reranker.is_available is False

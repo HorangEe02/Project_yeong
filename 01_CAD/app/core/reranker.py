@@ -34,6 +34,10 @@ class RerankResult:
     metadata: dict
 
 
+class RerankerLoadError(RuntimeError):
+    """리랭커 모델 읽기 실패 (설정 오류라 숨기지 않는다, 결정 24)."""
+
+
 class CrossEncoderReranker:
     """Cross-Encoder 기반 2차 정밀 정렬기.
 
@@ -56,17 +60,20 @@ class CrossEncoderReranker:
         self._model = None
 
     def _init_model(self) -> None:
-        """Lazy 모델 로딩. 실패하면 예외가 그대로 올라간다."""
+        """Lazy 모델 로딩. 실패하면 RerankerLoadError(원래 예외는 __cause__)를 올린다."""
         if self._model is not None:
             return
 
-        from sentence_transformers import CrossEncoder
-
         device = self._device or None  # 빈 문자열이면 자동 선택
-        self._model = CrossEncoder(
-            self._model_name, device=device, max_length=self._max_length,
-            revision=self._revision or None,
-        )
+        try:
+            from sentence_transformers import CrossEncoder
+
+            self._model = CrossEncoder(
+                self._model_name, device=device, max_length=self._max_length,
+                revision=self._revision or None,
+            )
+        except Exception as e:
+            raise RerankerLoadError(f"리랭커 '{self._model_name}' 읽기 실패: {e}") from e
         logger.info("Reranker 로딩 완료: %s@%s", self._model_name, self._revision)
 
     @property
@@ -74,7 +81,7 @@ class CrossEncoderReranker:
         """모델 사용 가능 여부 (읽기 실패면 False)."""
         try:
             self._init_model()
-        except Exception as e:
+        except RerankerLoadError as e:
             logger.warning("Reranker 로딩 실패: %s", e)
             return False
         return True
