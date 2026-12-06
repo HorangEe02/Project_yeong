@@ -1280,6 +1280,81 @@ PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.runs --compare gin-cat__synth-si
 
 도구 확인 (2)는 `--arch gin-untrained --kinds sib --runs-dir <저장소 밖 폴더>`로 내고 두 JSON의 `per_item`을 파이썬 한 줄로 견줬다. 손실 표는 `train_log.json`을 읽는 임시 스크립트로 뽑았고, 그 스크립트는 저장소에 없다.
 
+### 탐지기 재학습 안정성 (계획 7, 2026-12-06)
+
+**결론.** 사전에 적은 규칙(R1)의 판정은 "유지되지 않음"이다. 채택한 재시도 설정으로 seed 0과 seed 1을 새로 학습해 YOLOv8s 기준선과 짝 비교를 네 번 했고, 네 번 중 하나만 통과했다(seed 0의 분포 안 세트). 이 절의 수치는 모두 합성 데이터만으로 잰 값이다. R1은 "하나라도 실패하면 멈추고 사용자에게 묻는다"이므로 이 절은 선택지를 적는 데서 멈춘다. 고른 것은 없다.
+
+**설정.** `--source synth_layout --model dfine-s --epochs 60 --lr 5e-5 --workers 8`, `--seed 0`과 `--seed 1`이다. 계획 4에서 채택한 가중치를 낸 재시도 설정 그대로이고, `detr_finetune.main`이 모델 초기값 전에 `torch.manual_seed(args.seed)`를 부르도록 고친 뒤에 돌렸다. 설정, 에폭, 임계값은 결과를 보고 바꾸지 않았다. 판정에 쓴 규칙은 짝 비교의 (D-FINE S − YOLO) mAP50-95 하한이 −0.02보다 큰 것이고, 두 세트(`synth_layout`, `synth_layout_ood`)에서 두 재학습이 모두 통과해야 "유지"다.
+
+**학습 기록.** `run.json`과 `log.jsonl`에서 읽었다. 에폭은 0부터 센다. 두 학습 모두 val mAP50-95가 10 에폭 동안 엄격히 오르지 않아 멈췄다.
+
+| seed | 돈 에폭 | `best_epoch` | `best_map` (val mAP50-95) |
+|---|---|---|---|
+| 0 | 19 (0~18) | 8 | 1.0000 |
+| 1 | 24 (0~23) | 13 | 0.9520 |
+
+- seed 0: val mAP는 에폭 2부터 0.9998 이상이었고 에폭 8에서 처음 1.0000이 됐다. 이후 에폭 18까지 0.9999와 1.0000 사이에 머물렀다.
+- seed 1: val mAP가 에폭 1부터 에폭 23까지 0.71~0.95 사이에서 오르내렸고 안정되지 않았다. 가장 높은 값 0.9520은 에폭 13에서 한 번 나왔고, 다음으로 높은 값은 에폭 18의 0.9369다. 학습 손실은 에폭 1의 12.50에서 에폭 23의 6.03으로 줄었다.
+
+**기록.** `results/runs/`에 네 개를 더했다(기존 39개는 바꾸지 않았다). 점추정은 `mAP50-95`다(합성 데이터만).
+
+| 기록 | n | mAP50-95 | mAP50 |
+|---|---|---|---|
+| `dfine-s-r2-s0__synth_layout` | 240 | 1.000 | 1.000 |
+| `dfine-s-r2-s0__synth_layout_ood` | 400 | 0.874 | 0.918 |
+| `dfine-s-r2-s1__synth_layout` | 240 | 0.955 | 0.956 |
+| `dfine-s-r2-s1__synth_layout_ood` | 400 | 0.776 | 0.810 |
+
+**짝 비교.** `python -m evalkit.detection --compare <D-FINE 예측> <YOLO 예측> --source S --margin 0.02`의 출력이다. 값은 (D-FINE S − YOLO)이고 대괄호는 95% 구간이다(합성 데이터만). 상대는 계획 4와 같은 YOLO 예측 파일이다.
+
+| seed | 세트 | mAP50-95 차이 | 하한 > −0.0200 | 판정 |
+|---|---|---|---|---|
+| 0 | `synth_layout` | +0.0005 [−0.0000, +0.0013] | −0.0000 | 통과 |
+| 0 | `synth_layout_ood` | −0.0020 [−0.0344, +0.0313] | −0.0344 | 통과 못 함 |
+| 1 | `synth_layout` | −0.0448 [−0.0629, −0.0268] | −0.0629 | 통과 못 함 |
+| 1 | `synth_layout_ood` | −0.1004 [−0.1365, −0.0563] | −0.1365 | 통과 못 함 |
+
+클래스별 차이는 다음과 같다(합성 데이터만).
+
+| seed | 세트 | 표제란 | 치수 영역 | 부품표 |
+|---|---|---|---|---|
+| 0 | `synth_layout` | +0.0000 [+0.0000, +0.0000] | +0.0007 [−0.0000, +0.0016] | +0.0008 [+0.0000, +0.0024] |
+| 0 | `synth_layout_ood` | +0.1252 [+0.0736, +0.1822] | +0.0003 [−0.0006, +0.0014] | −0.1316 [−0.1851, −0.0806] |
+| 1 | `synth_layout` | −0.0501 [−0.0743, −0.0262] | +0.0007 [+0.0000, +0.0017] | −0.0850 [−0.1278, −0.0430] |
+| 1 | `synth_layout_ood` | +0.0702 [+0.0149, +0.1421] | +0.0003 [−0.0006, +0.0014] | −0.3716 [−0.4383, −0.2881] |
+
+**R1의 판정.** 네 비교 가운데 통과는 seed 0의 분포 안 세트 하나다. seed 0의 분포 밖 세트와 seed 1의 두 세트는 하한이 −0.02에 닿지 못했다. R1은 "하나라도 실패하면 유지되지 않음"이므로 판정은 **유지되지 않음**이다.
+
+**R1이 사용자에게 묻는 선택지.** 아래 셋 가운데 무엇을 할지는 정해지지 않았다.
+
+- (가) D-FINE S를 이 단서와 함께 그대로 쓴다.
+- (나) RT-DETRv2 R18도 같은 방식으로 다시 본다.
+- (다) val에 처음 보는 배치 프리셋을 따로 두고 다시 학습한다(계획 4 마지막 검토의 권고).
+
+**앱에 넣는 파일.** 사용자가 달리 정하지 않는 한 이미 채택한 ONNX다. sha256은 `240a53e7971ad55769f899a9e90bb236220393563abc82a6130db92e77395e9d`이다. 재학습본 두 개 가운데에서 test 수치로 고르지 않았다.
+
+**읽을 때의 한계.**
+
+- 채택한 가중치의 분포 밖 하한이 −0.0184로 여유 −0.02에 가깝다. 그래서 다시 학습하면 실패가 나올 수 있었고, 실제로 나왔다.
+- YOLO 기준선도 한 번 학습한 값이다. YOLO 쪽의 seed 변동은 재지 않았다. 그래서 위 차이가 D-FINE S의 변동만으로 생겼다고 읽을 수 없다.
+- YOLO는 AGPL이라 어느 결과가 나와도 앱에 남지 않는다. 이 비교는 "YOLO를 내려도 손해가 없는가"를 묻는 기준일 뿐이다.
+- 학습이 중간에 죽으면 같은 seed로 한 번 다시 돌리고 또 죽으면 멈추기로 했다. 이번에는 두 학습 모두 조기 종료로 끝났고 죽은 적이 없다.
+- seed는 둘뿐이다. 두 값이 크게 갈렸다는 것(seed 0의 분포 안 세트는 통과, seed 1은 둘 다 실패)만 말할 수 있고, 변동의 크기는 추정하지 못한다.
+- 전부 합성 데이터만이다.
+
+**명령.** `01_CAD/training`에서 `S`는 0과 1, `D=../datasets/derived/detr/dfine-s__synth_layout-r2-s$S`다:
+
+```bash
+HF_HUB_OFFLINE=1 PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.candidates.detr_finetune --source synth_layout --model dfine-s --out $D --epochs 60 --lr 5e-5 --workers 8 --seed $S
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.candidates.detr_export --model-dir $D/best --out $D/onnx
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.onnx_detect --onnx $D/onnx/detector.onnx --source synth_layout --split test --out $D/preds_test.json
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.onnx_detect --onnx $D/onnx/detector.onnx --source synth_layout_ood --split test --out $D/preds_ood.json
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.detection --pred $D/preds_test.json --source synth_layout --name dfine-s-r2-s${S}__synth_layout --model "D-FINE S (재시도 설정, seed $S 고정)" --notes "합성 데이터만, 계획 7 재학습"
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.detection --pred $D/preds_ood.json --source synth_layout_ood --name dfine-s-r2-s${S}__synth_layout_ood --model "D-FINE S (재시도 설정, seed $S 고정)" --notes "합성 데이터만, 계획 7 재학습"
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.detection --compare $D/preds_test.json ../datasets/derived/yolo_runs/det_layout_test_preds.json --source synth_layout --margin 0.02
+PYTHONUTF8=1 ../.venv/Scripts/python -m evalkit.detection --compare $D/preds_ood.json ../datasets/derived/yolo_runs/det_layout_ood_test_preds.json --source synth_layout_ood --margin 0.02
+```
+
 ### 지표 정의
 
 - 검색의 질의는 한 출처의 test 행이고, 인덱스는 같은 출처의 나머지(train·val) 라벨 있는 행이다. 같은 카테고리면 관련 있다고 본다. 관련 행이 하나도 없는 질의는 빼고 그 수를 기록한다.
