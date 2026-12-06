@@ -329,3 +329,31 @@ class TestParseDimensionArea:
         """빈 텍스트"""
         result = DrawingOCR._parse_dimension_area("")
         assert result.get("dimensions", []) == []
+
+
+class TestPaddleEngineArgs:
+    """PaddleOCR 생성 인자: 모델 이름을 하나라도 주면 paddleocr 3.x가 lang을 버린다"""
+
+    @staticmethod
+    def _build(monkeypatch, fast_mode: bool) -> dict:
+        import sys
+        import types
+
+        captured: dict = {}
+
+        class FakePaddleOCR:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        monkeypatch.setitem(sys.modules, "paddleocr", types.SimpleNamespace(PaddleOCR=FakePaddleOCR))
+        DrawingOCR(lang="korean", fast_mode=fast_mode)._init_engine()
+        return captured
+
+    def test_fast_mode_names_korean_rec_model(self, monkeypatch):
+        kwargs = self._build(monkeypatch, fast_mode=True)
+        assert kwargs["text_detection_model_name"] == "PP-OCRv5_mobile_det"
+        assert kwargs["text_recognition_model_name"] == "korean_PP-OCRv5_mobile_rec"
+
+    def test_default_mode_passes_no_model_names(self, monkeypatch):
+        kwargs = self._build(monkeypatch, fast_mode=False)
+        assert kwargs == {"lang": "korean"}
