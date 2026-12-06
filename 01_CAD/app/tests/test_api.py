@@ -7,7 +7,7 @@ Pipeline은 mock으로 대체하여 ML 모델 로딩 없이 빠르게 실행.
 
 import io
 from dataclasses import dataclass, field
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -259,3 +259,35 @@ def test_health_reports_version_6(client):
     response = client.get("/api/v1/health")
     assert response.status_code == 200
     assert response.json()["version"] == "6.0"
+
+
+# ── 서버 시작 때 파이프라인 생성 (lifespan) ──
+
+
+@pytest.fixture
+def fresh_singleton():
+    from core.dependencies import reset_pipeline
+
+    reset_pipeline()
+    yield
+    reset_pipeline()
+
+
+def test_startup_raises_when_pipeline_creation_fails(fresh_singleton):
+    from app.api.main import app
+
+    error = ValueError("sha256 불일치")
+    with patch("core.dependencies.make_pipeline", side_effect=error):
+        with pytest.raises(ValueError) as exc_info:
+            with TestClient(app):
+                pass
+    assert exc_info.value is error
+
+
+def test_startup_builds_pipeline_once(fresh_singleton, mock_pipeline):
+    from app.api.main import app
+
+    with patch("core.dependencies.make_pipeline", return_value=mock_pipeline) as make:
+        with TestClient(app) as client:
+            assert client.get("/health").status_code == 200
+    make.assert_called_once_with()

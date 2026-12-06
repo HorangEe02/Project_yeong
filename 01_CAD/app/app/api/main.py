@@ -11,6 +11,7 @@ CAD Vision REST API — FastAPI 애플리케이션.
 from __future__ import annotations
 
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,10 +47,21 @@ def _check_rate_limit(client_ip: str) -> bool:
 
 # ── FastAPI 앱 ──
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """시작 때 파이프라인을 만든다. 모델 계약·색인 불일치면 서버가 뜨지 않는다."""
+    from core.dependencies import get_pipeline
+
+    get_pipeline()
+    yield
+
+
 app = FastAPI(
     title="CAD Vision API",
     description="AI 기반 산업 도면 검색 및 분류 시스템",
     version="6.0",
+    lifespan=lifespan,
 )
 
 # CORS
