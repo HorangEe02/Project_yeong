@@ -369,8 +369,8 @@ class DrawingPipeline:
     # OCR 결과 병합 (영역 탐지 기반)
     # ─────────────────────────────────────────────
 
+    @staticmethod
     def _merge_ocr_results(
-        self,
         base_ocr: OCRResult,
         region_results: list[RegionOCRResult],
     ) -> OCRResult:
@@ -397,14 +397,13 @@ class DrawingPipeline:
             sd = region_ocr.structured_data
 
             if region_ocr.region_class == "title_block":
-                # 표제란에서 추출한 부품번호가 기존에 없으면 추가
-                # (서브스트링 + 리딩제로 정규화로 퍼지 중복 방지)
+                # 표제란의 도번을 맨 앞에 둔다 (화면은 첫 값을 그 도면의 번호로 보여 준다).
+                # 같은 번호가 이미 있으면(서브스트링 + 리딩제로 정규화로 견준다) 둘 중 긴 쪽만 남긴다.
                 tb_pn = sd.get("drawing_number", "")
                 if tb_pn:
                     import re as _re
                     _pn_upper = tb_pn.strip().upper()
                     _pn_norm = _re.sub(r"(?<=[A-Z])0+(?=\d)", "", _pn_upper)
-                    _dup = False
                     for ep in merged_parts:
                         _ep_upper = ep.strip().upper()
                         _ep_norm = _re.sub(r"(?<=[A-Z])0+(?=\d)", "", _ep_upper)
@@ -412,14 +411,18 @@ class DrawingPipeline:
                                 or _pn_norm == _ep_norm
                                 or (len(_pn_upper) >= 4 and _pn_upper in _ep_upper)
                                 or (len(_ep_upper) >= 4 and _ep_upper in _pn_upper)):
-                            _dup = True
+                            merged_parts.remove(ep)
+                            tb_pn = max(ep, tb_pn, key=len)
                             break
-                    if not _dup:
-                        merged_parts.insert(0, tb_pn)  # 표제란 도번 최우선
-                # 재질
+                    merged_parts.insert(0, tb_pn)
+                # 재질도 표제란의 것을 맨 앞에 둔다 (나머지는 부품표에 적힌 다른 부품의 재질이다)
                 tb_mat = sd.get("material", "")
-                if tb_mat and tb_mat not in merged_materials:
-                    merged_materials.insert(0, tb_mat)
+                if tb_mat:
+                    # 표제란 OCR이 "ss400", "SS 400"으로 읽어도 같은 재질이다. 목록에 있던 표기를 남긴다
+                    _key = tb_mat.upper().replace(" ", "")
+                    _same = [m for m in merged_materials if m.upper().replace(" ", "") == _key]
+                    merged_materials = [m for m in merged_materials if m not in _same]
+                    merged_materials.insert(0, _same[0] if _same else tb_mat)
 
             elif region_ocr.region_class == "dimension_area":
                 # 치수 영역에서 추가 치수 추출
@@ -691,17 +694,18 @@ class DrawingPipeline:
         import datetime as _dt
         _registered_at = _dt.datetime.now().isoformat()
 
-        # 같은 part_number의 기존 버전 확인 → revision 증가
+        # 이 도면의 번호(맨 앞)가 이미 등록돼 있으면 다음 개정이다. 나머지 번호는 부품표의 부품이나
+        # OCR 잡음일 수 있어, 그것이 겹친다고 같은 도면의 개정으로 세지 않는다
         _revision = 1
-        for pn in (ocr_result.part_numbers or []):
+        for pn in (ocr_result.part_numbers or [])[:1]:
             if pn in self._version_index:
                 existing_ids = self._version_index[pn]
-                max_rev = max(
+                max_rev = max([
                     (self._records[d].revision if isinstance(self._records.get(d), DrawingRecord)
                      else self._records.get(d, {}).get("revision", 1))
                     for d in existing_ids
                     if d in self._records
-                ) if existing_ids else 0
+                ], default=0)  # 색인에 남은 도면이 모두 지워졌으면 첫 개정이다
                 _revision = max_rev + 1
                 break
 

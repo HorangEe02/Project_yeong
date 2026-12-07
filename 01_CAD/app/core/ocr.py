@@ -313,6 +313,29 @@ class DrawingOCR:
 
         return text_blocks
 
+    # 부품번호 패턴에 맞지만 부품번호가 아닌 것
+    _NOT_PART_NUMBERS = (
+        r"^M\d+$",           # M5, M10 (나사 치수)
+        r"^\d+MM$",          # 100MM (치수)
+        r"^R\d+$",           # R10 (반지름)
+        r"^[A-Z]$",          # 단일 문자
+        r"^ISO\d+",          # ISO 표준
+        r"^SHEET\d+$",       # SHEET 1/1 (장 번호)
+        r"^SCALE\d+$",       # SCALE 1:1 (척도)
+        r"^PCD\d+$",         # PCD 94 (피치원 지름)
+        r"^FIG(?:URE)?\d+$",  # FIGURE 34 (그림 번호)
+    )
+
+    @staticmethod
+    def _is_part_number(token: str, material_codes: set[str]) -> bool:
+        """번호 모양만 닮은 것을 거른다: 3자 미만, 숫자가 없는 낱말("PART NAME"의 NAME), 재질 기호(SUS304), 치수·장 번호."""
+        return (
+            len(token) >= 3
+            and any(c.isdigit() for c in token)
+            and token not in material_codes
+            and not any(re.match(p, token) for p in DrawingOCR._NOT_PART_NUMBERS)
+        )
+
     @staticmethod
     def _extract_part_numbers(text: str) -> list[str]:
         """
@@ -320,7 +343,7 @@ class DrawingOCR:
         일반적인 부품번호 패턴 + MiSUMi 카탈로그 부품번호 패턴 지원.
         """
         patterns = [
-            r"[A-Z]{2,4}-\d{4,8}",           # AB-12345
+            r"(?:[A-Z]{2,4}-)+\d{4,8}",      # AB-12345, SYN-FLA-00003 (마디가 여럿이어도 한 번호)
             r"\d{5,10}",                       # 12345678
             r"[A-Z]\d{2,3}-[A-Z]?\d{4,6}",   # A12-B3456
             r"P/N[:\s]*([A-Z0-9\-]+)",        # P/N: AB-1234
@@ -332,15 +355,6 @@ class DrawingOCR:
             r"[A-Z]+\d+[A-Z]*[-+]\w+",       # UKFS306+H2306X, BE2KF28-340-30
             r"[A-Z]{1,4}\d[A-Z]\d{1,5}",     # BS2M26 (알파+숫자 혼재)
         ]
-        # 제외 패턴: 단순 치수나 일반 텍스트
-        exclude_patterns = {
-            r"^M\d+$",           # M5, M10 (나사 치수)
-            r"^\d+MM$",          # 100MM (치수)
-            r"^R\d+$",           # R10 (반지름)
-            r"^[A-Z]$",         # 단일 문자
-            r"^ISO\d+",         # ISO 표준
-        }
-
         part_numbers = []
         upper_text = text.upper()
         # 알파-숫자 사이 공백만 제거 (OCR이 "CLSG 13", "BYHZ 5" 등 삽입)
@@ -358,20 +372,11 @@ class DrawingOCR:
                 matches = re.findall(pattern, variant)
                 part_numbers.extend(matches)
 
-        # 제외 필터 적용 + 최소 길이 3자
-        filtered = []
-        for pn in part_numbers:
-            if len(pn) < 3:
-                continue
-            excluded = False
-            for ex_pat in exclude_patterns:
-                if re.match(ex_pat, pn):
-                    excluded = True
-                    break
-            if not excluded:
-                filtered.append(pn)
+        # 재질 기호는 띄어 쓴 것("SUS 304")까지 알아보도록 붙여 쓴 글에서도 찾는다
+        material_codes = set(DrawingOCR._extract_materials(upper_text)) | set(DrawingOCR._extract_materials(compact_text))
+        filtered = [pn for pn in part_numbers if DrawingOCR._is_part_number(pn, material_codes)]
 
-        unique = list(set(filtered))
+        unique = list(dict.fromkeys(filtered))  # set과 달리 실행마다 순서가 같다
 
         # 서브스트링 + 리딩제로 정규화 중복 제거
         # 예: ["ABNZM6", "ABNZM6-1.5-100"] → ["ABNZM6-1.5-100"]
@@ -392,7 +397,8 @@ class DrawingOCR:
                 # 접두어 매칭: "ABNZM6"이 "ABNZM6-1.5-100"의 접두어 → 중복
                 # (서브스트링은 과도: "12345678"이 "PART12345678"에서 제거됨)
                 # 또는 정규화 완전 매칭: "BMSFC07" == "BMSFC7" (리딩제로)
-                if existing.startswith(pn) or pn_norm == existing_norm:
+                # 또는 줄표 뒤의 꼬리: "00003"은 "SYN-FLA-00003"의 조각
+                if existing.startswith(pn) or existing.endswith("-" + pn) or pn_norm == existing_norm:
                     is_dup = True
                     break
             if not is_dup:
@@ -458,7 +464,7 @@ class DrawingOCR:
             if keyword.upper() in upper_text:
                 found.append(keyword)
 
-        return list(set(found))
+        return list(dict.fromkeys(found))  # set과 달리 실행마다 순서가 같다
 
     # ─────────────────────────────────────────────
     # 배치 OCR (병렬 처리)
@@ -621,6 +627,49 @@ class DrawingOCR:
 
         return text_blocks
 
+    # 값 없이 표제란 칸 이름만 있는 줄. 아래 _parse_title_block이 찾는 이름과 같아야 한다.
+    # shortcut: 여기 없는 칸 이름(QTY, REV 등)은 값으로 읽힌다. 그런 표제란을 다루게 되면 이름을 더한다.
+    _TITLE_LABEL_LINE = re.compile(
+        r"^\s*(?:도면\s*번호|도\s*번|DWG\.?\s*NO\.?|DRAWING\s*NO\.?"
+        r"|품\s*명|PART\s*NAME|NAME|명칭|DESCRIPTION|DESC"
+        r"|재질|재료|MATERIAL|MAT'?L|척도|SCALE|일자|DATE|작성일|날짜"
+        r"|작성|설계|DRAWN\s*BY|DRAWN|설계자|승인|검토|APPROVED|CHECKED|APP'?D"
+        r"|회사|COMPANY|사명)\s*[:.]?\s*$",
+        re.IGNORECASE,
+    )
+
+    @staticmethod
+    def _pair_title_labels(text: str) -> str:
+        """칸 이름 줄 아래에 값 줄이 오는 표제란을 '이름: 값' 줄로 고친다.
+
+        OCR은 표를 줄 단위로 읽어 'MATERIAL / SCALE / SS400 / 1:1' 순서로 낸다. 그대로 두면
+        MATERIAL의 값을 SCALE로 읽는다. 이름 k개 뒤에 값 k개가 오면 차례대로 짝짓는다.
+        값이 모자란 것이 드러나면(값 자리에 또 칸 이름이 오거나 글이 끝나면) 어느 칸이 빈 것인지
+        알 수 없으므로 그 이름들은 버린다. 값 대신 다른 글이 이어지는 경우까지는 가려내지 못한다.
+        """
+        is_label = DrawingOCR._TITLE_LABEL_LINE.match
+        lines = [line for line in text.split("\n") if line.strip()]
+        out: list[str] = []
+        i = 0
+        while i < len(lines):
+            k = 0
+            while i + k < len(lines) and is_label(lines[i + k]):
+                k += 1
+            if k == 0:
+                out.append(lines[i])
+                i += 1
+                continue
+            values = lines[i + k:i + 2 * k]
+            if len(values) == k and not any(is_label(v) for v in values):
+                out += [
+                    f"{label.strip().rstrip(':. ')}: {value.strip()}"
+                    for label, value in zip(lines[i:i + k], values)
+                ]
+                i += 2 * k
+            else:
+                i += k
+        return "\n".join(out)
+
     @staticmethod
     def _parse_title_block(text: str) -> dict:
         """
@@ -639,6 +688,7 @@ class DrawingOCR:
         if not text:
             return data
 
+        text = DrawingOCR._pair_title_labels(text)
         upper_text = text.upper()
 
         # 도면번호 / Drawing Number
@@ -672,13 +722,18 @@ class DrawingOCR:
             if concat_text not in text_variants:
                 text_variants.append(concat_text)
 
+            # 재질 칸의 값(SS400, 띄어 읽힌 SS 400)이나 장 번호(SHEET1)를 도번으로 집지 않는다
+            material_codes = {code for v in text_variants for code in DrawingOCR._extract_materials(v)}
             best_match = ""
             for variant in text_variants:
                 for pat in misumi_patterns:
                     matches = re.findall(pat, variant)
                     for m in matches:
+                        # 줄을 이어 붙여야만 나오는 후보가 재질로 시작하면, 재질에 다음 줄 글자가 붙은 것이다
+                        if m not in nospace_text and m.startswith(tuple(material_codes)):
+                            continue
                         if len(m) > len(best_match) and len(m) >= 4:
-                            if re.search(r"[A-Z]", m) and re.search(r"\d", m):
+                            if re.search(r"[A-Z]", m) and DrawingOCR._is_part_number(m, material_codes):
                                 best_match = m
             if best_match:
                 data["drawing_number"] = best_match

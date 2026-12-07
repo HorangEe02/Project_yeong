@@ -404,6 +404,14 @@ class VectorStore:
             "persist_dir": str(self.persist_dir),
         }
 
+    def update_metadata(self, drawing_id: str, changes: dict) -> None:
+        """도면의 메타데이터 중 changes에 든 칸만 바꾼다. 임베딩은 건드리지 않는다."""
+        safe = {k: str(v) if isinstance(v, (list, dict)) else v for k, v in changes.items()}
+        for collection in (self._image_collection, self._text_collection, self._gnn_collection):
+            got = collection.get(ids=[drawing_id], include=["metadatas"])
+            if got["ids"]:  # 이 채널에 없는 도면은 건너뛴다 (글이나 DXF가 없는 도면)
+                collection.update(ids=[drawing_id], metadatas=[{**(got["metadatas"][0] or {}), **safe}])
+
     def delete_drawing(self, drawing_id: str):
         """도면 삭제"""
         try:

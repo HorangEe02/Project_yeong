@@ -121,6 +121,23 @@ class TestRegisterDrawing:
         assert mock_pipeline._vector_store.add_drawing.call_args.kwargs["gnn_embedding"] is None
 
 
+    def test_revision_counts_only_the_drawings_own_number(self, mock_pipeline, sample_image):
+        """맨 앞 번호가 같으면 다음 개정, 뒤쪽 번호만 겹치면 다른 도면이다."""
+        ocr = mock_pipeline._ocr.extract.return_value
+        revisions = []
+        for numbers in (["AB-1234", "OC0"], ["CD-5678", "OC0"], ["AB-1234"]):
+            ocr.part_numbers = numbers
+            revisions.append(mock_pipeline.register_drawing(sample_image, use_llm=False).revision)
+        assert revisions == [1, 1, 2]
+
+
+    def test_register_again_after_delete_starts_at_revision_one(self, mock_pipeline, sample_image):
+        """지운 도면의 번호가 버전 색인에 남아 있어도 다시 등록할 수 있다."""
+        first = mock_pipeline.register_drawing(sample_image, use_llm=False)
+        mock_pipeline.delete_drawing(first.drawing_id)
+        assert mock_pipeline.register_drawing(sample_image, use_llm=False).revision == 1
+
+
 class TestSaveRecords:
     """레코드 저장 테스트"""
 
@@ -558,6 +575,53 @@ class TestMergeOCRResults:
         merged = mock_pipeline._merge_ocr_results(base_ocr, region_results)
         count = sum(1 for pn in merged.part_numbers if pn == "A-1234")
         assert count == 1
+
+    def test_merge_title_block_values_come_first_even_if_present(self, mock_pipeline):
+        """표제란의 도번과 재질은 이미 목록에 있어도 맨 앞으로 온다. 화면은 첫 값을 그 도면의 것으로 보여 준다."""
+        from core.ocr import OCRResult, RegionOCRResult
+
+        base_ocr = OCRResult(
+            full_text="test",
+            part_numbers=["LONGER-PART-12345", "SYN-FLA-00003"],
+            materials=["A6061", "SS400"],
+        )
+        region_results = [
+            RegionOCRResult(
+                region_class="title_block",
+                structured_data={"drawing_number": "SYN-FLA-00003", "material": "SS400"},
+            ),
+        ]
+
+        merged = mock_pipeline._merge_ocr_results(base_ocr, region_results)
+        assert merged.part_numbers == ["SYN-FLA-00003", "LONGER-PART-12345"]
+        assert merged.materials == ["SS400", "A6061"]
+
+    def test_merge_title_block_material_spelled_differently_is_not_added_twice(self, mock_pipeline):
+        """표제란 OCR이 'ss 400'으로 읽어도 목록의 'SS400'과 같은 재질이다."""
+        from core.ocr import OCRResult, RegionOCRResult
+
+        base_ocr = OCRResult(full_text="test", materials=["A6061", "SS400"])
+        region_results = [
+            RegionOCRResult(region_class="title_block", structured_data={"material": "ss 400"}),
+        ]
+
+        merged = mock_pipeline._merge_ocr_results(base_ocr, region_results)
+        assert merged.materials == ["SS400", "A6061"]
+
+    def test_merge_title_block_number_replaces_its_fragment(self, mock_pipeline):
+        """전체 글에서 번호의 조각만 읽혔으면 표제란의 온전한 번호로 바꾼다."""
+        from core.ocr import OCRResult, RegionOCRResult
+
+        base_ocr = OCRResult(full_text="test", part_numbers=["P001", "FLA-00003"])
+        region_results = [
+            RegionOCRResult(
+                region_class="title_block",
+                structured_data={"drawing_number": "SYN-FLA-00003"},
+            ),
+        ]
+
+        merged = mock_pipeline._merge_ocr_results(base_ocr, region_results)
+        assert merged.part_numbers == ["SYN-FLA-00003", "P001"]
 
     def test_merge_preserves_original(self, mock_pipeline):
         """원본 OCR 결과가 변경되지 않음"""

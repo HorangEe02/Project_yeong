@@ -22,7 +22,7 @@ Engineering Drawing Retrieval & Classification System powered by Open-Source Mul
 
 앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
 
-앱 시험은 709개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
+앱 시험은 737개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
 
 ## 모델 두기
 
@@ -56,6 +56,7 @@ python scripts/build_index.py --data-root ../datasets --sources synth archive_tm
 - `--reset`은 `records.db`와 곁 파일(`-wal`, `-shm`), `records.json`을 지우고 세 컬렉션을 비운다. `--reset` 없이 다시 돌리면 이미 넣은 행을 건너뛰고 이어서 한다. `--reset`은 매니페스트 행만 다시 넣으므로, v5.6 색인에 API로 등록해 둔 도면은 옮겨지지 않고 다시 등록해야 한다.
 - `--verify`는 색인을 고치지 않고 검증만 한다. 색인을 만들 때와 같은 인자로 돌려야 같은 행과 대조한다.
 - 모델을 바꾸면 저장소를 열 때 `IndexModelMismatch`가 나고, `--reset`으로 다시 만든다.
+- 부품번호·재질을 뽑는 규칙(`core/ocr.py`)만 바뀌었으면 색인을 다시 만들지 않는다. `python scripts/reextract_metadata.py`가 저장된 OCR 글에서 부품번호·재질·표제란 값·개정 번호를 다시 뽑아 바뀔 건수를 보여 주고, `--apply`를 주면 쓴다. OCR과 임베딩은 다시 하지 않는다. 서버를 끄고, `data/vector_store`를 복사해 둔 뒤 돌린다.
 - 그 밖의 인자: `--limit N`(앞에서 N행만), `--time-only N`(출처마다 N장을 임시 저장소에서 재기만 한다), `--no-gnn`(구조 채널을 끈다).
 - 색인은 빠른 OCR 모드로 만든다. API로 등록하는 도면은 기본 OCR 모드를 거친다.
 
@@ -230,7 +231,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | 프론트엔드 (Legacy) | Streamlit (Engineering Terminal) | 7페이지 + 6개 컴포넌트 (다크 테마, 블루프린트 그리드) |
 | 프론트엔드 (v5.5) | Next.js 16 + React 19 + Tailwind v4 | 다크/라이트 모드, Settings 패널, 3D 뷰어 (Three.js) |
 | 컨테이너 | Docker + docker-compose | 2-서비스 배포 (app + ollama, ChromaDB 임베디드) |
-| 테스트 | pytest | 앱 709개 |
+| 테스트 | pytest | 앱 737개 |
 
 ### 개발 여정 (Phase A → K)
 
@@ -493,7 +494,7 @@ docker-compose (2 서비스)
 | 검색 채널 | Image(OpenCLIP 768d) + Text(arctic 1024d) + 구조(GIN 256d) |
 | LLM | **Qwen3.5** (RAM 자동선택: 27b/9b/4b) |
 | DXF 지원 | DXF 업로드 → PNG 자동 변환 + 구조 검색 |
-| 테스트 케이스 | 앱 709개 |
+| 테스트 케이스 | 앱 737개 |
 | 보안 테스트 | **60개** (SSRF, 프롬프트 인젝션, 레이트 리미팅 등) |
 
 ### 프로젝트 구조
@@ -527,7 +528,7 @@ drawing-llm/
 │   ├── category_keywords.json    # 비어 있음 (keywords가 빈 사전, 검색에 쓰지 않음)
 │   ├── metadata/                 # 평가/튜닝 결과 JSON
 │   └── ground_truth_misumi.json  # 142개 평가 쿼리
-├── tests/                        # pytest (앱 709개)
+├── tests/                        # pytest (앱 737개)
 │   ├── test_embeddings.py        # 임베딩 테스트
 │   ├── test_llm.py               # LLM 기본 테스트
 │   ├── test_llm_context.py       # 컨텍스트 주입 + 환각 검증 테스트
@@ -540,7 +541,8 @@ drawing-llm/
 ├── scripts/
 │   ├── docker-start.sh           # 비개발자용 원클릭 실행
 │   ├── preload_models.py         # Docker 빌드 시 모델 프리로드
-│   └── build_index.py            # 매니페스트 기반 색인 구축
+│   ├── build_index.py            # 매니페스트 기반 색인 구축
+│   └── reextract_metadata.py     # 저장된 OCR 글에서 부품번호·재질 다시 뽑기
 ├── docs/
 │   ├── GUIDE_DEVELOPER.md        # 개발자 가이드
 │   └── GUIDE_USER.md             # 사용자 가이드 (비개발자)
@@ -750,4 +752,4 @@ Streamlit 모놀리스를 **FastAPI + Streamlit 분리 아키텍처**로 전환�
 
 ---
 
-*Developed by Yeong | 2026 — v6.0 (FastAPI REST API + OpenCLIP·arctic-embed·GIN 3채널 검색 + bge-reranker 재정렬 + D-FINE S 탐지 + 앱 시험 709개)*
+*Developed by Yeong | 2026 — v6.0 (FastAPI REST API + OpenCLIP·arctic-embed·GIN 3채널 검색 + bge-reranker 재정렬 + D-FINE S 탐지 + 앱 시험 737개)*
