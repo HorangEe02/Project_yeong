@@ -64,6 +64,37 @@ class TestExtractPartNumbers:
         result = DrawingOCR._extract_part_numbers(text)
         assert len([pn for pn in result if "AB-1234" in pn]) == 1
 
+    def test_multi_segment_number_is_kept_whole(self):
+        """'SYN-FLA-00003'은 한 번호다. 'FLA-00003'이나 '00003' 같은 조각을 따로 내지 않는다."""
+        assert DrawingOCR._extract_part_numbers("DRAWING NO\nSYN-FLA-00003") == ["SYN-FLA-00003"]
+
+    def test_only_the_drawing_number_is_left_from_a_real_drawing(self):
+        """칸 이름(NAME), 재질(SUS304), 치수(PCD 94), 장 번호(SHEET 1/1)는 부품번호가 아니다."""
+        assert DrawingOCR._extract_part_numbers(SYNTH_OCR_TEXT) == ["SYN-FLA-00003"]
+
+    def test_department_is_not_a_part_number(self):
+        """'PART'가 낱말 속에 들어 있을 뿐인 글에서 꼬리('MENT')를 번호로 읽지 않는다."""
+        assert DrawingOCR._extract_part_numbers("WAR DEPARTMENT") == []
+
+    def test_spaced_material_code_is_not_a_part_number(self):
+        """OCR이 'SUS 304'로 띄어 읽은 재질도 부품번호가 아니다."""
+        assert DrawingOCR._extract_part_numbers("MATERIAL SUS 304") == []
+
+    def test_figure_caption_is_not_a_part_number(self):
+        """교범의 그림 번호('FIGURE 34')는 부품번호가 아니다."""
+        assert DrawingOCR._extract_part_numbers("FIGURE 34\nTM9-1275") == ["TM9-1275"]
+
+
+# 합성 도면 flange_00003.png를 실제로 OCR한 글. 표제란은 칸 이름 줄 다음에 값 줄이 온다.
+SYNTH_TITLE_BLOCK_TEXT = (
+    "PART NAME\nFLANGE\nMATERIAL\nSCALE\nSS400\n1:1\n"
+    "DRAWING NO\nDATE\nSYN-FLA-00003\n2024-04-01\nSYNTHETIC DRAWING\nSHEET 1/1"
+)
+SYNTH_OCR_TEXT = (
+    "18\n014\xd76\n0130\n850\nPCD 94\n43\n5\nKEY\nS45C\n4\nKEY\nSUS304\n3\nCOLLAR\nA6061\n"
+    "2\nCOLLAR\nS45C\n1\nSPACER\nSCM440\nITEM\nDESCRIPTION\nMATERIAL\n" + SYNTH_TITLE_BLOCK_TEXT
+)
+
 
 class TestExtractDimensions:
     """치수 정보 추출 테스트"""
@@ -290,6 +321,50 @@ class TestParseTitleBlock:
         """매칭 필드 없는 텍스트 → 빈 dict"""
         result = DrawingOCR._parse_title_block("아무 관련 없는 텍스트입니다.")
         assert isinstance(result, dict)
+
+    def test_label_row_above_value_row(self):
+        """칸 이름이 한 줄에 몰려 있고 값이 그 아랫줄에 오는 표제란. 옆 칸의 이름을 값으로 읽지 않는다."""
+        result = DrawingOCR._parse_title_block(SYNTH_TITLE_BLOCK_TEXT)
+        assert result["part_name"] == "FLANGE"
+        assert result["material"] == "SS400"
+        assert result["scale"] == "1:1"
+        assert result["drawing_number"] == "SYN-FLA-00003"
+        assert result["date"] == "2024-04-01"
+
+    def test_title_block_inside_the_whole_page_text(self):
+        """표제란 앞에 부품표의 머리줄(ITEM·DESCRIPTION·MATERIAL)이 붙어 있어도 도번과 재질은 같게 읽는다.
+
+        머리줄과 이어진 PART NAME은 값이 모자란 이름 묶음에 들어가 짝을 알 수 없으므로 비운다.
+        """
+        result = DrawingOCR._parse_title_block(SYNTH_OCR_TEXT)
+        assert result["material"] == "SS400"
+        assert result["drawing_number"] == "SYN-FLA-00003"
+        assert "part_name" not in result
+
+    def test_material_is_not_taken_for_the_drawing_number(self):
+        """도번 칸이 없는 표제란에서 재질 기호나 장 번호를 도번으로 집지 않는다."""
+        result = DrawingOCR._parse_title_block("MATERIAL\nSS400\nSHEET 1/1")
+        assert result["material"] == "SS400"
+        assert "drawing_number" not in result
+
+    @pytest.mark.parametrize("text", ["MATERIAL\nSS 400", "SUS 304\nSCALE 1:1", "SS400\n1:1"])
+    def test_spaced_or_glued_material_and_scale_are_not_the_drawing_number(self, text):
+        """띄어 읽힌 재질(SS 400), 척도(SCALE1), 재질에 다음 줄이 붙은 글(SS4001)은 도번이 아니다."""
+        assert "drawing_number" not in DrawingOCR._parse_title_block(text)
+
+    def test_number_split_over_two_lines_is_still_read(self):
+        assert DrawingOCR._parse_title_block("BGBW\n6005ZZ")["drawing_number"] == "BGBW6005ZZ"
+
+    def test_blank_line_and_trailing_period_after_a_label(self):
+        """이름과 값 사이의 빈 줄, 이름 끝의 마침표는 값을 읽는 데 걸리지 않는다."""
+        assert DrawingOCR._parse_title_block("MATERIAL\n\nSS400")["material"] == "SS400"
+        assert DrawingOCR._parse_title_block("MAT'L.\nSS400")["material"] == "SS400"
+
+    def test_missing_value_leaves_the_field_empty(self):
+        """값이 모자라면 어느 칸이 빈 것인지 알 수 없다. 틀린 값을 넣지 않고 비워 둔다."""
+        result = DrawingOCR._parse_title_block("PART NAME\nFLANGE\nMATERIAL\nSCALE\n1:1")
+        assert result["part_name"] == "FLANGE"
+        assert "material" not in result
 
 
 class TestParsePartsTable:

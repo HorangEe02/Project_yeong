@@ -21,7 +21,7 @@
 
 앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
 
-앱 시험은 709개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
+앱 시험은 737개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
 
 ## 모델 두기
 
@@ -132,7 +132,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | **Backend** | FastAPI REST API (25+ 엔드포인트, 버전 6.0) |
 | **Frontend** | React (Next.js 16 + Tailwind v4) + Streamlit (Legacy) |
 | **배포** | Docker Compose (app + ollama, ChromaDB 임베디드). 환경 변수가 옛 값을 덮는 문제는 "알려진 한계" 참조 |
-| **테스트** | 앱 709개, `training` 933개 |
+| **테스트** | 앱 737개, `training` 933개 |
 
 ## Architecture
 
@@ -205,7 +205,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 │   ├── config/settings.py      # 전역 설정 (Gemma4/Qwen3.5 자동선택)
 │   ├── core/                   # 핵심 엔진 (20+ 모듈)
 │   ├── scripts/                # 유틸리티 스크립트
-│   ├── tests/                  # 앱 테스트 709개
+│   ├── tests/                  # 앱 테스트 737개
 │   ├── docs/                   # 가이드 문서
 │   ├── CHANGELOG.md            # v4.0 → v6.0 전체 변경 이력
 │   └── README.md               # 상세 README
@@ -237,7 +237,7 @@ v5.6의 모델 성능 수치(분류 정확도, GNN 재현율, 탐지 mAP 등)는
 | Frontend (New) | Next.js 16 + React 19 + Tailwind v4 + Three.js |
 | Frontend (Legacy) | Streamlit (Engineering Terminal theme) |
 | Deploy | Docker Compose (3 services) |
-| Testing | pytest (앱 709개, training 933개) |
+| Testing | pytest (앱 737개, training 933개) |
 
 ## Quick Start
 

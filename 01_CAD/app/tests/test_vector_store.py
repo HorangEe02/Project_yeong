@@ -284,6 +284,25 @@ class TestWhereFilter:
         assert "where" not in txt_kwargs
 
 
+class TestUpdateMetadata:
+    """메타데이터만 바꾸기"""
+
+    def test_changes_go_into_the_stored_metadata_of_each_channel_that_has_the_drawing(self, mock_vs):
+        """저장된 다른 칸은 남기고, 임베딩은 보내지 않는다. 도면이 없는 채널은 건너뛴다."""
+        mock_vs._image_collection.get.return_value = {
+            "ids": ["d1"], "metadatas": [{"category": "shafts", "part_numbers": "['DATE']"}],
+        }
+        mock_vs._text_collection.get.return_value = {"ids": [], "metadatas": []}
+        mock_vs._gnn_collection.get.return_value = {"ids": ["d1"], "metadatas": [{"category": "shafts"}]}
+
+        mock_vs.update_metadata("d1", {"part_numbers": ["SYN-SHA-00001"]})
+
+        want = [{"category": "shafts", "part_numbers": "['SYN-SHA-00001']"}]
+        mock_vs._image_collection.update.assert_called_once_with(ids=["d1"], metadatas=want)
+        mock_vs._text_collection.update.assert_not_called()
+        mock_vs._gnn_collection.update.assert_called_once_with(ids=["d1"], metadatas=want)
+
+
 class TestDeleteAndReset:
     """삭제 및 초기화 테스트"""
 
