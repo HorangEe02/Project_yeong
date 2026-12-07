@@ -1,0 +1,51 @@
+// 선 그림(로고 마크, 분류 도형, 빈 상태 그림). 디자인 자산 assets/*.svg의 내용을 그대로 옮겼다.
+// <img>로 부르면 currentColor가 검정으로 굳어 어두운 테마에서 안 보이므로 마크업 안에 넣는다.
+const ART = {
+  "category-bearing": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"50\" cy=\"50\" r=\"32\" /><circle cx=\"50\" cy=\"50\" r=\"17\" /><circle cx=\"74.0\" cy=\"50.0\" r=\"3.3\" /><circle cx=\"66.97056274847714\" cy=\"66.97056274847714\" r=\"3.3\" /><circle cx=\"50.0\" cy=\"74.0\" r=\"3.3\" /><circle cx=\"33.029437251522864\" cy=\"66.97056274847714\" r=\"3.3\" /><circle cx=\"26.0\" cy=\"50.0\" r=\"3.3\" /><circle cx=\"33.02943725152286\" cy=\"33.029437251522864\" r=\"3.3\" /><circle cx=\"49.99999999999999\" cy=\"26.0\" r=\"3.3\" /><circle cx=\"66.97056274847714\" cy=\"33.02943725152286\" r=\"3.3\" /></g>" },
+  "category-bolt": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 40 L21 32 H38 V68 H21 L16 60 Z M21 33 V67 M38 41 H79 L84 46 V55 L79 60 H38 M61 43 L56 57 M69 43 L64 57 M77 43 L72 57\" /></g>" },
+  "category-bracket": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 60 V32 L49 16 V46 L78 61 L48 78 Z M20 60 L49 46\" /><ellipse cx=\"36\" cy=\"39\" rx=\"3.5\" ry=\"4.4\"/><ellipse cx=\"50\" cy=\"63\" rx=\"4.5\" ry=\"2.6\"/></g>" },
+  "category-cover": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M23 28 H74 Q77 28 78 32 L83 64 Q83 68 79 68 H20 Q17 68 18 64 Z M18 65 V71 Q18 75 22 75 H79 Q83 75 83 71 V65\" /><circle cx=\"29\" cy=\"36\" r=\"2.4\" /><circle cx=\"71\" cy=\"36\" r=\"2.4\" /><circle cx=\"26\" cy=\"60\" r=\"2.4\" /><circle cx=\"74\" cy=\"60\" r=\"2.4\" /></g>" },
+  "category-flange": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"50\" cy=\"50\" r=\"33\" /><circle cx=\"50\" cy=\"50\" r=\"12\" /><circle cx=\"73.0\" cy=\"50.0\" r=\"3.3\" /><circle cx=\"50.0\" cy=\"73.0\" r=\"3.3\" /><circle cx=\"27.0\" cy=\"50.0\" r=\"3.3\" /><circle cx=\"49.99999999999999\" cy=\"27.0\" r=\"3.3\" /></g>" },
+  "category-gasket": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"50\" cy=\"50\" r=\"32\" /><circle cx=\"50\" cy=\"50\" r=\"18\" /><circle cx=\"50\" cy=\"25\" r=\"2.7\" /><circle cx=\"75\" cy=\"50\" r=\"2.7\" /><circle cx=\"50\" cy=\"75\" r=\"2.7\" /><circle cx=\"25\" cy=\"50\" r=\"2.7\" /></g>" },
+  "category-gear": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M73.78 42.27 L74.59 45.47 L81.72 45.79 L81.72 54.21 L74.59 54.53 L73.78 57.73 L72.55 60.79 L78.14 65.24 L73.19 72.05 L67.23 68.12 L64.69 70.23 L61.91 71.98 L63.81 78.87 L55.80 81.47 L53.29 74.78 L50.00 75.00 L46.71 74.78 L44.20 81.47 L36.19 78.87 L38.09 71.98 L35.31 70.23 L32.77 68.12 L26.81 72.05 L21.86 65.24 L27.45 60.79 L26.22 57.73 L25.41 54.53 L18.28 54.21 L18.28 45.79 L25.41 45.47 L26.22 42.27 L27.45 39.21 L21.86 34.76 L26.81 27.95 L32.77 31.88 L35.31 29.77 L38.09 28.02 L36.19 21.13 L44.20 18.53 L46.71 25.22 L50.00 25.00 L53.29 25.22 L55.80 18.53 L63.81 21.13 L61.91 28.02 L64.69 29.77 L67.23 31.88 L73.19 27.95 L78.14 34.76 L72.55 39.21 Z\" /><circle cx=\"50\" cy=\"50\" r=\"10\" /></g>" },
+  "category-housing": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 33 L37 20 H82 V65 L63 78 H18 Z M18 33 H63 V78 M63 33 L82 20\" /><circle cx=\"41\" cy=\"54\" r=\"12\" /></g>" },
+  "category-pin": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 44 L22 37 H78 L84 44 V56 L78 63 H22 L16 56 Z M23 38 V62 M77 38 V62\" /></g>" },
+  "category-plate": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"17\" y=\"23\" width=\"66\" height=\"54\" rx=\"4\" /><circle cx=\"26\" cy=\"32\" r=\"3\" /><circle cx=\"74\" cy=\"32\" r=\"3\" /><circle cx=\"26\" cy=\"68\" r=\"3\" /><circle cx=\"74\" cy=\"68\" r=\"3\" /></g>" },
+  "category-shaft": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 43 H35 V37 H57 V29 H84 V71 H57 V63 H35 V57 H16 Z M35 43 V57 M57 37 V63\" /></g>" },
+  "category-spring": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M33 20 H66 Q74 20 64 25 L36 32 Q26 36 38 37 L63 38 Q75 39 64 43 L36 49 Q25 53 37 54 L63 55 Q75 56 64 60 L36 66 Q25 70 37 71 L63 72 Q74 73 64 77 H34\" /></g>" },
+  "empty-new-drawing": { vb: "0 0 150 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M42 29 H107 V62 L95 74 H42 Z M95 74 V62 H107 M48 35 H100 V55 M48 35 V68 H89 M74 68 V61 H88 M110 20 V32 M104 26 H116\" /></g>" },
+  "empty-no-mesh": { vb: "0 0 150 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M75 25 L96 37 L75 49 L54 37 Z M54 37 V61 L75 73 L96 61 V37 M75 49 V73\" stroke-dasharray=\"4 4\"/><circle cx=\"47\" cy=\"62.4\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"40\" cy=\"65.7\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"33\" cy=\"69.0\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"47\" cy=\"69.0\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"40\" cy=\"72.3\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"47\" cy=\"75.6\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"61\" cy=\"75.6\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"54\" cy=\"78.9\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"103\" cy=\"62.4\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"75\" cy=\"75.6\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"68\" cy=\"78.9\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"61\" cy=\"82.2\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"110\" cy=\"65.7\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"103\" cy=\"69.0\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"89\" cy=\"75.6\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"82\" cy=\"78.9\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"75\" cy=\"82.2\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"68\" cy=\"85.5\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"117\" cy=\"69.0\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"110\" cy=\"72.3\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"103\" cy=\"75.6\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"96\" cy=\"78.9\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"89\" cy=\"82.2\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"82\" cy=\"85.5\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"75\" cy=\"88.8\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/></g>" },
+  "empty-offline": { vb: "0 0 150 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M27 59 Q36 59 40 50 H48 M60 38 V60 H54 Q47 60 47 53 V45 Q47 38 54 38 Z M61 43 H67 M61 55 H67 M90 38 H96 Q103 38 103 45 V53 Q103 60 96 60 H90 Z M86 43 V55 M103 49 H109 Q115 49 121 58 M70 51 L77 44 L76 54 L83 47\" /></g>" },
+  "empty-search": { vb: "0 0 150 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M40 26 H104 V72 H40 Z M46 32 H98 V66 H46 Z M67 66 V58 H77 M51 41 H55 M60 41 H64\" /><circle cx=\"92\" cy=\"53\" r=\"14\" /><path d=\"M102 63 L114 75\" /></g>" },
+  "mark": { vb: "0 0 100 100", body: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"5.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19 34 V23 Q19 19 23 19 H34 M66 19 H77 Q81 19 81 23 V34 M81 66 V77 Q81 81 77 81 H66 M34 81 H23 Q19 81 19 77 V66\" /></g><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"4.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M31 60 V39 L55 26 V48 L71 57 L47 71 Z M31 60 L55 48\" /></g><ellipse cx=\"52\" cy=\"59\" rx=\"3.6\" ry=\"2.3\" fill=\"currentColor\"/>" },
+} as const;
+
+export type ArtName = keyof typeof ART;
+
+export function Art({ name, className }: { name: ArtName; className?: string }) {
+  const { vb, body } = ART[name];
+  // 저장소 안의 고정 문자열이다. 사용자 입력이 섞이지 않는다
+  return <svg className={className} viewBox={vb} aria-hidden="true" dangerouslySetInnerHTML={{ __html: body }} />;
+}
+
+const CATEGORY_ART: [string[], ArtName][] = [
+  [["bracket", "브래킷", "브라켓"], "category-bracket"],
+  [["plate", "플레이트"], "category-plate"],
+  [["flange", "플랜지"], "category-flange"],
+  [["shaft", "샤프트"], "category-shaft"],
+  [["gasket", "가스켓", "개스킷"], "category-gasket"],
+  [["cover", "커버"], "category-cover"],
+  [["housing", "하우징"], "category-housing"],
+  [["gear", "기어"], "category-gear"],
+  [["bearing", "베어링"], "category-bearing"],
+  [["spring", "스프링"], "category-spring"],
+  [["pin", "핀"], "category-pin"],
+  [["bolt", "볼트"], "category-bolt"],
+];
+
+/** 분류 이름에 맞는 분류 도형. 짝이 없으면 null(파일 아이콘을 쓴다). */
+export function categoryArt(category: string | undefined): ArtName | null {
+  const c = (category ?? "").toLowerCase();
+  if (!c) return null;
+  return CATEGORY_ART.find(([keys]) => keys.some((k) => c.includes(k)))?.[1] ?? null;
+}
