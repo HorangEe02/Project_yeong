@@ -380,6 +380,8 @@ html[data-theme="dark"] :is(.thumb, .sheet, .preview, .cmp) img { filter:brightn
 .chat { position:fixed; right:16px; bottom:76px; z-index:15; width:360px; max-width:calc(100vw - 32px); height:min(560px, calc(100vh - 92px)); display:flex; flex-direction:column; border-radius:var(--r-panel); background:var(--panel); box-shadow:0 0 0 1px var(--line), var(--shadow-2); }
 .chat-h, .win-h { height:44px; flex:none; display:flex; align-items:center; gap:8px; padding:0 8px 0 16px; }  /* 겹쳐 뜨는 창의 머리는 셋 다 같다 */
 .chat-h strong, .win-h h2 { font:600 13px/20px var(--font-sans); }
+.chat-h strong { flex:none; white-space:nowrap; }
+.chat-h .tag { display:block; min-width:0; line-height:22px; overflow:hidden; text-overflow:ellipsis; }  /* 긴 파일 이름은 줄인다 */
 .chat-h img { width:32px; height:32px; flex:none; margin-left:-4px; }  /* 마스코트. 색 그림은 열린 위젯 안에서만 쓴다 */
 .chat-face { width:72px; height:72px; flex:none; }
 .chat-h .tag, .win-h h2 { margin-right:auto; }
@@ -396,7 +398,7 @@ html[data-theme="dark"] :is(.thumb, .sheet, .preview, .cmp) img { filter:brightn
 /* 설정 창(3층)과 사용자 창(2층 펼침 창). <dialog>와 popover는 브라우저의 맨 위 층에 뜨므로 z-index를 주지 않는다.
    display는 건드리지 않는다. 닫힌 동안 숨기는 것이 브라우저 기본 스타일이다 */
 .modal, .pop { padding:0; border:0; border-radius:var(--r-panel); background:var(--panel); color:var(--txt-1); box-shadow:0 0 0 1px var(--line), var(--shadow-2); }
-.modal { width:440px; max-width:calc(100vw - 32px); }
+.modal { width:440px; max-width:calc(100vw - 32px); margin:auto; }  /* Tailwind 초기화가 dialog의 가운데 맞춤을 지운다 */
 .modal::backdrop { background:rgb(0 0 0 / .5); }
 html[data-theme="light"] .modal::backdrop { background:rgb(17 24 39 / .3); }
 .pop { position:absolute; inset:84px 16px auto auto; margin:0; width:320px; max-width:calc(100vw - 32px); }  /* 상단 줄 아래 12, 오른쪽 열과 같은 자리와 너비 */

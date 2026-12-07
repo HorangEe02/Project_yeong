@@ -88,7 +88,7 @@ export default function SettingsDialog({ ref }: { ref: Ref<HTMLDialogElement> })
 
       <h3 className="panel-h">LLM 모델</h3>
       <dl className="rows">
-        <Row label="지금 쓰는 모델" mono>
+        <Row label="지금 쓰는 모델" mono={!!active}>
           {active || "자동 선택"}
         </Row>
         {shown.length > 0 && (

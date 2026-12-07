@@ -98,9 +98,9 @@ export interface ClassifyResponse {
 }
 
 export interface BOMEntry {
-  item_no: string;
+  item_no: number;
   part_name: string;
-  quantity: string;
+  quantity: number;
   material: string;
   specification: string;
 }
@@ -108,23 +108,56 @@ export interface BOMEntry {
 export interface BOMResponse {
   entries: BOMEntry[];
   confidence: number;
-  source: string;
+  source: string; // "regex" | "llm" | "none"
 }
 
+/** core/dxf_diff.py: 레이어 이름 목록 셋. added는 B에만, removed는 A에만 있는 레이어다. */
 export interface DXFDiffResponse {
   matched_count: number;
   only_in_a_count: number;
   only_in_b_count: number;
-  layer_diff: Record<string, string[]>;
-  summary: Record<string, unknown>;
+  layer_diff: { added?: string[]; removed?: string[]; common?: string[] };
+  summary: {
+    entity_count_a?: number;
+    entity_count_b?: number;
+    matched_count?: number;
+    only_in_a_count?: number;
+    only_in_b_count?: number;
+    similarity_score?: number;
+  };
+}
+
+/** core/dimension_parser.py의 ParsedDimension. */
+export interface ParsedDimension {
+  value: number;
+  unit: string;
+  dim_type: string; // length, angle, thread, tolerance, diameter
+  label: string;
+  raw_text: string;
+  tolerance_plus: number;
+  tolerance_minus: number;
 }
 
 export interface DimensionCompareResponse {
-  matched: unknown[];
-  changed: unknown[];
-  only_in_a: unknown[];
-  only_in_b: unknown[];
+  matched: { a: ParsedDimension; b: ParsedDimension }[];
+  changed: { a: ParsedDimension; b: ParsedDimension; diff: number }[];
+  only_in_a: ParsedDimension[];
+  only_in_b: ParsedDimension[];
   similarity: number;
+}
+
+export interface VersionHistoryResponse {
+  versions: Record<string, number>;
+  total_parts: number;
+}
+
+/** feedback_store.py의 get_feedback_stats. */
+export interface FeedbackStatsResponse {
+  total: number;
+  relevant: number;
+  irrelevant: number;
+  not_rated: number;
+  by_category: Record<string, { total: number; relevant: number; irrelevant: number }>;
 }
 
 export interface BatchRegisterResult {

@@ -1,237 +1,392 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Upload, Trash2 } from "lucide-react";
-import { apiUpload, API_BASE } from "@/lib/api";
+import { Box } from "lucide-react";
+import { apiStreamSSE, apiUpload, drawingImageUrl, drawingThumbnailUrl } from "@/lib/api";
+import { useChat, useChatSubject } from "@/lib/chat";
+import { descriptionPrompt } from "@/lib/prefs";
+import { cleanSvg } from "@/lib/svg";
 import type { ClassifyResponse } from "@/lib/types";
+import { Alert, Empty, Progress, Row, Tag } from "@/components/ui";
 import DrawingViewer from "@/components/analysis/DrawingViewer";
-import AnalysisSidebar from "@/components/analysis/AnalysisSidebar";
-import QAPanel from "@/components/analysis/QAPanel";
 
-const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".bmp", ".tiff"];
-const DXF_EXTS = [".dxf"];
-const CAD_3D_EXTS = [".stp", ".step", ".igs", ".iges", ".stl"];
+const ACCEPT = ".png,.jpg,.jpeg,.bmp,.tiff,.dxf,.dwg,.stp,.step,.igs,.iges,.stl";
+const IMAGE_EXTS = ["png", "jpg", "jpeg", "bmp", "tiff"];
+const CAD_3D_EXTS = ["stp", "step", "igs", "iges", "stl"];
+
+type Preview =
+  | { kind: "loading" }
+  | { kind: "img"; src: string }
+  | { kind: "svg"; svg: string }
+  | { kind: "none"; reason: string };
+
+type Description =
+  | { status: "idle" }
+  | { status: "writing" | "done"; text: string }
+  | { status: "error"; text: string; reason: string };
+
+interface Loaded {
+  file: File;
+  key: number;
+  preview: Preview;
+  /** undefined는 등록하는 중, null은 등록 안 됨 */
+  drawingId: string | null | undefined;
+  mesh: { triangles: number; vertices: number } | null;
+  desc: Description;
+}
+
+const extOf = (f: File) => f.name.slice(f.name.lastIndexOf(".") + 1).toLowerCase();
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const focusOnMount = (el: HTMLElement | null) => el?.focus();
+
+function sizeParts(bytes: number): [string, string] {
+  const kb = bytes / 1024;
+  return kb < 1024 ? [String(Math.max(1, Math.round(kb))), "KB"] : [(kb / 1024).toFixed(1), "MB"];
+}
 
 export default function AnalysisPage() {
-  const [file, setFile] = useState<File | null>(null);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [cadInfo, setCadInfo] = useState<string | null>(null);
-  const [yoloCategory, setYoloCategory] = useState("");
-  const [yoloConfidence, setYoloConfidence] = useState(0);
-  const [metadata, setMetadata] = useState<Record<string, string>>({});
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const blobUrl = useRef<string | null>(null);
+  const { setOpen } = useChat();
 
-  const handleClear = useCallback(() => {
-    if (imageUrl && imageUrl.startsWith("blob:")) {
-      URL.revokeObjectURL(imageUrl);
-    }
-    setFile(null);
-    setImageUrl(null);
-    setCadInfo(null);
-    setYoloCategory("");
-    setYoloConfidence(0);
-    setMetadata({});
-  }, [imageUrl]);
+  const file = loaded?.file ?? null;
+  const subject = useMemo(() => (file ? { kind: "file" as const, file, label: file.name } : null), [file]);
+  useChatSubject(subject);
 
-  const handleFileChange = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      setFile(f);
-      setImageUrl(null);
-      setCadInfo(null);
-      setYoloCategory("");
-      setYoloConfidence(0);
-      setMetadata({});
-
-      const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
-
-      if (IMAGE_EXTS.includes(ext)) {
-        // 이미지: 브라우저에서 직접 표시
-        setImageUrl(URL.createObjectURL(f));
-      } else if (DXF_EXTS.includes(ext)) {
-        // DXF: SVG 변환
-        try {
-          const fd = new FormData();
-          fd.append("file", f);
-          const result = await apiUpload<{ svg: string }>("/viewer/dxf", fd);
-          if (result.svg) {
-            const svgBlob = new Blob([result.svg], { type: "image/svg+xml" });
-            setImageUrl(URL.createObjectURL(svgBlob));
-          }
-        } catch {
-          // DXF 변환 실패 → register fallback
-          await tryRegisterForThumbnail(f);
-        }
-      } else if (CAD_3D_EXTS.includes(ext)) {
-        // STP/STEP/IGES/STL: register → thumbnail, 실패 시 /viewer/stl로 메시 정보 표시
-        const registered = await tryRegisterForThumbnail(f);
-        if (!registered) {
-          // Register 실패 → viewer/stl API로 3D 메시 정보 추출
-          try {
-            const fd = new FormData();
-            fd.append("file", f);
-            const stlResult = await apiUpload<{
-              triangle_count: number;
-              vertex_count: number;
-              format: string;
-              file_size_bytes: number;
-            }>("/viewer/stl", fd);
-            setCadInfo(
-              `3D Model: ${stlResult.format.toUpperCase()} | ` +
-              `${stlResult.triangle_count.toLocaleString()} triangles | ` +
-              `${(stlResult.file_size_bytes / 1024).toFixed(0)} KB`
-            );
-            setMetadata((prev) => ({
-              ...prev,
-              Format: stlResult.format.toUpperCase(),
-              Triangles: stlResult.triangle_count.toLocaleString(),
-              Vertices: stlResult.vertex_count.toLocaleString(),
-            }));
-          } catch {
-            setCadInfo(`3D File: ${f.name} (preview unavailable)`);
-          }
-        }
-      } else {
-        // 기타: DWG 등 → register 시도
-        await tryRegisterForThumbnail(f);
-      }
-    },
-    []
-  );
-
-  /** Register 시도 → thumbnail URL 반환, 성공 여부 return */
-  async function tryRegisterForThumbnail(f: File): Promise<boolean> {
-    try {
-      const formData = new FormData();
-      formData.append("file", f);
-      const record = await apiUpload<{ drawing_id: string }>(
-        "/drawings/register", formData, { category: "", use_llm: "false" }
-      );
-      setImageUrl(`${API_BASE}/drawings/${record.drawing_id}/thumbnail`);
-      setMetadata((prev) => ({ ...prev, "Drawing ID": record.drawing_id }));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  const classifyMutation = useMutation({
-    mutationFn: async () => {
-      if (!file) throw new Error("No file");
-      const formData = new FormData();
-      formData.append("file", file);
-      return apiUpload<ClassifyResponse>("/drawings/classify", formData);
-    },
-    onSuccess: (data) => {
-      setYoloCategory(data.category);
-      setYoloConfidence(data.confidence);
-      setMetadata((prev) => ({
-        ...prev,
-        Category: data.category,
-        Confidence: `${(data.confidence * 100).toFixed(1)}%`,
-      }));
+  const classify = useMutation({
+    mutationFn: (f: File) => {
+      const form = new FormData();
+      form.append("file", f);
+      return apiUpload<ClassifyResponse>("/drawings/classify", form);
     },
   });
 
-  // Empty state
-  if (!file) {
+  // 화면을 떠날 때 올린 그림의 object URL을 놓는다
+  useEffect(() => () => {
+    if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
+  }, []);
+
+  /** 그 파일이 아직 열려 있을 때만 고친다. 늦게 온 응답이 다음 파일을 덮지 않게 한다. */
+  const patch = (f: File, fn: (l: Loaded) => Partial<Loaded>) =>
+    setLoaded((l) => (l && l.file === f ? { ...l, ...fn(l) } : l));
+
+  const releaseBlob = () => {
+    if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
+    blobUrl.current = null;
+  };
+
+  const register = async (f: File): Promise<boolean> => {
+    patch(f, () => ({ drawingId: undefined }));
+    try {
+      const form = new FormData();
+      form.append("file", f);
+      const rec = await apiUpload<{ drawing_id: string }>("/drawings/register", form, { category: "", use_llm: "false" });
+      patch(f, () => ({ drawingId: rec.drawing_id, preview: { kind: "img", src: drawingThumbnailUrl(rec.drawing_id) } }));
+      return true;
+    } catch (e) {
+      patch(f, () => ({ drawingId: null, preview: { kind: "none", reason: message(e) } }));
+      return false;
+    }
+  };
+
+  const loadPreview = async (f: File) => {
+    const ext = extOf(f);
+    if (ext === "dxf") {
+      try {
+        const form = new FormData();
+        form.append("file", f);
+        const res = await apiUpload<{ svg: string }>("/viewer/dxf", form);
+        const svg = res.svg && cleanSvg(res.svg);
+        if (svg) {
+          patch(f, () => ({ preview: { kind: "svg", svg } }));
+          return;
+        }
+      } catch {
+        // SVG로 바꾸지 못하면 옛 화면처럼 등록해서 썸네일을 받는다
+      }
+      await register(f);
+    } else if (CAD_3D_EXTS.includes(ext)) {
+      if (await register(f)) return;
+      // 등록하지 못한 3D 파일은 메시 정보만 읽는다
+      try {
+        const form = new FormData();
+        form.append("file", f);
+        const res = await apiUpload<{ triangle_count: number; vertex_count: number }>("/viewer/stl", form);
+        patch(f, () => ({ mesh: { triangles: res.triangle_count, vertices: res.vertex_count } }));
+      } catch {
+        // 메시도 읽지 못하면 등록 실패 사유만 남긴다
+      }
+    } else {
+      await register(f);
+    }
+  };
+
+  /** drawingId는 등록된 도면을 연 경우에만 준다 */
+  const open = (f: File, drawingId: string | null = null) => {
+    releaseBlob();
+    classify.reset();
+    setOpenError(null);
+    const isImage = IMAGE_EXTS.includes(extOf(f));
+    if (isImage) blobUrl.current = URL.createObjectURL(f);
+    setLoaded((l) => ({
+      file: f,
+      key: (l?.key ?? 0) + 1,
+      preview: isImage && blobUrl.current ? { kind: "img", src: blobUrl.current } : { kind: "loading" },
+      drawingId,
+      mesh: null,
+      desc: { status: "idle" },
+    }));
+    if (!isImage) void loadPreview(f);
+  };
+
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (f) open(f);
+  };
+
+  // 검색 화면의 "분석 열기"가 ?id=로 등록된 도면을 넘긴다. 그 도면의 그림을 받아 올린 파일처럼 연다
+  const openRegistered = useEffectEvent((f: File, id: string) => {
+    if (!loaded) open(f, id); // 그림을 받는 사이에 사용자가 고른 파일을 덮지 않는다
+  });
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get("id");
+    if (!id) return;
+    let alive = true;
+    fetch(drawingImageUrl(id))
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(`API ${res.status}`))))
+      .then((blob) => {
+        if (!alive) return;
+        const name = query.get("name") || id;
+        // 서버는 형식과 상관없이 그림을 주므로, 그림 확장자가 아니면 붙여 준다
+        const file = new File([blob], IMAGE_EXTS.some((x) => name.toLowerCase().endsWith(`.${x}`)) ? name : `${name}.png`, { type: blob.type });
+        openRegistered(file, id);
+      })
+      .catch((e) => {
+        if (alive) setOpenError(message(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const close = () => {
+    releaseBlob();
+    classify.reset();
+    setLoaded(null);
+  };
+
+  const describe = async (f: File) => {
+    patch(f, () => ({ desc: { status: "writing", text: "" } }));
+    const form = new FormData();
+    form.append("file", f);
+    let text = "";
+    let reason: string | null = null;
+    try {
+      await apiStreamSSE(
+        "/drawings/analyze/stream",
+        form,
+        { question: descriptionPrompt(), num_predict: "2048" },
+        (token) => {
+          text += token;
+          patch(f, () => ({ desc: { status: "writing", text } }));
+        },
+        () => {},
+        (err) => {
+          reason = err;
+        }
+      );
+    } catch (e) {
+      reason = message(e);
+    }
+    patch(f, () => ({
+      desc: reason ? { status: "error", text, reason } : text ? { status: "done", text } : { status: "error", text, reason: "받은 글이 없습니다." },
+    }));
+  };
+
+  if (!loaded) {
     return (
-      <div>
-        <div className="mb-6">
-          <h1 className="text-2xl font-heading font-bold uppercase tracking-tight">
-            Analysis
-          </h1>
-          <p className="text-sm text-text-tertiary uppercase tracking-[0.1em] mt-0.5">
-            Real-time geometric inspection and metadata extraction
-          </p>
-          <p className="text-sm text-text-tertiary mt-0.5" style={{ fontFamily: "var(--font-ko)" }}>
-            AI가 도면을 분석하여 설명, 분류, 질문 답변을 제공합니다.
-          </p>
-        </div>
-
-        <label className="flex flex-col items-center justify-center h-64 border-2 border-dashed border-outline/30 bg-surface-1 cursor-pointer hover:border-primary/40 transition-colors">
-          <Upload size={48} className="text-text-tertiary mb-3" />
-          <span className="text-base font-bold text-text-secondary uppercase tracking-wider">
-            Upload Drawing
-          </span>
-          <span className="text-sm text-text-tertiary mt-1">
-            PNG, JPG, DXF, DWG, STEP, IGES, STL
-          </span>
-          <span className="text-sm text-text-tertiary mt-0.5 uppercase">
-            Drag &amp; Drop or Click to Browse
-          </span>
-          <input
-            type="file"
-            className="hidden"
-            accept=".png,.jpg,.jpeg,.dxf,.dwg,.stp,.step,.igs,.iges,.stl"
-            onChange={handleFileChange}
-          />
-        </label>
-
-        <div className="grid grid-cols-3 gap-4 mt-8">
-          {[
-            { title: "Description", desc: "AI analyzes drawing structure and features automatically" },
-            { title: "Classification", desc: "AI determines drawing category with YOLO-cls" },
-            { title: "Q&A", desc: "Ask questions and get AI-powered technical answers" },
-          ].map((card) => (
-            <div
-              key={card.title}
-              className="bg-surface-1 border border-outline/10 p-6 text-center hover:border-primary/20 transition-colors"
-            >
-              <h4 className="text-base font-heading font-semibold text-text-primary mb-2">
-                {card.title}
-              </h4>
-              <p className="text-sm text-text-tertiary leading-relaxed">
-                {card.desc}
-              </p>
+      <div className="view" data-empty="">
+        <h1 className="vh">분석</h1>
+        <main className="canvas wide" aria-label="분석할 도면">
+          <Empty art="empty-new-drawing" title="분석할 도면을 올려 주세요" small="PNG · JPG · DXF · DWG · STEP · IGES · STL">
+            <button className="btn" type="button" onClick={() => input.current?.click()}>
+              파일 고르기
+            </button>
+          </Empty>
+          <input ref={input} type="file" accept={ACCEPT} hidden onChange={pick} />
+          {openError && (
+            <div className="absolute inset-x-4 bottom-4">
+              <Alert>도면을 열지 못했습니다. {openError}</Alert>
             </div>
-          ))}
-        </div>
+          )}
+        </main>
       </div>
     );
   }
 
-  // Analysis view
+  const { file: f, preview, drawingId, mesh, desc } = loaded;
+  const ext = extOf(f).toUpperCase();
+  const [size, unit] = sizeParts(f.size);
+  const result = classify.data;
+  const candidates = result
+    ? result.top_k.length
+      ? result.top_k.slice(0, 3)
+      : [{ category: result.category, confidence: result.confidence }]
+    : [];
+  const pretty = (c: string) => c.replace(/_/g, " ");
+
   return (
-    <div className="flex flex-col" style={{ height: "calc(100vh - 7rem)" }}>
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h1 className="text-lg font-heading font-bold uppercase tracking-tight">
-            Analysis
-          </h1>
-          <p className="text-sm text-text-tertiary font-mono">
-            {file.name}
-          </p>
+    <div className="view">
+      <h1 className="vh">분석</h1>
+      <main className="canvas wide" aria-label="분석할 도면">
+        <div className="cv-title with-x">
+          <span>
+            <strong>{f.name}</strong>
+            <span>
+              {ext} · {size} {unit}
+            </span>
+          </span>
+          <button className="btn quiet" type="button" onClick={close}>
+            닫기
+          </button>
         </div>
-        <button
-          onClick={handleClear}
-          className="flex items-center gap-2 px-4 py-2 border border-outline/20 text-xs font-bold uppercase tracking-wider text-text-secondary hover:text-error hover:border-error/30 transition-colors"
-        >
-          <Trash2 size={16} />
-          <div className="text-left">
-            <div>Clear Drawing</div>
-            <div className="text-xs font-normal normal-case tracking-normal opacity-60" style={{ fontFamily: "var(--font-ko)" }}>도면 초기화</div>
-          </div>
-        </button>
-      </div>
-
-      <div className="flex flex-1 min-h-0">
-        <div className={`flex-[6] ${file?.name.toLowerCase().endsWith(".dxf") ? "dxf-invert" : ""}`}>
-          <DrawingViewer imageUrl={imageUrl} cadInfo={cadInfo} />
-        </div>
-
-        <div className="flex-[4] max-w-[380px]">
-          <AnalysisSidebar
-            metadata={metadata}
-            yoloCategory={yoloCategory}
-            yoloConfidence={yoloConfidence}
-            onClassify={() => classifyMutation.mutate()}
+        {preview.kind === "img" || preview.kind === "svg" ? (
+          <DrawingViewer
+            key={loaded.key}
+            label={f.name}
+            src={preview.kind === "img" ? preview.src : undefined}
+            svg={preview.kind === "svg" ? preview.svg : undefined}
           />
-        </div>
-      </div>
+        ) : preview.kind === "loading" ? (
+          <Empty title="도면을 여는 중입니다" />
+        ) : (
+          <Empty
+            icon={<Box className="ic" aria-hidden="true" />}
+            title="미리보기를 만들지 못했습니다"
+            small={mesh ? "분류와 설명은 그대로 쓸 수 있습니다." : preview.reason}
+          />
+        )}
+      </main>
 
-      <QAPanel file={file} />
+      <aside className="col right" aria-label="분석 결과">
+        <div className="scroll">
+          <section className="panel">
+            <h2 className="panel-h">파일 정보</h2>
+            <dl className="rows">
+              <Row label="형식">{ext}</Row>
+              <Row label="크기">
+                <span className="mono">{size}</span> <span className="unit">{unit}</span>
+              </Row>
+              <Row label="도면 ID" mono={Boolean(drawingId)}>
+                <span role="status">{drawingId === undefined ? "등록하는 중" : (drawingId ?? "등록 안 됨")}</span>
+              </Row>
+              {mesh && (
+                <>
+                  <Row label="삼각형" mono>
+                    {mesh.triangles.toLocaleString()}
+                  </Row>
+                  <Row label="정점" mono>
+                    {mesh.vertices.toLocaleString()}
+                  </Row>
+                </>
+              )}
+            </dl>
+          </section>
+
+          <section className="panel">
+            <h2 className="panel-h">분류</h2>
+            {result ? (
+              <div ref={focusOnMount} tabIndex={-1}>
+                {result.category ? (
+                  <>
+                    <div className="score">
+                      <span className="num">{pretty(result.category)}</span>
+                      <span className="cap">가장 가까운 분류</span>
+                      {result.needs_review && <Tag kind="warn">검토 필요</Tag>}
+                    </div>
+                    <div className="bars">
+                      {candidates.map((c) => (
+                        <Progress
+                          key={c.category}
+                          label={pretty(c.category)}
+                          value={c.confidence}
+                          text={`${(c.confidence * 100).toFixed(1)}%`}
+                        />
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="pad">
+                    <p className="hint">분류 결과가 없습니다.</p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="pad stack">
+                {classify.isError ? (
+                  <Alert
+                    action={
+                      <button className="btn sm" type="button" onClick={() => classify.mutate(f)}>
+                        다시 시도
+                      </button>
+                    }
+                  >
+                    {message(classify.error)}
+                  </Alert>
+                ) : (
+                  <p className="hint">아직 분류하지 않았습니다.</p>
+                )}
+                {!classify.isError && (
+                  <button className="btn" type="button" disabled={classify.isPending} onClick={() => classify.mutate(f)}>
+                    {classify.isPending ? "분류하는 중" : "분류 실행"}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2 className="panel-h">도면 설명</h2>
+            {desc.status === "idle" ? (
+              <div className="pad stack">
+                <p className="hint">AI가 도면의 종류, 주요 형상, 치수, 재질을 글로 풀어 씁니다.</p>
+                <button className="btn" type="button" onClick={() => void describe(f)}>
+                  설명 만들기
+                </button>
+              </div>
+            ) : (
+              <div className="pad stack" ref={focusOnMount} tabIndex={-1}>
+                {desc.text ? (
+                  <p className="prose" style={{ whiteSpace: "pre-wrap" }}>
+                    {desc.text}
+                  </p>
+                ) : (
+                  desc.status === "writing" && <p className="hint" role="status">설명을 쓰는 중</p>
+                )}
+                {desc.status === "error" && (
+                  <Alert
+                    action={
+                      <button className="btn sm" type="button" onClick={() => void describe(f)}>
+                        다시 시도
+                      </button>
+                    }
+                  >
+                    {desc.reason}
+                  </Alert>
+                )}
+                <button className="btn quiet sm" type="button" onClick={() => setOpen(true)}>
+                  도우미에게 더 묻기
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
+      </aside>
     </div>
   );
 }
