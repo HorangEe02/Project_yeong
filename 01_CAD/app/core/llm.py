@@ -649,6 +649,8 @@ class DrawingLLM:
             "model": self.model,
             "prompt": prompt,
             "stream": True,
+            # 아래에서 response 토큰만 내보낸다. 생각이 컨텍스트를 다 쓰면 본문이 비므로 끈다
+            "think": False,
             "options": {
                 "temperature": 0.3,
                 "num_predict": num_predict or 2048,
