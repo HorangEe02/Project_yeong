@@ -38,6 +38,10 @@ Next.js 16 + React 19 + Tailwind CSS v4 기반 CAD Vision 웹 프론트엔드.
 - **DXF 뷰어**: 백엔드(`POST /viewer/dxf`)가 만든 SVG를 허용한 요소·속성만 남겨(`cleanSvg`) 넣음. 선 색은 테마의 `--stroke`를 따르고 레이어를 켜고 끌 수 있음
 - **도구의 도면 고르기**: 분류 → 도면 순으로 고르거나 도면 ID를 직접 입력
 
+## 그림 자산
+
+`public/art`와 `public/icons`의 그림(도면 도우미 마스코트, 뷰어의 등각 부품, 앱 아이콘)은 사람이 그린 것이 아니라 ChatGPT 이미지 생성으로 만든 것입니다. 화면의 작은 아이콘은 lucide-react입니다.
+
 ## 실행
 
 ```bash
