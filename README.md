@@ -33,6 +33,10 @@
 > **"필요한 도면을 찾는 데 30분~2시간" 걸리던 제조업 도면 검색을, 멀티모달 AI로 1분 이내로 단축한다.**
 > *(DrawingLLM — Engineering Drawing Retrieval & Classification powered by Open-Source LLM, v5.6)*
 
+[![CAD Vision v6 시연 미리보기: 대시보드, 검색, 뷰어, 분석 화면](./01_CAD/demo/cad-vision-v6-demo.webp)](./01_CAD/README.md#시연-영상)
+
+*v6.0 시연 영상의 미리보기입니다(92초, 소리 없음). 영상과 v6.0 모델 구성은 [상세 README](./01_CAD/README.md#시연-영상)에 있습니다.*
+
 | 항목 | 내용 |
 |------|------|
 | **문제** | 제조업 도면 검색 비효율(평균 30분~2시간), 비표준 분류 체계, 숙련자 퇴직 시 지식 단절 |
