@@ -80,7 +80,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       type: "note",
       text: next ? `기준 도면: ${next.label}` : "기준 도면 없음",
     };
-    setItems((prev) => (prev.at(-1)?.type === "note" ? [...prev.slice(0, -1), note] : [...prev, note]));
+    setItems((prev) => {
+      // 아직 아무것도 묻지 않았으면 첫 인사를 새 기준에 맞춰 다시 쓴다
+      if (prev.every((it) => it.type === "greet" || it.type === "note")) {
+        return [{ key: note.key, type: "greet", text: greeting(next) }];
+      }
+      return prev.at(-1)?.type === "note" ? [...prev.slice(0, -1), note] : [...prev, note];
+    });
   }, []);
 
   const ask = useCallback(

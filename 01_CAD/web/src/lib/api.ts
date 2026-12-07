@@ -119,11 +119,11 @@ export async function apiStreamSSE(
 // ── Image URL helpers ──
 
 export function drawingImageUrl(drawingId: string): string {
-  return `${API_BASE}/drawings/${drawingId}/image`;
+  return `${API_BASE}/drawings/${encodeURIComponent(drawingId)}/image`;
 }
 
 export function drawingThumbnailUrl(drawingId: string): string {
-  return `${API_BASE}/drawings/${drawingId}/thumbnail`;
+  return `${API_BASE}/drawings/${encodeURIComponent(drawingId)}/thumbnail`;
 }
 
 export { API_BASE };
