@@ -1,4 +1,4 @@
-# CAD Vision — React Frontend (v5.6)
+# CAD Vision — React Frontend (v6.0)
 
 Next.js 16 + React 19 + Tailwind CSS v4 기반 CAD Vision 웹 프론트엔드.
 
