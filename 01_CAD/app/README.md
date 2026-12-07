@@ -126,7 +126,6 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 - `core/benchmark.py`는 옛 SentenceTransformer 모델(`paraphrase-multilingual-MiniLM-L12-v2`)을 내려받아 시간을 잰다. 앱이 쓰는 모델이 아니다.
 - `training/scripts/run_step5.sh`는 지운 스크립트(`train_clip.py`, `evaluate_models.py`)를 부른다. 스크립트 위에 같은 안내를 적었다.
 - `training/baseline/train_yolo_det.py`는 지운 `prepare_det_dataset.py`와 옛 `./data/det_dataset` 경로를 안내 문구로 출력한다(옮기기만 하고 내용은 고치지 않았다).
-- `app/README.md` 맨 아래의 "MIT License" 문구는 저장소 루트의 `LICENSE`(All rights reserved, 채용 평가·포트폴리오 열람 목적 공개)와 어긋난다. 어느 쪽이 맞는지는 저장소 주인이 정할 일이라 고치지 않았다.
 - 옛 임베딩 재생성 스크립트 넷(`register_gnn_embeddings.py`, `rebuild_embeddings.py`, `reindex_embeddings.py`, `enhance_embeddings.py`)을 지웠다. 색인은 `scripts/build_index.py`로만 만든다. `register_gnn_embeddings.py`가 자기 캐시를 `weights_only=False`로 읽던 줄도 함께 없어졌다.
 - `data/category_keywords.json`은 비어 있다(`keywords`가 빈 사전). 코드가 파일을 읽기는 하지만 검색에는 쓰지 않는다.
 
@@ -745,7 +744,7 @@ Streamlit 모놀리스를 **FastAPI + Streamlit 분리 아키텍처**로 전환�
 
 ## 라이선스
 
-MIT License
+저장소 루트의 [`LICENSE`](../../LICENSE)를 따른다. All rights reserved. 채용 평가와 포트폴리오 열람 목적으로 공개돼 있고, 코드·문서·자산의 복제, 수정, 재배포, 상업적 이용은 저작권자의 사전 서면 동의 없이 허용되지 않는다.
 
 ---
 
