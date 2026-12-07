@@ -64,22 +64,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:8501", "http://localhost:3000"],
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["*"],
-)
-
-
 # ── Rate Limit 미들웨어 ──
+
+# 조회와 사전 요청은 세지 않는다. 웹 화면 하나가 썸네일을 15장씩 받아서,
+# 조회까지 세면 화면을 몇 번 옮기는 것만으로 분당 제한에 걸린다.
+_UNCOUNTED_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
-    """IP 기반 Rate Limiting."""
+    """IP 기반 Rate Limiting. 계산이 드는 요청(POST·PUT·DELETE)만 센다."""
+    if request.method in _UNCOUNTED_METHODS:
+        return await call_next(request)
     client_ip = request.client.host if request.client else "unknown"
     if not _check_rate_limit(client_ip):
         return JSONResponse(
@@ -87,6 +83,17 @@ async def rate_limit_middleware(request: Request, call_next):
             content={"detail": "요청이 너무 많습니다. 잠시 후 다시 시도하세요."},
         )
     return await call_next(request)
+
+
+# CORS. 나중에 더한 미들웨어가 바깥을 감싸므로 요청 제한보다 뒤에 더한다.
+# 순서가 바뀌면 429 응답에 CORS 헤더가 붙지 않아 웹 화면이 안내문을 읽지 못한다.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:8501", "http://localhost:3000"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["*"],
+)
 
 
 # ── 라우터 등록 ──
