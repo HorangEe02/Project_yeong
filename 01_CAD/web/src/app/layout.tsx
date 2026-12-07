@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Providers } from "@/lib/providers";
-import TopNav from "@/components/layout/TopNav";
-import Sidebar from "@/components/layout/Sidebar";
-import StatusFooter from "@/components/layout/StatusFooter";
+import TopBar from "@/components/layout/TopBar";
+import ChatWidget from "@/components/chat/ChatWidget";
 
 export const metadata: Metadata = {
-  title: "CAD Vision — AI Drawing Search System",
-  description:
-    "Engineering Drawing Retrieval & Classification powered by Open-Source Multimodal LLM",
+  title: "CAD Vision",
+  description: "산업 도면 검색과 분류",
+  icons: {
+    icon: [
+      { url: "/icons/app-icon-16.png", sizes: "16x16", type: "image/png" },
+      { url: "/icons/app-icon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/app-icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+  },
 };
 
 export default function RootLayout({
@@ -17,21 +22,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className="h-full antialiased" suppressHydrationWarning>
+    <html lang="ko" suppressHydrationWarning>
       <head>
+        {/* Pretendard는 아직 저장소에 없다. 설치돼 있지 않으면 Segoe UI와 맑은 고딕으로 보인다 */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-full bg-background text-text-primary font-body">
+      <body>
         <Providers>
-          <TopNav />
-          <Sidebar />
-          <main className="ml-64 pt-16 pb-8 min-h-screen">
-            <div className="p-6">{children}</div>
-          </main>
-          <StatusFooter />
+          {/* 화면(page)이 내놓는 열들이 이 3열 격자에 바로 놓인다 */}
+          <div className="app">
+            <TopBar />
+            {children}
+          </div>
+          <ChatWidget />
         </Providers>
       </body>
     </html>
