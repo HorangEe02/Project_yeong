@@ -30,11 +30,13 @@ Next.js 16 + React 19 + Tailwind CSS v4 기반 CAD Vision 웹 프론트엔드.
 
 ## 주요 기능
 
-- **다크/라이트 모드**: Settings 패널에서 전환, `next-themes` + CSS 변수
-- **LLM 모델 선택**: Ollama 설치 모델 중 CAD VLM 모델만 필터링 + 수동 전환
-- **3D 뷰어**: STL(STLLoader), STP/IGES(백엔드 변환→BufferGeometry)
-- **DXF 가시성**: 다크 모드에서 SVG 스트로크 자동 반전
-- **카테고리 드롭다운**: Tools에서 카테고리→도면 캐스케이딩 선택
+- **다크/라이트 모드**: 상단 막대의 테마 버튼으로 전환(기본은 다크). `next-themes`가 `html[data-theme]`을 바꾸고 색은 CSS 변수로 정함
+- **설정 창**: LLM 모델(Ollama에 설치된 모델 가운데 도면을 읽을 수 있는 VLM만 고름)과 AI 답변 언어(한국어·영어·둘 다). 답변 언어와 사용자 창의 표시 이름은 이 브라우저(localStorage)에만 저장
+- **도면 도우미(챗봇)**: 모든 화면 오른쪽 아래. 등록된 도면은 `POST /drawings/{id}/ask`, 분석 화면에서 올린 파일은 `POST /drawings/analyze/stream`(SSE)으로 물음. 질문마다 따로 답해 앞 질문을 잇지 못함
+- **검색의 채널 점수**: 검색 결과에 채널이 둘 이상 나오면 종합 유사도와 채널별 점수(이미지·텍스트·구조)를 함께 표시
+- **3D 뷰어**: STL은 브라우저에서 `STLLoader`로 읽고, STEP·IGES는 백엔드(`POST /viewer/stl`)가 준 정점으로 `BufferGeometry`를 만듦. 와이어프레임, 확대·축소, 시점 초기화
+- **DXF 뷰어**: 백엔드(`POST /viewer/dxf`)가 만든 SVG를 허용한 요소·속성만 남겨(`cleanSvg`) 넣음. 선 색은 테마의 `--stroke`를 따르고 레이어를 켜고 끌 수 있음
+- **도구의 도면 고르기**: 분류 → 도면 순으로 고르거나 도면 ID를 직접 입력
 
 ## 실행
 
