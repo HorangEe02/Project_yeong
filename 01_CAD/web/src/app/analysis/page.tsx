@@ -10,6 +10,7 @@ import { cleanSvg } from "@/lib/svg";
 import type { ClassifyResponse } from "@/lib/types";
 import { Alert, Empty, Progress, Row, Tag } from "@/components/ui";
 import DrawingViewer from "@/components/analysis/DrawingViewer";
+import Markdown from "@/components/Markdown";
 
 const ACCEPT = ".png,.jpg,.jpeg,.bmp,.tiff,.dxf,.dwg,.stp,.step,.igs,.iges,.stl";
 const IMAGE_EXTS = ["png", "jpg", "jpeg", "bmp", "tiff"];
@@ -362,9 +363,7 @@ export default function AnalysisPage() {
             ) : (
               <div className="pad stack" ref={focusOnMount} tabIndex={-1}>
                 {desc.text ? (
-                  <p className="prose" style={{ whiteSpace: "pre-wrap" }}>
-                    {desc.text}
-                  </p>
+                  <Markdown className="prose" heading="h3" text={desc.text} />
                 ) : (
                   desc.status === "writing" && <p className="hint" role="status">설명을 쓰는 중</p>
                 )}

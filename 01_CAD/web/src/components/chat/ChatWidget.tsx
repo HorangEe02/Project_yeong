@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, MessageCircle, Plus, X } from "lucide-react";
 import { useChat } from "@/lib/chat";
+import Markdown from "@/components/Markdown";
 
 const SUGGESTIONS = ["재질 알려줘", "분류가 뭐야?", "몇 번째 개정이야?"];
 
@@ -115,6 +116,8 @@ export default function ChatWidget() {
                     </button>
                   </div>
                 );
+              case "bot":
+                return <Markdown key={item.key} className="msg bot" text={item.text} />;
               default:
                 return (
                   <p key={item.key} className={`msg ${item.type} whitespace-pre-wrap`}>

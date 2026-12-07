@@ -288,6 +288,14 @@ summary.node .count { margin-right:36px; }
 .file .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .hint { margin:0; font:400 12px/16px var(--font-sans); color:var(--txt-3); word-break:keep-all; }
 .prose { margin:0; font:400 13px/20px var(--font-sans); color:var(--txt-1); word-break:keep-all; }
+/* LLM이 쓴 글(components/Markdown.tsx). 글꼴과 색은 .prose나 .msg가 정한다 */
+.md { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; overflow-wrap:anywhere; }
+.md > * { margin:0; }
+.md-h { font-weight:700; }
+.md ul { padding-left:18px; list-style:disc; display:grid; gap:2px; }
+.md blockquote { padding-left:10px; border-left:2px solid var(--line); color:var(--txt-2); }
+.md hr { border:0; border-top:1px solid var(--line); }
+.md code { font:400 12px/20px var(--font-mono); }
 
 /* 빈 캔버스 안내: 그림(넓은 캔버스) 또는 아이콘(패널 안 상자), 한 줄, 보조 버튼 */
 .empty { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; font:400 14px/20px var(--font-sans); color:var(--txt-2); }
