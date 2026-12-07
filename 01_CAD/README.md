@@ -21,7 +21,7 @@
 
 앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
 
-앱 시험은 695개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
+앱 시험은 700개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
 
 ## 모델 두기
 
@@ -102,7 +102,8 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 **속도와 환경**
 
 - 리랭커와 텍스트 임베딩 모델은 GPU 없이는 느릴 수 있다(재지 않았다).
-- LLM 모델 자동 선택은 선호 이름을 설치된 이름과 글자 그대로 견주어, 꼬리표가 붙은 설치 이름(예 `qwen3.5:9b-q4_K_M`)을 알아보지 못하고 그때 받아 두지 않은 모델을 고를 수 있다. 그러면 LLM 분석이 실패한다. 환경 변수 `OLLAMA_MODEL=<설치된 이름>`으로 정하면 돈다.
+- LLM 모델 자동 선택은 RAM에 맞춘 선호 목록(Gemma 4 · Qwen3.5)에서 Ollama에 설치된 것을 고른다. 꼬리표가 붙은 설치 이름(예 `qwen3.5:9b-q4_K_M`)도 알아보고, 여럿이면 이름이 가장 짧은 것(길이가 같으면 이름순)을 쓴다. 꼬리표의 뜻은 따지지 않는 어림 규칙이고, `qwen3.5:latest`나 `hf.co/…`로 시작하는 이름은 알아보지 못한다. 선호 목록의 모델이 하나도 설치돼 있지 않거나 Ollama에 닿지 못하면 선호 목록의 맨 끝 이름을 돌려주고, 그 모델이 받아져 있지 않으면 LLM 분석이 실패한다. 그때는 그 모델을 받거나 환경 변수 `OLLAMA_MODEL=<설치된 이름>`으로 정한다.
+- 스트리밍 LLM 호출(`POST /drawings/analyze/stream`)은 Ollama의 `response` 토큰만 내보내고 `thinking` 토큰은 버린다. 생각하는 모델이 생각으로 컨텍스트를 다 쓰면 본문이 비어 온다. 이 PC의 `qwen3.5:9b-q4_K_M`(컨텍스트 4096)에서 도면 설명 요청 하나가 생각 글 5,169자, 본문 0자, 종료 사유 `length`였고, 같은 요청에 `think: false`를 넣으면 본문 2,851자가 왔다. 고치지 않았다.
 - OCR은 CPU에서 돈다. 이 PC의 실측으로 빠른 모드가 장당 약 11~18초였다. `enable_mkldnn=False`라 oneDNN을 쓸 때보다 느릴 수 있다. 이 PC의 paddlepaddle 3.3.1 CPU 빌드가 oneDNN 실행기에서 `predict`를 낼 때 `NotImplementedError`로 죽어서 껐다.
 - GPU판 paddle은 설치해 봤으나 Windows Smart App Control이 그 빌드의 `libpaddle.pyd`를 막아 쓰지 못했다. 우회하지 않고 CPU판으로 되돌렸다.
 - 빠른 OCR 모드는 `lang`이 무엇이든 한국어 인식 모델(`korean_PP-OCRv5_mobile_rec`)과 `PP-OCRv5_mobile_det`를 쓴다.
@@ -131,7 +132,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | **Backend** | FastAPI REST API (25+ 엔드포인트, 버전 6.0) |
 | **Frontend** | React (Next.js 16 + Tailwind v4) + Streamlit (Legacy) |
 | **배포** | Docker Compose (app + ollama, ChromaDB 임베디드). 환경 변수가 옛 값을 덮는 문제는 "알려진 한계" 참조 |
-| **테스트** | 앱 695개, `training` 933개 |
+| **테스트** | 앱 700개, `training` 933개 |
 
 ## Architecture
 
@@ -204,7 +205,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 │   ├── config/settings.py      # 전역 설정 (Gemma4/Qwen3.5 자동선택)
 │   ├── core/                   # 핵심 엔진 (20+ 모듈)
 │   ├── scripts/                # 유틸리티 스크립트
-│   ├── tests/                  # 앱 테스트 695개
+│   ├── tests/                  # 앱 테스트 700개
 │   ├── docs/                   # 가이드 문서
 │   ├── CHANGELOG.md            # v4.0 → v6.0 전체 변경 이력
 │   └── README.md               # 상세 README
@@ -236,7 +237,7 @@ v5.6의 모델 성능 수치(분류 정확도, GNN 재현율, 탐지 mAP 등)는
 | Frontend (New) | Next.js 16 + React 19 + Tailwind v4 + Three.js |
 | Frontend (Legacy) | Streamlit (Engineering Terminal theme) |
 | Deploy | Docker Compose (3 services) |
-| Testing | pytest (앱 695개, training 933개) |
+| Testing | pytest (앱 700개, training 933개) |
 
 ## Quick Start
 
