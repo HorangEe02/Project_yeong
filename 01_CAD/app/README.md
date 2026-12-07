@@ -22,7 +22,7 @@ Engineering Drawing Retrieval & Classification System powered by Open-Source Mul
 
 앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
 
-앱 시험은 701개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
+앱 시험은 706개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
 
 ## 모델 두기
 
@@ -230,7 +230,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | 프론트엔드 (Legacy) | Streamlit (Engineering Terminal) | 7페이지 + 6개 컴포넌트 (다크 테마, 블루프린트 그리드) |
 | 프론트엔드 (v5.5) | Next.js 16 + React 19 + Tailwind v4 | 다크/라이트 모드, Settings 패널, 3D 뷰어 (Three.js) |
 | 컨테이너 | Docker + docker-compose | 2-서비스 배포 (app + ollama, ChromaDB 임베디드) |
-| 테스트 | pytest | 앱 701개 |
+| 테스트 | pytest | 앱 706개 |
 
 ### 개발 여정 (Phase A → K)
 
@@ -330,6 +330,7 @@ YOLO/OCR이 추출한 구조화 데이터를 Ollama LLM 프롬프트에 자동 �
 - **모델 무결성**: YOLOv8-cls/det 모델 파일 SHA256 해시 검증
 - **SSRF 방어**: Ollama URL 스키마 제한(http/https), 내부 네트워크 주소 차단, 포트 범위 검증
 - **LLM 레이트 리미팅**: 분당 최대 30회 호출 제한 (토큰 버킷 알고리즘)
+- **API 요청 제한**: IP당 분당 60회. 계산이 드는 요청(POST·PUT·DELETE)만 세고 조회(GET)는 세지 않는다. 웹 화면 하나가 썸네일을 15장씩 받아서, 조회까지 세던 때에는 화면을 몇 번 옮기는 것만으로 막혔다. 막힌 응답(429)에도 CORS 헤더가 붙어 화면이 안내문을 읽는다
 - **프롬프트 인젝션 방어**: 18개 정규식 패턴으로 도면 분석 시 시스템 프롬프트 조작 시도 차단
 - **OCR 텍스트 살균**: 셸 인젝션·경로 탐색·null byte 제거
 - **의존성 핀닝**: 모든 패키지 상한 버전 명시 (supply chain 공격 방어)
@@ -492,7 +493,7 @@ docker-compose (2 서비스)
 | 검색 채널 | Image(OpenCLIP 768d) + Text(arctic 1024d) + 구조(GIN 256d) |
 | LLM | **Qwen3.5** (RAM 자동선택: 27b/9b/4b) |
 | DXF 지원 | DXF 업로드 → PNG 자동 변환 + 구조 검색 |
-| 테스트 케이스 | 앱 701개 |
+| 테스트 케이스 | 앱 706개 |
 | 보안 테스트 | **60개** (SSRF, 프롬프트 인젝션, 레이트 리미팅 등) |
 
 ### 프로젝트 구조
@@ -526,7 +527,7 @@ drawing-llm/
 │   ├── category_keywords.json    # 비어 있음 (keywords가 빈 사전, 검색에 쓰지 않음)
 │   ├── metadata/                 # 평가/튜닝 결과 JSON
 │   └── ground_truth_misumi.json  # 142개 평가 쿼리
-├── tests/                        # pytest (앱 701개)
+├── tests/                        # pytest (앱 706개)
 │   ├── test_embeddings.py        # 임베딩 테스트
 │   ├── test_llm.py               # LLM 기본 테스트
 │   ├── test_llm_context.py       # 컨텍스트 주입 + 환각 검증 테스트
@@ -749,4 +750,4 @@ Streamlit 모놀리스를 **FastAPI + Streamlit 분리 아키텍처**로 전환�
 
 ---
 
-*Developed by Yeong | 2026 — v6.0 (FastAPI REST API + OpenCLIP·arctic-embed·GIN 3채널 검색 + bge-reranker 재정렬 + D-FINE S 탐지 + 앱 시험 701개)*
+*Developed by Yeong | 2026 — v6.0 (FastAPI REST API + OpenCLIP·arctic-embed·GIN 3채널 검색 + bge-reranker 재정렬 + D-FINE S 탐지 + 앱 시험 706개)*
