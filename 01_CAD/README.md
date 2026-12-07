@@ -115,7 +115,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 - 도면 기록 필드: `DrawingRecord.yolo_confidence`, `yolo_needs_review`, `yolo_top_k` 등 `yolo_`로 시작하는 필드.
 - 통계 응답의 `yolo_classifier`, `yolo_detector`.
 
-`app/README.md`의 "MIT License" 문구는 저장소 루트의 `LICENSE`(All rights reserved, 열람 목적 공개)와 어긋난다. 저장소 주인이 정할 일이라 고치지 않았다. 스크립트별 후속 목록(옛 말뭉치 경로나 옛 모델 파일을 가리키는 스크립트)은 [`app/README.md`](app/README.md)의 "후속"에 있다.
+스크립트별 후속 목록(옛 말뭉치 경로나 옛 모델 파일을 가리키는 스크립트)은 [`app/README.md`](app/README.md)의 "후속"에 있다.
 
 ## Overview
 
