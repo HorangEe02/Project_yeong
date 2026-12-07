@@ -41,7 +41,7 @@ export default function TopBar() {
           <Art name="mark" className="logo" />
           <span className="brand-t">
             <strong>CAD Vision</strong>
-            <span>도면 검색 · v5.6</span>
+            <span>도면 검색 · v6.0</span>
           </span>
         </div>
         <nav className="tabs" aria-label="화면">
