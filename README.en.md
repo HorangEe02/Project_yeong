@@ -33,6 +33,10 @@
 > **Cuts industrial drawing search from "30 min – 2 hrs" down to under 1 minute with multimodal AI.**
 > *(DrawingLLM — Engineering Drawing Retrieval & Classification powered by Open-Source LLM, v5.6)*
 
+[![Preview of the CAD Vision v6 demo: the dashboard, search, viewer and analysis screens](./01_CAD/demo/cad-vision-v6-demo.webp)](./01_CAD/README.md#시연-영상)
+
+*A preview of the v6.0 demo video (92 seconds, no sound). The video and the v6.0 model configuration are in the [detailed README](./01_CAD/README.md#시연-영상) (Korean).*
+
 | Item | Detail |
 |------|------|
 | **Problem** | Inefficient drawing search (avg. 30 min – 2 hrs), non-standard taxonomies, tacit-knowledge loss when veterans retire |
