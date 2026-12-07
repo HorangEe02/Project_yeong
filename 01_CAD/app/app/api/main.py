@@ -22,26 +22,29 @@ from app.api.routers import analysis, drawings, feedback, health, stats, tools, 
 # ── Rate Limiter (in-memory, IP 기반) ──
 
 _rate_limit_store: dict[str, list[float]] = {}
-API_RATE_LIMIT_RPM = 60  # 분당 최대 요청 수
+API_RATE_LIMIT_RPM = 60  # 조회가 아닌 요청과 LLM을 부르는 조회의 분당 최대 수
+# 조회(GET·HEAD)는 따로 세고 한도를 높게 둔다. 웹 화면 하나가 썸네일을 15장씩 받아서,
+# 조회를 위 한도에 같이 세면 화면을 몇 번 옮기는 것만으로 막힌다.
+API_READ_RATE_LIMIT_RPM = 600
 
 
-def _check_rate_limit(client_ip: str) -> bool:
-    """IP 기반 간단한 rate limiting. True면 허용, False면 차단."""
+def _check_rate_limit(key: str, limit: int) -> bool:
+    """간단한 rate limiting. key마다 1분 동안 limit번까지 허용한다. True면 허용, False면 차단."""
     now = time.time()
     window = 60.0  # 1분
 
-    if client_ip not in _rate_limit_store:
-        _rate_limit_store[client_ip] = []
+    if key not in _rate_limit_store:
+        _rate_limit_store[key] = []
 
     # 1분 이전 기록 제거
-    _rate_limit_store[client_ip] = [
-        t for t in _rate_limit_store[client_ip] if now - t < window
+    _rate_limit_store[key] = [
+        t for t in _rate_limit_store[key] if now - t < window
     ]
 
-    if len(_rate_limit_store[client_ip]) >= API_RATE_LIMIT_RPM:
+    if len(_rate_limit_store[key]) >= limit:
         return False
 
-    _rate_limit_store[client_ip].append(now)
+    _rate_limit_store[key].append(now)
     return True
 
 
@@ -66,18 +69,23 @@ app = FastAPI(
 
 # ── Rate Limit 미들웨어 ──
 
-# 조회와 사전 요청은 세지 않는다. 웹 화면 하나가 썸네일을 15장씩 받아서,
-# 조회까지 세면 화면을 몇 번 옮기는 것만으로 분당 제한에 걸린다.
-_UNCOUNTED_METHODS = {"GET", "HEAD", "OPTIONS"}
+_READ_METHODS = {"GET", "HEAD"}
 
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
-    """IP 기반 Rate Limiting. 계산이 드는 요청(POST·PUT·DELETE)만 센다."""
-    if request.method in _UNCOUNTED_METHODS:
+    """IP 기반 Rate Limiting. 조회(GET·HEAD)와 그 밖의 요청을 따로 센다. 사전 요청(OPTIONS)은 세지 않는다."""
+    if request.method == "OPTIONS":
         return await call_next(request)
     client_ip = request.client.host if request.client else "unknown"
-    if not _check_rate_limit(client_ip):
+    # LLM을 부르는 조회(use_llm)는 계산 요청으로 센다. BOM의 LLM 폴백은 core/llm.py의 제한을 거치지 않는다.
+    is_read = request.method in _READ_METHODS and "use_llm" not in request.query_params
+    # 한도는 요청마다 전역에서 읽는다(시험과 scripts/e2e_check.py가 실행 중에 바꾼다)
+    if is_read:
+        allowed = _check_rate_limit(f"{client_ip}:read", API_READ_RATE_LIMIT_RPM)
+    else:
+        allowed = _check_rate_limit(f"{client_ip}:write", API_RATE_LIMIT_RPM)
+    if not allowed:
         return JSONResponse(
             status_code=429,
             content={"detail": "요청이 너무 많습니다. 잠시 후 다시 시도하세요."},

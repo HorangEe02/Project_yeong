@@ -284,6 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     from core.dependencies import get_pipeline
 
     api_main.API_RATE_LIMIT_RPM = 1_000_000  # 미들웨어가 요청마다 이 전역을 읽는다
+    api_main.API_READ_RATE_LIMIT_RPM = 1_000_000
     pipeline = get_pipeline()
     pipeline._llm.timeout = LLM_TIMEOUT_S
     pipeline._llm.MAX_RETRIES = 0  # 재시도까지 기다리면 Ollama가 멈췄을 때 15분을 넘긴다
