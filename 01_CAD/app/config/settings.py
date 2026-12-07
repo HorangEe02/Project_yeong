@@ -44,10 +44,18 @@ def _auto_select_ollama_model() -> str:
             for model in preference:
                 if model in installed:
                     return model
+                # 설치 이름에는 꼬리표가 붙기도 한다(예: qwen3.5:9b-q4_K_M). 기본 이름에 가장 가까운(짧은) 것을 고른다
+                # shortcut: 꼬리표의 뜻(양자화·변형)은 따지지 않는다, 다른 것을 쓰려면 OLLAMA_MODEL로 정한다
+                tagged = sorted(
+                    (n for n in installed if n.startswith(model + "-")),
+                    key=lambda n: (len(n), n),
+                )
+                if tagged:
+                    return tagged[0]
     except Exception:
         pass
 
-    # Ollama 미연결 시 RAM 기반 기본값
+    # Ollama에 닿지 못했거나 선호 모델이 하나도 없으면 RAM 기반 기본값(받아야 할 이름)
     return preference[-1] if preference else "qwen3.5:9b"
 
 
