@@ -25,3 +25,14 @@ def test_render_refuses_external_references():
 def test_importing_does_not_load_torch():
     import sys, vectorize
     assert "torch" not in sys.modules and len(vectorize.REVISION) == 40
+
+
+def test_local_easydict_is_used_and_reads_by_attribute():
+    from pathlib import Path
+    import easydict
+    assert Path(easydict.__file__).resolve().parent == Path(__file__).resolve().parent  # 설치된 같은 이름 패키지가 아니라 이 폴더의 것
+    d = easydict.EasyDict(a=1, b=[])
+    assert isinstance(d, dict) and d.a == 1 and d.b == [] and d.get("missing", 7) == 7
+    assert hasattr(d, "missing") is False
+    d.c = 2
+    assert d["c"] == 2

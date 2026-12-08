@@ -5,33 +5,36 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 | 파일 | 하는 일 |
 |---|---|
 | `vectorize.py` | `--download`, `--image`, `--render` 세 모드 |
-| `test_vectorize.py` | 순수 함수 시험 5개 |
-| `requirements.txt` | 모델 카드(고정 개정)에 적힌 판 그대로 |
+| `easydict.py` | 모델 코드가 부르는 `EasyDict`를 대신하는 작은 모듈(아래 라이선스 절) |
+| `test_vectorize.py` | 시험 6개(순수 함수 5개와 `easydict.py` 1개) |
+| `requirements.txt` | 모델 카드(고정 개정)에 적힌 목록에서 easydict만 뺀 것 |
 | `.gitignore` | `.venv/`, `model/` |
 
 ## 고정 개정과 읽은 코드
 
-모델 개정은 `b639846504cd82058351bd2db65da17c4a848b6c`로 고정한다(`vectorize.py`의 `REVISION`). 그 개정의 파이썬 파일은 다섯이고, 가중치를 받은 뒤에도 늘지 않았다. 다섯 파일을 처음부터 끝까지 읽었고(약 4,590줄), 위험한 꼴은 검색으로 한 번 더 확인했다. 파일을 읽는 동안 실행하거나 import하지 않았다.
+모델 개정은 `b639846504cd82058351bd2db65da17c4a848b6c`로 고정한다(`vectorize.py`의 `REVISION`). 그 개정의 파이썬 파일은 다섯이고, 가중치를 받은 뒤에도 늘지 않았다. 다섯 파일을 처음부터 끝까지 읽었고(약 4,590줄), 위험한 꼴은 검색으로 한 번 더 확인했다. 파일을 읽는 동안 실행하거나 import하지 않았다. 줄 수는 받은 사본의 줄을 센 값이다.
 
-| 파일 | sha256 앞 8자리 | 하는 일 |
-|---|---|---|
-| `configuration_deepseek_v2.py` | 6ab21f29 | 설정 클래스 |
-| `conversation.py` | ec7b6ce8 | 프롬프트 틀 |
-| `deepencoder.py` | 0ae2fb6d | SAM·CLIP 비전 인코더, 프로젝터 |
-| `modeling_deepseekv2.py` | fb290a75 | 언어 모델(MoE) |
-| `modeling_unlimitedsvg.py` | 70441ac5 | 그림 전처리, 모델, `infer` |
-| `LICENSE` | 574897fb | MIT, Copyright (c) 2026 Baidu |
+| 파일 | 줄 수 | 하는 일 | 바깥 접속 | 파일 쓰기 | 하위 프로세스·`eval`·`exec` | 메모 |
+|---|---|---|---|---|---|---|
+| `configuration_deepseek_v2.py` | 210 | `DeepseekV2Config` 설정 클래스 | 없음 | 없음 | 없음 | sha256 앞 8자리 6ab21f29. 최상위에서는 logger 생성과 빈 dict 하나만 만든다 |
+| `conversation.py` | 280 | 프롬프트 틀(FastChat 기반) | 없음 | 없음 | 없음 | sha256 앞 8자리 ec7b6ce8. import 때 전역 dict에 틀 4개를 등록한다 |
+| `deepencoder.py` | 1057 | SAM ViT-B와 CLIP-L 비전 인코더, 프로젝터 | 없음 | 없음 | `torch.load`(1049)와 `torch.compile`(1017)이 있으나 둘 다 불리지 않는다. `eval`·`exec` 없음 | sha256 앞 8자리 0ae2fb6d. 12줄에서 `from easydict import EasyDict`를 부른다. import 때 `@torch.jit.script`로 `quick_gelu`를 컴파일한다(로컬) |
+| `modeling_deepseekv2.py` | 2006 | DeepSeek-V2 MoE 언어 모델 | 없음 | 없음(`torch.save`는 주석) | 없음 | sha256 앞 8자리 fb290a75. import 때 transformers의 전역 목록에 하나를 덧붙인다. `flash_attn`은 깔려 있을 때만 import한다 |
+| `modeling_unlimitedsvg.py` | 1037 | 그림 전처리, 모델, `infer` | 없음(`requests`는 import만 하고 쓰지 않는다) | `output_path` 아래만 | **`eval(` 7곳**, 모두 `save_results=True`일 때만. 하위 프로세스·`exec` 없음 | sha256 앞 8자리 70441ac5. `.cuda()` 고정. `infer`가 프로세스 전체의 torch 초기화를 끈다 |
+| `config.json` | 120 | 모델 설정 | 다른 저장소를 가리키는 값 없음 | — | — | `auto_map`은 이 저장소의 `modeling_unlimitedsvg`만 가리킨다 |
+| `configuration.json` | 1 | ModelScope용 메타데이터 | `"allow_remote": true`가 적혀 있다. transformers가 이 파일을 읽는지는 확인 못 함. 다른 저장소 주소는 없다 | — | — | |
+| `processor_config.json` | 28 | 전처리 값 | 없음 | — | — | 저장소에 없는 `DeepseekVLV2Processor`를 가리킨다 |
+| `LICENSE` | 20 | MIT, Copyright (c) 2026 Baidu | — | — | — | sha256 앞 8자리 574897fb |
 
-검토 결과는 다음과 같다.
+요약은 다음과 같다.
 
 | 항목 | 본 것 |
 |---|---|
 | 모델 출력을 실행하는 코드 | `modeling_unlimitedsvg.py`의 `eval(` 7곳(65, 1000, 1002, 1005, 1013, 1014, 1029)이 모델이 쓴 글을 실행한다. 전부 `save_results=True` 블록(970줄부터) 안에 있다. |
 | 우리 호출이 거기에 닿는지 | 닿지 않는다. 우리는 `eval_mode=True, save_results=False`를 이름 붙여 넘기고, `save_results=True`는 어디서도 쓰지 않는다. `eval_mode=True`이고 프롬프트에 `<image>`가 있으면 957줄에서 문자열을 돌려주고 끝난다. |
 | 바깥 접속 | 없음. `requests`는 6줄에서 import만 하고 쓰지 않는다. |
-| 하위 프로세스, `exec`, pickle 읽기 | 없음. `deepencoder.py:1049`의 `torch.load`는 `checkpoint=None`이라 돌지 않고, `:1017`의 `torch.compile`은 부르는 곳이 없다. 가중치는 safetensors다. |
+| 하위 프로세스, `exec`, pickle 읽기 | 없음. 가중치는 safetensors다. |
 | 파일 쓰기 | `infer`는 부를 때마다 `output_path`와 `output_path/images` 폴더를 만든다. 파일은 `save_results=True`일 때만 쓰므로 우리 호출에서는 빈 폴더만 생긴다. |
-| 설정 | `config.json`의 `auto_map`은 이 저장소의 `modeling_unlimitedsvg`만 가리킨다. |
 | 그 밖 | `.cuda()`가 고정돼 CPU로는 못 돈다. forward마다 `BASE:` 모양을 표준 출력에 찍는다. `infer`가 프로세스 전체의 Linear·LayerNorm 초기화를 끈다(워커는 따로 도는 프로세스라 앱에 영향 없음). 이 코드는 transformers 4.46.3에서 돈다. |
 
 ## 라이선스
@@ -39,7 +42,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 | 대상 | 라이선스 | 근거 |
 |---|---|---|
 | baidu/Unlimited-SVG (모델 저장소) | MIT, Copyright (c) 2026 Baidu | 저장소의 `LICENSE` 글 |
-| 바탕 모델 deepseek-ai/DeepSeek-OCR | 확인 안 함 | |
+| 바탕 모델 deepseek-ai/DeepSeek-OCR | MIT | 2026-12-08에 공개 모델 페이지의 카드 메타데이터(`License: mit`)만 읽었다. 카드 글에는 그 밖의 설명이 없고, LICENSE 파일은 페이지에서 확인하지 못했다. Unlimited-SVG 카드도 메타데이터는 `License: mit`이고 개요에 "Built on DeepSeek-OCR."라고 적혀 있다 |
 | resvg-py 0.5.0 | MIT (Copyright 2024 baseplate-admin) | 설치된 패키지의 LICENSE 글 |
 | resvg-py가 묶은 그리기 엔진 resvg·usvg 0.48.1 | Apache-2.0 OR MIT | 패키지에 든 SBOM(구성 목록). tiny-skia 0.12.0은 BSD-3-Clause, fontdb 0.24.0은 MIT. SBOM의 74개 부품 가운데 GPL 계열 표기는 없었다 |
 | torch 2.6.0, torchvision 0.21.0 | BSD-3-Clause, BSD | 설치된 패키지 메타데이터 |
@@ -48,7 +51,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 | pillow 13.0.0 | MIT-CMU | 설치된 패키지 메타데이터 |
 | einops 0.8.2 | MIT | 설치된 패키지 메타데이터 |
 | addict 2.4.0 | 메타데이터의 License는 UNKNOWN, 분류 항목은 MIT | 설치된 패키지 메타데이터 |
-| easydict 1.14 | **LGPL-3.0-only** | 설치된 패키지 메타데이터. 이 계획의 전역 제약은 LGPL이면 설치하지 않고 묻는다고 정했는데, 모델 카드가 이 패키지를 고정해 놓았다. 사용자 확인이 필요하다(작업 보고에 적음) |
+| easydict | 설치하지 않음 | 모델 카드가 1.14를 고정하는데 그 패키지 메타데이터의 라이선스는 LGPL-3.0-only다. 이 계획의 전역 제약(LGPL이면 설치하지 않고 묻는다)에 따라 사용자에게 물었고, 2026-12-08에 "대체 모듈로 바꾸기"로 정했다. 이 폴더의 `easydict.py`(처음부터 새로 쓴 `EasyDict(dict)`, `deepencoder.py`가 쓰는 만큼만)를 쓴다. 워커 환경에서 PyPI easydict 1.14를 지운 뒤 `importlib.util.find_spec("easydict")`는 다른 폴더에서 `None`이었고 이 폴더에서는 로컬 파일로 풀렸다 |
 
 ## 생성 설정(쓴 그대로)
 
@@ -66,7 +69,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 
 ## 관문 0: 숫자
 
-환경은 RTX 4090 Laptop GPU(16,376 MiB), WSL Ubuntu-24.04, WSL 메모리 15 GB다. 세 장은 한 장씩 새 프로세스로, 앱 서버 없이 돌렸다. 시작 전 GPU는 26 MiB만 쓰고 있었다(남의 작업 없음). 입력은 카드 방식으로 2048×2048로 채운 그림이다.
+환경은 RTX 4090 Laptop GPU(16,376 MiB), WSL Ubuntu-24.04, WSL 메모리 15 GB다. 세 장은 한 장씩 새 프로세스로, 앱 서버 없이 돌렸다. 시작 전 GPU는 26 MiB만 쓰고 있었다(남의 작업 없음). 입력은 카드 방식으로 2048×2048로 채운 그림이다. 아래 숫자는 PyPI easydict 1.14가 아직 설치돼 있을 때 잰 것이다. 로컬 `easydict.py`로 바꾸고 PyPI 패키지를 지운 뒤 같은 입력의 `valve_body_00002`를 앱 서버 없이 다시 돌리니 끝 코드 0, 닫힘, 전체 153 s, 올리는 시간 90.33 s, 생성 시간 51.51 s, 출력 토큰 1557, peak_vram 13502 / peak_alloc 12972 MiB, nvidia-smi 최대 13,825 MiB였고, `vector.raw.svg`(sha256 앞 8자리 `b0e51921`)와 `raw.txt`가 처음 실행의 파일과 바이트까지 같았다.
 
 | 장 | 끝 코드 | 닫힘 | 올리는 시간(s) | 생성 시간(s) | 출력 토큰 | peak_vram / peak_alloc(MiB) | nvidia-smi 최대(MiB) | SVG(B) | `<text>` 수 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -89,7 +92,15 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 
 - 세 장 모두 루트 태그가 `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">`이다. 입력은 2048×2048인데 출력 틀은 1024 정사각이다(입력 틀의 절반).
 - `<text>`의 글은 문자열로 나온다(가장 긴 것이 17자, 한 글자짜리는 풍선 번호).
-- 좌표 틀 확인: 벡터본을 2048로 그려 입력과 겹쳐 봤다(여백을 뺀 300~1747행, Otsu 이진화와 허용 거리 6픽셀). 입력 잉크가 벡터본에 덮인 비율 / 벡터 잉크가 입력에 덮인 비율은 다음과 같고, 세 장 모두 0.5 이상이다.
+- 좌표 틀 확인: 벡터본을 2048로 그려 입력과 겹쳐 봤다(여백을 뺀 300~1747행). 판정의 근거는 계획 Step 9가 정한 값이다: 문턱 128 고정, 허용 거리 6픽셀. 입력 잉크가 벡터본에 덮인 비율 / 벡터 잉크가 입력에 덮인 비율은 다음과 같고, 세 장 모두 0.5 이상이라 통과다.
+
+| 장 | 입력 잉크가 덮인 비율 | 벡터 잉크가 덮인 비율 |
+|---|---|---|
+| shaft_00007 | 0.8122 | 0.8549 |
+| valve_body_00002 | 0.8269 | 0.7978 |
+| a2_br_grid_00006 | 0.6578 | 0.7356 |
+
+- 두 번째 읽기로 Otsu 이진화와 같은 허용 거리 6픽셀을 쓴 값도 잰다. a2_br_grid는 선이 회색이라 128 고정으로는 그 장의 잉크가 3천 픽셀 남짓뿐이기 때문이다. 이 읽기에서도 세 장 모두 0.5 이상이다.
 
 | 장 | 입력 잉크가 덮인 비율 | 벡터 잉크가 덮인 비율 |
 |---|---|---|
@@ -99,7 +110,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 
 - 허용 목록(`ALLOWED_TAGS`, `ALLOWED_ATTRS`) 밖에 나온 것: 태그 `defs`(3개), `use`(42개). 속성 `xmlns`(3), `id`(25), `href`(42). `<style>`, `class`, 그라디언트, `clip-path`는 0개였다.
 - `<use>`가 가리키는 것: shaft는 `#arrow`, valve_body는 `#arrow`와 `#bolt-hole`(원, r=13), a2_br_grid는 `#dimension-arrow`, `#bolt-hole`(r=9), `#small-hole`(r=8). 화살촉만이 아니라 볼트 구멍 원도 `<use>`로 나온다. 벡터 잉크 가운데 `<use>`가 그린 몫은 1.7%, 2.0%, 3.9%였다.
-- 이 때문에 사용자가 "문서 안 참조만 풀기"로 정했다. 앱의 거르기가 `#이름`으로 같은 문서 안 허용 요소를 가리키는 `<use>`만 사본으로 바꿔 넣고 `<defs>`, `id`, `href`는 버린다. 이 도구에서 달라진 점은 `--render`다. `render_allowed`가 `href`가 전부 `#`으로 시작하는 따옴표 값일 때만 그리고(`<image>`, `<!DOCTYPE`, `<!ENTITY`, 바깥 주소는 계속 거부), 그러지 않으면 끝 코드 4다. 중첩된 `<use>`가 깊은 SVG는 그리기가 오래 걸릴 수 있어 부르는 쪽의 시간 제한에 기댄다.
+- 이 때문에 사용자가 "문서 안 참조만 풀기"로 정했다. 앱의 거르기가 `#이름`으로 같은 문서 안 허용 요소를 가리키는 `<use>`만 사본으로 바꿔 넣고 `<defs>`, `id`, `href`는 버린다. 이 도구에서 달라진 점은 `--render`다. `render_allowed`는 소문자로 바꾼 글에 `<image`, `<!doctype`, `<!entity`가 있으면 거부하고, `href`가 나오는 곳이 모두 따옴표로 싼 `#` 시작 값일 때만 통과시키며, 거부하면 끝 코드 4다. `<style>` 안의 `url(...)`·`@import`나 `fill="url(...)"` 같은 속성은 검사하지 않는다. resvg가 그런 참조를 가져오는지는 확인하지 못했다. 중첩된 `<use>`가 깊은 SVG는 그리기가 오래 걸릴 수 있어 부르는 쪽의 시간 제한에 기댄다.
 
 ## 그리기와 글꼴
 
@@ -107,39 +118,41 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 
 ## 다시 돌리는 명령
 
-아래 `<WSL 홈>`은 WSL 사용자 홈, `<저장소>`는 이 저장소의 Windows 경로(WSL에서는 `/mnt/c/...`)다. `wsl.exe -d Ubuntu-24.04 --exec bash -lc '<명령>'`로 부른다(Git Bash에서는 `MSYS_NO_PATHCONV=1`을 먼저 건다).
+자리 표시자는 셋이다. `<WSL 홈>`은 WSL 사용자 홈, `<WSL 저장소>`는 이 저장소를 WSL에서 본 경로(`/mnt/c/...`), `<Windows 저장소>`는 같은 저장소의 Windows 경로다. WSL 안의 명령은 `wsl.exe -d Ubuntu-24.04 --exec bash -lc '<명령>'`로 부른다(Git Bash에서는 `MSYS_NO_PATHCONV=1`을 먼저 건다).
 
 ```
 # 코드와 설정만 받기(새 빈 폴더에)
-<WSL 홈>/cad-vectorizer/venv/bin/python <저장소>/01_CAD/vectorizer/vectorize.py --download <WSL 홈>/cad-vectorizer/model --code-only
+<WSL 홈>/cad-vectorizer/venv/bin/python <WSL 저장소>/01_CAD/vectorizer/vectorize.py --download <WSL 홈>/cad-vectorizer/model --code-only
 # 가중치까지 전부 받기
-<WSL 홈>/cad-vectorizer/venv/bin/python <저장소>/01_CAD/vectorizer/vectorize.py --download <WSL 홈>/cad-vectorizer/model
+<WSL 홈>/cad-vectorizer/venv/bin/python <WSL 저장소>/01_CAD/vectorizer/vectorize.py --download <WSL 홈>/cad-vectorizer/model
 # 한 장 벡터화(입력은 부르는 쪽이 2048×2048로 채워 둔다)
-<WSL 홈>/cad-vectorizer/venv/bin/python <저장소>/01_CAD/vectorizer/vectorize.py --image IN.png --out OUT_DIR --model <WSL 홈>/cad-vectorizer/model --timeout-s 600
+<WSL 홈>/cad-vectorizer/venv/bin/python <WSL 저장소>/01_CAD/vectorizer/vectorize.py --image IN.png --out OUT_DIR --model <WSL 홈>/cad-vectorizer/model --timeout-s 600
 # SVG를 PNG로
-<WSL 홈>/cad-vectorizer/venv/bin/python <저장소>/01_CAD/vectorizer/vectorize.py --render IN.svg --out OUT.png --size 2048
-# 시험(Windows, 모델 없이)
-cd <저장소>/01_CAD/vectorizer && python -m pytest test_vectorize.py -q
+<WSL 홈>/cad-vectorizer/venv/bin/python <WSL 저장소>/01_CAD/vectorizer/vectorize.py --render IN.svg --out OUT.png --size 2048
 ```
+
+시험은 Windows에서 모델 없이 돈다: `cd <Windows 저장소>/01_CAD/vectorizer && python -m pytest test_vectorize.py -q`
 
 앱이 쓸 `vectorizer_cmd`는 모드 인자를 덧붙여 부르는 앞부분이다. `--model`은 모든 모드에서 받고 `--render`와 `--download`에서는 무시한다. `wsl.exe --exec`는 `~`를 풀지 않으므로 절대 경로를 쓴다.
 
 ```
 ["wsl.exe", "-d", "Ubuntu-24.04", "--exec", "<WSL 홈>/cad-vectorizer/venv/bin/python",
- "/mnt/c/<저장소>/01_CAD/vectorizer/vectorize.py", "--model", "<WSL 홈>/cad-vectorizer/model"]
+ "<WSL 저장소>/01_CAD/vectorizer/vectorize.py", "--model", "<WSL 홈>/cad-vectorizer/model"]
 ```
 
-환경은 `requirements.txt`(카드의 판 그대로)로 만들고, torch와 torchvision은 `--extra-index-url https://download.pytorch.org/whl/cu124`에서 받는다. 그리기 패키지 `resvg-py==0.5.0`은 `requirements.txt`에 넣지 않고 따로 설치했다.
+환경은 `requirements.txt`로 만든다. 모델 카드의 목록에서 easydict만 뺐다(LGPL-3.0-only라서, 대신 이 폴더의 `easydict.py`를 쓴다). torch와 torchvision은 `--extra-index-url https://download.pytorch.org/whl/cu124`에서 받는다. 그리기 패키지 `resvg-py==0.5.0`은 `requirements.txt`에 넣지 않고 따로 설치했다. 스크립트를 `python <경로>/vectorize.py`로 부르면 이 폴더가 `sys.path` 맨 앞이라 `import easydict`가 로컬 파일로 풀린다.
 
 ## 끝 코드와 출력 파일
 
 | 끝 코드 | 뜻 |
 |---|---|
 | 0 | 성공 |
-| 1 | 그 밖(인자 누락, 불러오기·생성 중 예외, 읽기 실패 등) |
-| 2 | 닫힌 SVG 없음(`--image`) |
+| 1 | `--image`에 `--model`·`--out`이 없음, `--render`에 `--out`이 없음, `--code-only`를 `--download` 없이 씀, 불러오기·생성·그리기·내려받기 중 예외 |
+| 2 | 닫힌 SVG 없음(`--image`). argparse 자체의 오류(모드가 없거나 둘, `--timeout-s`를 읽지 못함 등)도 2로 끝난다 |
 | 3 | 시간 초과(`--image`, `os._exit(3)`) |
 | 4 | 그리기 거부(`--render`, `render_allowed`가 거짓) |
+
+2가 두 뜻을 가지므로 앱은 끝 코드가 아니라 `result.json`으로 결과를 판단한다.
 
 `--image`가 `OUT_DIR`에 남기는 것:
 
