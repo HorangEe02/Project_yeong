@@ -240,3 +240,27 @@ def test_one_copy_per_expanded_use(copies):
 def test_use_may_point_at_an_element_inside_another_use(body, expected):
     out = sanitize_svg(wrap(body))
     assert tags(out) == expected and ET.fromstring(out).find(".//{*}path").get("d") == "M0 0"
+
+
+@pytest.fixture
+def link_calls(monkeypatch):
+    """_link(use 하나를 풀 수 있는지 보기) 호출 수를 센다."""
+    calls = []
+    real = svg_sanitize._link
+    monkeypatch.setattr(svg_sanitize, "_link", lambda use, *a: calls.append(use) or real(use, *a))
+    return calls
+
+
+N_UNUSED = 8_000
+
+
+@pytest.mark.parametrize("body", [
+    # (가) 견본 a 안에 a를 가리키는 use가 n개: 문서에서는 n번 풀리고, 사본 안에서는 모두 순환이라 버린다
+    '<g id="a"><path d="M0 0"/>' + '<use href="#a"/>' * N_UNUSED + "</g>",
+    # (나) 풀 수 없는 use n개를 품은 견본을 문서가 n번 부른다
+    '<defs><g id="t"><path d="M0 0"/>' + '<use href="#nope"/>' * N_UNUSED + "</g></defs>" + '<use href="#t"/>' * N_UNUSED], ids=["self-cycle", "unresolved"])
+def test_uses_left_out_of_the_result_are_not_rescanned_per_copy(link_calls, body):
+    t0 = time.perf_counter()
+    out = sanitize_svg(wrap(body))
+    assert tags(out).count("path") == N_UNUSED + body.startswith("<g")      # 사본마다 path 하나(가에는 원래 것 하나 더)
+    assert len(link_calls) <= 3 * N_UNUSED and time.perf_counter() - t0 < 5  # 일이 n의 상수 배 안이다

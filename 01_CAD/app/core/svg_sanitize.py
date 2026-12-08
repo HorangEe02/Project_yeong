@@ -62,10 +62,12 @@ def _use_as_g(use, shift):
     return g
 
 
-def _expand_stats(starts, targets: dict, parents: dict) -> tuple[dict, set]:
+def _expand_stats(starts, link, parents: dict) -> tuple[dict, dict]:
     """견본마다 중첩 use까지 다 푼 (요소 수, 글 길이, 깊이)를 한 번씩 반복문으로 잰다.
-    걷는 중인 요소나 그 조상을 가리키는 use(순환)는 버릴 것으로 적어, 재는 값과 뜨는 사본이 같은 나무가 되게 한다."""
+    걷는 중인 요소나 그 조상을 가리키는 use(순환)는 버리고, 요소마다 사본에 남길 자식을 한 번만 정해 둔다.
+    그래서 재는 값과 뜨는 사본이 같은 나무가 되고, 사본은 결과에 들어가지 않는 자식을 다시 훑지 않는다."""
     stats: dict = {}
+    kids: dict = {}  # id(요소) -> [(자식, None) 또는 (남길 use, link 결과)]
     dropped: set = set()
     blocked: set = set()  # 걷는 길 위의 요소와 그 조상들. 이것을 가리키면 다시 길 위로 돌아온다
 
@@ -86,10 +88,10 @@ def _expand_stats(starts, targets: dict, parents: dict) -> tuple[dict, set]:
             for child in children:
                 nxt = child
                 if _name(child) == "use":
-                    link = _link(child, targets)
-                    if link is None:
+                    found = link(child)
+                    if found is None:
                         continue
-                    nxt = link[0]
+                    nxt = found[0]
                     if id(nxt) in blocked:
                         dropped.add(id(child))
                         continue
@@ -98,16 +100,18 @@ def _expand_stats(starts, targets: dict, parents: dict) -> tuple[dict, set]:
                     break
             else:
                 blocked.difference_update(stack.pop()[2])
-                count, size, depth = 1, _size(el), 1
+                count, size, depth, keep = 1, _size(el), 1, []
                 for child in el:
                     if _name(child) != "use":
                         c, s, d = stats[id(child)]
+                        keep.append((child, None))
                     else:
-                        link = _link(child, targets)
-                        if link is None or id(child) in dropped:
+                        found = link(child)
+                        if found is None or id(child) in dropped:
                             continue
-                        c, s, d = stats[id(link[0])]
+                        c, s, d = stats[id(found[0])]
                         c, s, d = c + 1, s + _size(child), d + 1  # use 자리에 들어가는 <g>
+                        keep.append((child, found))
                     count, size, depth = count + c, size + s, max(depth, d + 1)
                 # 여기서 잰 요소는 모두 결과에 한 번 이상 들어가므로 넘으면 바로 거부한다(두 배씩 겹친 사슬도 일찍 멈춘다)
                 if count > MAX_ELEMENTS or size > MAX_BYTES:
@@ -115,22 +119,21 @@ def _expand_stats(starts, targets: dict, parents: dict) -> tuple[dict, set]:
                 if depth > 2 * MAX_DEPTH:
                     raise SvgRejected("nested too deeply")
                 stats[id(el)] = (count, size, depth)
-    return stats, dropped
+                kids[id(el)] = keep
+    return stats, kids
 
 
-def _expanded_copy(el, targets: dict, dropped: set):
-    """el의 사본. 안쪽 use도 같은 규칙으로 <g>로 풀고, 순환인 use와 풀 수 없는 use는 뺀다. 깊이는 2 × MAX_DEPTH 안이다."""
+def _expanded_copy(el, kids: dict):
+    """el의 사본. 안쪽 use도 같은 규칙으로 <g>로 푼다. _expand_stats가 남길 것으로 정한 자식만 따라간다. 깊이는 2 × MAX_DEPTH 안이다."""
     def dup(src):
         out = ET.Element(src.tag, dict(src.attrib))
         out.text, out.tail = src.text, src.tail
-        for child in src:
-            if _name(child) != "use":
+        for child, found in kids[id(src)]:
+            if found is None:
                 out.append(dup(child))
-                continue
-            link = _link(child, targets)
-            if link is not None and id(child) not in dropped:
-                g = _use_as_g(child, link[1])
-                g.append(dup(link[0]))
+            else:
+                g = _use_as_g(child, found[1])
+                g.append(dup(found[0]))
                 out.append(g)
         return out
     return dup(el)
@@ -138,24 +141,30 @@ def _expanded_copy(el, targets: dict, dropped: set):
 
 def _inline_uses(root, n_read: int, n_bytes: int) -> None:
     """문서 안 참조(<use href="#id">)를 id가 가리키는 요소의 사본이 든 <g>로 바꾼다. 견본 안의 use도 푼다."""
-    targets, parents = {}, {}
+    targets, parents, links = {}, {}, {}
     for el in root.iter():  # use 하위 나무 안의 요소도 견본이 될 수 있다
         ident = el.get("id")
         if ident and ident not in targets and _name(el) in ALLOWED_TAGS - {"svg"}:
             targets[ident] = el
         parents.update((id(child), el) for child in el)
+
+    def link(use):  # use 하나에 _link는 한 번만 부른다
+        if id(use) not in links:
+            links[id(use)] = _link(use, targets)
+        return links[id(use)]
+
     plan, stack = [], [(root, 1)]
     while stack:  # 문서에 놓인 use를 찾는다. use의 하위 나무는 어차피 결과에 남지 않아 들어가지 않는다
         parent, depth = stack.pop()
         for i, child in enumerate(parent):
             if _name(child) != "use":
                 stack.append((child, depth + 1))
-            elif (link := _link(child, targets)) is not None:
-                plan.append((parent, i, child, link, depth + 1))
-    stats, dropped = _expand_stats([link[0] for *_, link, _ in plan], targets, parents)
+            elif (found := link(child)) is not None:
+                plan.append((parent, i, child, found, depth + 1))
+    stats, kids = _expand_stats([found[0] for *_, found, _ in plan], link, parents)
     total, grown = n_read, n_bytes
-    for *_, link, depth in plan:
-        count, size, sub = stats[id(link[0])]
+    for *_, found, depth in plan:
+        count, size, sub = stats[id(found[0])]
         total, grown = total + count, grown + size
         if total > MAX_ELEMENTS:
             raise SvgRejected(f"too many elements after use expansion: {total}")
@@ -164,9 +173,9 @@ def _inline_uses(root, n_read: int, n_bytes: int) -> None:
         if depth + sub > 2 * MAX_DEPTH:
             raise SvgRejected("nested too deeply")
     # 사본은 상한을 다 본 뒤에, 아무것도 바꾸기 전의 나무에서 뜬다
-    copies = [_expanded_copy(link[0], targets, dropped) for *_, link, _ in plan]
-    for (parent, i, use, link, _), dup in zip(plan, copies):
-        g = _use_as_g(use, link[1])
+    copies = [_expanded_copy(found[0], kids) for *_, found, _ in plan]
+    for (parent, i, use, found, _), dup in zip(plan, copies):
+        g = _use_as_g(use, found[1])
         g.append(dup)
         parent[i] = g
 
