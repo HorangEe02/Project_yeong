@@ -47,8 +47,8 @@ def _measure(el, stats: dict) -> tuple[int, int]:
     count, size = 1, len(el.tag) + len(el.text or "") + len(el.tail or "") + sum(
         len(k) + len(v) for k, v in el.attrib.items())
     for child in el:
+        c, s = _measure(child, stats)  # use 안의 요소도 견본이 될 수 있어 재되, 바깥 합계에는 넣지 않는다
         if _name(child) != "use":
-            c, s = _measure(child, stats)
             count, size = count + c, size + s
     stats[id(el)] = (count, size)
     return count, size

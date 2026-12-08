@@ -158,3 +158,11 @@ def test_over_the_cap_is_rejected_before_any_copy(monkeypatch, copies, cap):
 def test_one_copy_per_expanded_use(copies):
     out = sanitize_svg(wrap('<g id="a"><path d="M0 0"/><use href="#a"/></g><use href="#a"/><use href="#a"/>'))
     assert len(copies) == 3 and tags(out).count("path") == 4 and "use" not in tags(out)
+
+
+@pytest.mark.parametrize("body,expected", [
+    ('<use href="#b"><g id="a"><path d="M0 0"/></g></use><use href="#a"/>', ["svg", "g", "g", "path"]),
+    ('<use href="#x"><path id="p" d="M0 0"/></use><use href="#p"/>', ["svg", "g", "path"])])
+def test_use_may_point_at_an_element_inside_another_use(body, expected):
+    out = sanitize_svg(wrap(body))
+    assert tags(out) == expected and ET.fromstring(out).find(".//{*}path").get("d") == "M0 0"
