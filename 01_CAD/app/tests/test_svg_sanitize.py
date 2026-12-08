@@ -110,3 +110,22 @@ def test_rejects_too_many_elements(monkeypatch):
     monkeypatch.setattr(svg_sanitize, "MAX_ELEMENTS", 5)
     with pytest.raises(SvgRejected):
         sanitize_svg(wrap('<path d="M0 0"/>' * 6))
+
+
+def nested(levels):
+    return wrap("<g>" * levels + "</g>" * levels)
+
+
+def test_depth_at_the_cap_is_accepted_and_one_deeper_is_rejected():
+    assert tags(sanitize_svg(nested(svg_sanitize.MAX_DEPTH - 1))).count("g") == svg_sanitize.MAX_DEPTH - 1
+    with pytest.raises(SvgRejected):
+        sanitize_svg(nested(svg_sanitize.MAX_DEPTH))
+
+
+def test_rejects_use_expansion_over_the_byte_cap(monkeypatch):
+    monkeypatch.setattr(svg_sanitize, "MAX_BYTES", 1500)
+    def doc(uses):
+        return wrap('<defs><path id="a" d="M' + "0" * 300 + '"/></defs>' + '<use href="#a"/>' * uses)
+    assert tags(sanitize_svg(doc(2))) == ["svg", "g", "path", "g", "path"]
+    with pytest.raises(SvgRejected):
+        sanitize_svg(doc(5))

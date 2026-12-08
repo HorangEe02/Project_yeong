@@ -43,14 +43,21 @@ def _without_use(el):
     return dup
 
 
-def _inline_uses(root, n_read: int) -> None:
+def _byte_size(el) -> int:
+    """요소 하나와 자손의 이름·속성·글 길이 합. 사본이 낼 글의 크기를 사본 없이 어림한다."""
+    return sum(len(e.tag) + len(e.text or "") + len(e.tail or "")
+               + sum(len(k) + len(v) for k, v in e.attrib.items()) for e in el.iter())
+
+
+def _inline_uses(root, n_read: int, n_bytes: int) -> None:
     """문서 안 참조(<use href="#id">)를 id가 가리키는 요소의 사본이 든 <g>로 바꾼다."""
     targets = {}
     for el in root.iter():  # 사본은 하나도 바뀌기 전의 나무에서 뜬다
         ident = el.get("id")
         if ident and ident not in targets and _name(el) in ALLOWED_TAGS - {"svg"}:
             targets[ident] = _without_use(el)
-    plan, total = [], n_read
+    sizes = {id(t): _byte_size(t) for t in targets.values()}  # 사본이 아니라 견본마다 한 번
+    plan, total, grown = [], n_read, n_bytes
     for parent in root.iter():
         for i, use in enumerate(parent):
             if _name(use) != "use":
@@ -70,8 +77,11 @@ def _inline_uses(root, n_read: int) -> None:
                 shift = f"translate({x},{y})"
             plan.append((parent, i, use, template, shift))
             total += sum(1 for _ in template.iter())
+            grown += sizes[id(template)]
     if total > MAX_ELEMENTS:
         raise SvgRejected(f"too many elements after use expansion: {total}")
+    if grown > MAX_BYTES:
+        raise SvgRejected(f"too big after use expansion: {grown} bytes")
     for parent, i, use, template, shift in plan:
         g = ET.Element("g", {k: v for k, v in use.attrib.items() if k not in USE_NOT_COPIED})
         if shift:
@@ -129,7 +139,8 @@ def _clean(el):
 
 def sanitize_svg(text: str) -> str:
     """거른 SVG 글. 받아들일 수 없으면 SvgRejected."""
-    if len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:
+    n_bytes = len(text.encode("utf-8", "surrogatepass"))
+    if n_bytes > MAX_BYTES:
         raise SvgRejected("too big")
     low = text.lower()
     # DTD가 없으면 엔티티를 선언할 길이 없다. 선언 없는 엔티티 참조는 읽기 오류로 거부된다.
@@ -146,7 +157,7 @@ def sanitize_svg(text: str) -> str:
         raise SvgRejected(f"too many elements: {n_read}")
     if _too_deep(root):
         raise SvgRejected("nested too deeply")
-    _inline_uses(root, n_read)
+    _inline_uses(root, n_read, n_bytes)
     out = _clean(root)
     out.set("xmlns", SVG_NS)
     return ET.tostring(out, encoding="unicode")
