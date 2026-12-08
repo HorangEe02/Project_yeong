@@ -36,3 +36,14 @@ def test_local_easydict_is_used_and_reads_by_attribute():
     assert hasattr(d, "missing") is False
     d.c = 2
     assert d["c"] == 2
+
+
+def test_render_refuses_a_size_out_of_range(tmp_path):
+    import pytest
+    from vectorize import main
+    svg = tmp_path / "a.svg"
+    svg.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+    for size in ("0", "4097"):
+        with pytest.raises(SystemExit) as e:  # 끝 코드 1(글로 끝냄)
+            main(["--render", str(svg), "--out", str(tmp_path / "a.png"), "--size", size])
+        assert isinstance(e.value.code, str) and not (tmp_path / "a.png").exists()

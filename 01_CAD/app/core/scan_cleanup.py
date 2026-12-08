@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,15 +36,12 @@ class CleanResult:
 def load_photo(path: Path) -> np.ndarray:
     """BGR uint8, EXIF 방향 적용. 못 읽거나 MAX_PIXELS를 넘으면 ValueError."""
     try:
-        # Pillow의 한도(약 8,950만)는 MAX_PIXELS보다 커서, 넘는 그림은 어차피 거절 대상이다.
-        # 1~2배 사이의 경고는 오류로 올려 ValueError로 모으고, 2배 넘는 예외도 함께 잡는다.
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(path) as im:
-                if im.width * im.height > MAX_PIXELS:
-                    raise ValueError(f"사진이 너무 큽니다: {im.width}x{im.height}")
-                rgb = ImageOps.exif_transpose(im).convert("RGB")
-    except (OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as e:  # 못 읽는 파일, 잘린 파일, 폭탄 검사
+        # Pillow의 경고선(약 8,950만)은 MAX_PIXELS보다 커서, 경고가 난 그림은 아래 크기 검사(화소를 풀기 전)에서 거절된다.
+        with Image.open(path) as im:
+            if im.width * im.height > MAX_PIXELS:
+                raise ValueError(f"사진이 너무 큽니다: {im.width}x{im.height}")
+            rgb = ImageOps.exif_transpose(im).convert("RGB")
+    except (OSError, Image.DecompressionBombError) as e:  # 못 읽는 파일, 잘린 파일, 한도 2배를 넘는 폭탄
         raise ValueError(f"그림으로 읽을 수 없습니다: {e}") from e
     return cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
 

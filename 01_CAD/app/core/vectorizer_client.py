@@ -25,18 +25,26 @@ def to_worker_path(path: Path, cmd: list[str]) -> str:
     return str(Path(path).resolve())
 
 
+def _check_cmd(cmd: list[str]) -> None:
+    if not cmd:
+        raise ValueError("cmd가 비어 있다")
+    # --exec 없는 wsl.exe는 인자를 기본 셸에 넘겨 빈칸·셸 문자가 든 경로가 다시 풀린다
+    if PureWindowsPath(cmd[0]).name.lower() in _WSL_NAMES and not {"--exec", "-e"} & set(cmd):
+        raise ValueError("wsl 명령에는 --exec(또는 -e)가 있어야 한다")
+
+
 def _run(args: list[str], timeout: int) -> int | None:
     """셸 없이 부르고 종료 코드를 돌려준다. 시간 초과면 None."""
+    dn = subprocess.DEVNULL  # 관이 있으면 죽인 뒤에도 그것을 쥔 손자 프로세스가 끝나길 기다린다
     try:
-        return subprocess.run(args, shell=False, timeout=timeout, capture_output=True).returncode
+        return subprocess.run(args, shell=False, timeout=timeout, stdin=dn, stdout=dn, stderr=dn).returncode
     except subprocess.TimeoutExpired:
         return None
 
 
 def run_vectorizer(cmd: list[str], image: Path, out_dir: Path, timeout_s: int = 600, grace_s: int = 30) -> dict:
     """사진 한 장을 SVG로 바꾸게 하고 out_dir/result.json을 dict로 돌려준다. 실패는 {"ok": False, "error": ...}."""
-    if not cmd:
-        raise ValueError("cmd가 비어 있다")
+    _check_cmd(cmd)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     result_path = out_dir / "result.json"
@@ -59,10 +67,10 @@ def run_vectorizer(cmd: list[str], image: Path, out_dir: Path, timeout_s: int = 
 
 def render_svg(cmd: list[str], svg: Path, png: Path, size: int = 2048, timeout_s: int = 120) -> bool:
     """워커에게 SVG를 PNG로 그리게 한다. 종료 코드 0이고 PNG가 있을 때만 True."""
-    if not cmd:
-        raise ValueError("cmd가 비어 있다")
+    _check_cmd(cmd)
     png = Path(png)
     png.parent.mkdir(parents=True, exist_ok=True)
+    png.unlink(missing_ok=True)  # 워커가 0으로 끝나고 아무것도 안 써도 옛 그림이 성공으로 보이지 않게
     args = [*cmd, "--render", to_worker_path(svg, cmd), "--out", to_worker_path(png, cmd), "--size", str(size)]
     try:
         code = _run(args, timeout_s)

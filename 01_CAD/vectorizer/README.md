@@ -6,8 +6,8 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 |---|---|
 | `vectorize.py` | `--download`, `--image`, `--render` 세 모드 |
 | `easydict.py` | 모델 코드가 부르는 `EasyDict`를 대신하는 작은 모듈(아래 라이선스 절) |
-| `test_vectorize.py` | 시험 6개(순수 함수 5개와 `easydict.py` 1개) |
-| `requirements.txt` | 모델 카드(고정 개정)에 적힌 목록에서 easydict만 뺀 것 |
+| `test_vectorize.py` | 시험 7개(순수 함수 5개, `--size` 범위 1개, `easydict.py` 1개) |
+| `requirements.txt` | 모델 카드(고정 개정)에 적힌 목록에서 easydict를 빼고 그리기용 resvg-py를 더한 것 |
 | `.gitignore` | `.venv/`, `model/` |
 
 ## 고정 개정과 읽은 코드
@@ -44,7 +44,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 | baidu/Unlimited-SVG (모델 저장소) | MIT, Copyright (c) 2026 Baidu | 저장소의 `LICENSE` 글 |
 | 바탕 모델 deepseek-ai/DeepSeek-OCR | MIT | 2026-12-08에 공개 모델 페이지의 카드 메타데이터(`License: mit`)만 읽었다. 카드 글에는 그 밖의 설명이 없고, LICENSE 파일은 페이지에서 확인하지 못했다. Unlimited-SVG 카드도 메타데이터는 `License: mit`이고 개요에 "Built on DeepSeek-OCR."라고 적혀 있다 |
 | resvg-py 0.5.0 | MIT (Copyright 2024 baseplate-admin) | 설치된 패키지의 LICENSE 글 |
-| resvg-py가 묶은 그리기 엔진 resvg·usvg 0.48.1 | Apache-2.0 OR MIT | 패키지에 든 SBOM(구성 목록). tiny-skia 0.12.0은 BSD-3-Clause, fontdb 0.24.0은 MIT. SBOM의 74개 부품 가운데 GPL 계열 표기는 없었다 |
+| resvg-py가 묶은 그리기 엔진 resvg·usvg 0.48.1 | Apache-2.0 OR MIT | 패키지에 든 SBOM(구성 목록). tiny-skia 0.12.0은 BSD-3-Clause, fontdb 0.24.0은 MIT. SBOM의 부품은 74개(이름으로는 72개)이고 GPL 계열 표기는 없다. HTTP·TLS·소켓 클라이언트 이름(`reqwest`, `ureq`, `hyper`, `curl`, `isahc`, `attohttpc`, `rustls`, `native-tls`, `openssl`, `socket2`, `tokio`, `mio`)도 없다 |
 | torch 2.6.0, torchvision 0.21.0 | BSD-3-Clause, BSD | 설치된 패키지 메타데이터 |
 | transformers 4.46.3, accelerate 1.16.0, huggingface_hub 0.36.0, requests 2.34.2 | Apache 계열(Apache 2.0, Apache, Apache, Apache-2.0로 표기) | 설치된 패키지 메타데이터 |
 | tokenizers 0.20.3, safetensors 0.8.0 | Apache 계열 | 설치된 패키지의 분류 항목 |
@@ -119,7 +119,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 
 - 허용 목록(`ALLOWED_TAGS`, `ALLOWED_ATTRS`) 밖에 나온 것: 태그 `defs`(3개), `use`(42개). 속성 `xmlns`(3), `id`(25), `href`(42). `<style>`, `class`, 그라디언트, `clip-path`는 0개였다.
 - `<use>`가 가리키는 것: shaft는 `#arrow`, valve_body는 `#arrow`와 `#bolt-hole`(원, r=13), a2_br_grid는 `#dimension-arrow`, `#bolt-hole`(r=9), `#small-hole`(r=8). 화살촉만이 아니라 볼트 구멍 원도 `<use>`로 나온다. 벡터 잉크 가운데 `<use>`가 그린 몫은 1.7%, 2.0%, 3.9%였다.
-- 이 때문에 사용자가 "문서 안 참조만 풀기"로 정했다. 앱의 거르기가 `#이름`으로 같은 문서 안 허용 요소를 가리키는 `<use>`만 사본으로 바꿔 넣고 `<defs>`, `id`, `href`는 버린다. 이 도구에서 달라진 점은 `--render`다. `render_allowed`는 소문자로 바꾼 글에 `<image`, `<!doctype`, `<!entity`가 있으면 거부하고, `href`가 나오는 곳이 모두 따옴표로 싼 `#` 시작 값일 때만 통과시키며, 거부하면 끝 코드 4다. `<style>` 안의 `url(...)`·`@import`나 `fill="url(...)"` 같은 속성은 검사하지 않는다. resvg가 그런 참조를 가져오는지는 확인하지 못했다. 중첩된 `<use>`가 깊은 SVG는 그리기가 오래 걸릴 수 있어 부르는 쪽의 시간 제한에 기댄다.
+- 이 때문에 사용자가 "문서 안 참조만 풀기"로 정했다. 앱의 거르기가 `#이름`으로 같은 문서 안 허용 요소를 가리키는 `<use>`만 사본으로 바꿔 넣고 `<defs>`, `id`, `href`는 버린다. 견본 안의 `<use>`도 같은 규칙으로 푼다(기어의 이처럼 두 겹으로 부르는 경우). 푸는 중인 요소나 그 조상으로 돌아오는 `<use>`(순환)는 그 하나만 버리고 나머지는 푼다. 다 푼 요소 수·크기·깊이(깊이는 `2 × MAX_DEPTH`)의 상한은 사본을 뜨기 전에 셈으로 보고, 거른 결과의 크기도 다시 잰다. 이 도구에서 달라진 점은 `--render`다. `render_allowed`는 소문자로 바꾼 글에 `<image`, `<!doctype`, `<!entity`가 있으면 거부하고, `href`가 나오는 곳이 모두 따옴표로 싼 `#` 시작 값일 때만 통과시키며, 거부하면 끝 코드 4다. `<style>` 안의 `url(...)`·`@import`나 `fill="url(...)"` 같은 속성은 검사하지 않는다. resvg가 그런 참조를 가져오는지 돌려서 확인하지는 않았고, 가져올 수단이 될 부품이 SBOM에 없다. 중첩된 `<use>`가 깊은 SVG는 그리기가 오래 걸릴 수 있는데, `--render`는 깊이를 보지 않는 대신 자체 알람(110초)과 `--size` 상한(4096)으로 끝을 낸다.
 
 ## 그리기와 글꼴
 
@@ -149,19 +149,23 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
  "<WSL 저장소>/01_CAD/vectorizer/vectorize.py", "--model", "<WSL 홈>/cad-vectorizer/model"]
 ```
 
-환경은 `requirements.txt`로 만든다. 모델 카드의 목록에서 easydict만 뺐다(LGPL-3.0-only라서, 대신 이 폴더의 `easydict.py`를 쓴다). torch와 torchvision은 `--extra-index-url https://download.pytorch.org/whl/cu124`에서 받는다. 그리기 패키지 `resvg-py==0.5.0`은 `requirements.txt`에 넣지 않고 따로 설치했다. 스크립트를 `python <경로>/vectorize.py`로 부르면 이 폴더가 `sys.path` 맨 앞이라 `import easydict`가 로컬 파일로 풀린다.
+앱은 `vectorizer_cmd`의 첫 인자가 `wsl`/`wsl.exe`인데 `--exec`(또는 `-e`)가 없으면 부르지 않고 `ValueError`로 거부한다. 없으면 `wsl.exe`가 인자를 기본 셸에 넘겨 빈칸이나 셸 문자가 든 경로가 다시 풀리기 때문이다.
+
+환경은 `requirements.txt`로 만든다. 모델 카드의 목록에서 easydict를 뺐고(LGPL-3.0-only라서, 대신 이 폴더의 `easydict.py`를 쓴다), 카드 목록에 없는 그리기 패키지 `resvg-py==0.5.0`을 더했다. torch와 torchvision은 `--extra-index-url https://download.pytorch.org/whl/cu124`에서 받는다. 스크립트를 `python <경로>/vectorize.py`로 부르면 이 폴더가 `sys.path` 맨 앞이라 `import easydict`가 로컬 파일로 풀린다.
 
 ## 끝 코드와 출력 파일
 
 | 끝 코드 | 뜻 |
 |---|---|
 | 0 | 성공 |
-| 1 | `--image`에 `--model`·`--out`이 없음, `--render`에 `--out`이 없음, `--code-only`를 `--download` 없이 씀, 불러오기·생성·그리기·내려받기 중 예외 |
+| 1 | `--image`에 `--model`·`--out`이 없음, `--render`에 `--out`이 없음, `--size`가 1~4096 밖, `--code-only`를 `--download` 없이 씀, 불러오기·생성·그리기·내려받기 중 예외 |
 | 2 | 닫힌 SVG 없음(`--image`). argparse 자체의 오류(모드가 없거나 둘, `--timeout-s`를 읽지 못함 등)도 2로 끝난다 |
 | 3 | 시간 초과(`--image`, `os._exit(3)`) |
 | 4 | 그리기 거부(`--render`, `render_allowed`가 거짓) |
 
 2가 두 뜻을 가지므로 앱은 끝 코드가 아니라 `result.json`으로 결과를 판단한다.
+
+Linux에서는 두 모드에 `SIGALRM` 알람을 기본 동작(프로세스 종료)으로 건다. `--image`는 `--timeout-s` + 15초(타이머 스레드가 못 돌 때의 뒷받침이고, 앱 쪽 여유 30초보다 짧다), `--render`는 110초(앱 쪽 그리기 제한 120초보다 짧다)다. 알람으로 끝나면 끝 코드 표에 없는 신호 종료다(WSL 안 bash에서는 142, Windows에서 본 `wsl.exe`의 끝 코드는 14). 알람이 끊은 `--image`는 `result.json`을 남기지 못할 수 있고, 앱은 그것을 "result.json이 없다"로 받는다.
 
 `--image`가 `OUT_DIR`에 남기는 것:
 

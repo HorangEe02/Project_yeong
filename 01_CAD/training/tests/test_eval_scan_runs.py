@@ -183,6 +183,24 @@ def test_vector_is_tied_to_the_clean_recipe_it_came_from(tmp_path, monkeypatch):
     assert main(["--step", "score", "--recipe", "gray", *common]) != 0
     assert main(["--step", "vectorize", "--recipe", "gray", *common]) != 0
     assert main(["--step", "vectorize", "--recipe", "gray", "--overwrite", *common]) == 0
+    assert main(["--step", "score", "--recipe", "gray", *common]) != 0       # 정리본의 OCR도 옛 그림을 읽은 것이다
+    assert main(["--step", "ocr", "--overwrite", *common]) == 0
+    assert main(["--step", "score", "--recipe", "gray", *common]) == 0
+
+
+def test_ocr_is_tied_to_the_image_it_read(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch)
+    for step in ("build", "clean", "ocr", "vectorize"):
+        assert main(["--step", step, "--recipe", "gray", *common]) == 0
+    photo = scan_runs._photo_path(out, "mild", "adapter_00000")
+    Image.new("RGB", (300, 200), "white").save(photo)                                    # 사진이 달라졌다
+    assert main(["--step", "score", "--recipe", "gray", *common]) != 0 and not list(runs.glob("*.json"))
+    assert main(["--step", "ocr", "--recipe", "gray", "--overwrite", *common]) == 0
+    ocr = scan_runs._ocr_json(out, "clean-gray", "mild", "adapter_00000")
+    old = json.loads(ocr.read_text(encoding="utf-8")); old.pop("image_sha256")
+    ocr.write_text(json.dumps(old), encoding="utf-8")                                    # 필드가 없는 옛 파일
+    assert main(["--step", "score", "--recipe", "gray", *common]) != 0 and not list(runs.glob("*.json"))
+    assert main(["--step", "ocr", "--recipe", "gray", "--overwrite", *common]) == 0
     assert main(["--step", "score", "--recipe", "gray", *common]) == 0
 
 

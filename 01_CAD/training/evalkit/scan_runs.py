@@ -270,12 +270,18 @@ def _ocr_into(out: Path, cond: str, level: str, i: str, src: Path, redo: bool) -
         return
     t0 = time.perf_counter()
     text = _ocr_text(src)
-    _write_json(dest, {"full_text": text, "seconds": round(time.perf_counter() - t0, 3)})
+    _write_json(dest, {"full_text": text, "image_sha256": _sha256(src), "seconds": round(time.perf_counter() - t0, 3)})
     print(f"ocr {cond} {level}/{i}", flush=True)
 
 
-def _got_tokens(out: Path, cond: str, level: str, i: str) -> Counter:
-    return number_tokens(_read_json(_ocr_json(out, cond, level, i), "ocr")["full_text"])
+def _got_tokens(out: Path, cond: str, level: str, i: str, image: Path) -> Counter:
+    """OCR이 지금 그 자리의 image를 읽은 것일 때만 토큰을 돌려준다(그림만 다시 만들고 OCR을 빼먹으면 멈춘다)."""
+    path = _ocr_json(out, cond, level, i)
+    got = _read_json(path, "ocr")
+    if got.get("image_sha256") != _sha256(image):
+        redo = "vectorize --overwrite" if cond == "vector" else "ocr --overwrite"
+        raise ScanRunError(f"{path}: OCR 결과가 지금의 {image.name}을(를) 읽은 것이 아니다. 다시 돌린다: --step {redo}")
+    return number_tokens(got["full_text"])
 
 
 def _step_ocr(args) -> None:
@@ -303,7 +309,8 @@ def _step_recipe(args) -> None:
         print(f"recipe: {path} 이(가) 이미 있어 건너뛴다")
         return
     gt = {r.source_id: Counter(_read_json(out / "gt" / f"{r.source_id}.json", "build")["tokens"]) for r in rows}
-    m1 = {r: float(np.mean([score_tokens(gt[row.source_id], _got_tokens(out, f"clean-{r}", lv, row.source_id))["m1"]
+    m1 = {r: float(np.mean([score_tokens(gt[row.source_id], _got_tokens(
+        out, f"clean-{r}", lv, row.source_id, _need(_clean_png(out, r, lv, row.source_id), "clean")))["m1"]
                             for lv in levels for row in rows])) for r in RECIPES}
     recipe = choose_recipe(m1["gray"], m1["binary"])
     _write_json(path, {"recipe": recipe, "m1_gray": m1["gray"], "m1_binary": m1["binary"], "n": len(levels) * len(rows)})
@@ -313,7 +320,6 @@ def _step_recipe(args) -> None:
 # ---------------------------------------------------------------- vectorize
 
 def _render(cmd: list[str], svg: Path, png: Path) -> bool:
-    png.unlink(missing_ok=True)  # render_svg는 옛 그림을 지우지 않으므로, 지난 파일이 성공으로 보이지 않게 먼저 지운다
     return render_svg(cmd, svg, png, size=MODEL_SIZE)
 
 
@@ -407,7 +413,7 @@ def _score_clean(out: Path, spec: dict, recipe: str, level: str, i: str, truth) 
     meta = _read_json(_clean_json(out, recipe, level, i), "clean")
     auto, true = meta["corners"], spec["corners"][level][i]
     recall, precision = _gt_line_scores(_gray(_need(_clean_png(out, recipe, level, i), "clean")), full, lines, auto, true)
-    return {**score_tokens(tokens, _got_tokens(out, f"clean-{recipe}", level, i)),
+    return {**score_tokens(tokens, _got_tokens(out, f"clean-{recipe}", level, i, _clean_png(out, recipe, level, i))),
             "line_recall": recall, "line_precision": precision,
             "corner_err": max(float(np.hypot(a[0] - t[0], a[1] - t[1])) for a, t in zip(auto, true)),
             "blur": float(meta["quality"]["blur"])}
@@ -423,7 +429,7 @@ def _score_vector(out: Path, spec: dict, recipe: str, level: str, i: str, truth)
         got = number_tokens(" ".join(texts))
     else:  # SVG에 <text>가 없을 때만 그린 그림을 OCR한다
         _ocr_into(out, "vector", level, i, _need(vdir / "vector.png", "vectorize"), redo=False)
-        got = _got_tokens(out, "vector", level, i)
+        got = _got_tokens(out, "vector", level, i, vdir / "vector.png")
     meta = _read_json(_clean_json(out, recipe, level, i), "clean")
     auto, true = meta["corners"], spec["corners"][level][i]
     with Image.open(_clean_png(out, recipe, level, i)) as im:
@@ -490,7 +496,7 @@ def _step_score(args) -> None:
         photo, clean, vector = [], [], []
         for row in rows:
             i, truth = row.source_id, _truth(out, root, row)
-            photo.append(score_tokens(truth[0], _got_tokens(out, "photo", lv, i)))
+            photo.append(score_tokens(truth[0], _got_tokens(out, "photo", lv, i, _need(_photo_path(out, lv, i), "build"))))
             clean.append(_score_clean(out, spec, recipe, lv, i, truth))
             if all(finished):
                 vector.append(_score_vector(out, spec, recipe, lv, i, truth))

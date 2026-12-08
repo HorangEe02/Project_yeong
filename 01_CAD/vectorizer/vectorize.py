@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -19,6 +20,8 @@ MODEL_ID = "baidu/Unlimited-SVG"
 REVISION = "b639846504cd82058351bd2db65da17c4a848b6c"
 FALLBACK_FONT = "DejaVu Sans"  # 작업자 환경(WSL Ubuntu)에 깔려 있는 글꼴
 CODE_PATTERNS = ["*.py", "*.json", "*.md", "LICENSE*"]
+MAX_RENDER_SIZE = 4096
+RENDER_ALARM_S = 110  # 앱 쪽 render_svg의 기본 제한(120초)보다 조금 작게
 # 카드의 정규식 그대로. 닫는 태그가 없으면 잘린 출력이라 None이다.
 _SVG_RE = re.compile(r"<svg\b.*?</svg>", re.DOTALL)
 
@@ -32,7 +35,7 @@ def extract_svg(raw: str) -> str | None:
 
 
 def render_allowed(svg: str) -> bool:
-    # shortcut: use가 겹겹이 든 SVG는 그리기가 오래 걸릴 수 있다. 부르는 쪽 시간 제한에 기댄다. 앱이 거르기 전 SVG를 그리게 되면 깊이 검사를 더한다.
+    # shortcut: use가 겹겹이 든 SVG도 깊이를 보지 않고 그린다. --render의 자체 알람(RENDER_ALARM_S)과 --size 상한으로 끝을 낸다. 앱이 거르기 전 SVG를 그리게 되면 깊이 검사를 더한다.
     # 바깥 파일·주소를 끌어오는 길(이미지, DTD, 엔티티)은 막고, href는 같은 문서 안(#) 참조만 허용한다.
     low = svg.lower()
     if any(t in low for t in ("<image", "<!doctype", "<!entity")):
@@ -141,6 +144,10 @@ def _image_mode(args) -> int:
     timer = threading.Timer(args.timeout_s, on_timeout)
     timer.daemon = True
     timer.start()
+    if hasattr(signal, "SIGALRM"):
+        # 주 스레드가 GIL을 쥔 C 코드에 멈춰 타이머가 못 돌 때의 뒷받침(기본 동작: 프로세스 종료).
+        # 15초는 앱 쪽 여유 grace_s(30초)보다 작아야 앱이 기다림을 끝내기 전에 워커가 먼저 죽는다.
+        signal.alarm(args.timeout_s + 15)
     try:
         return _run_model(Path(args.image), out_dir, args.model)
     except Exception as e:
@@ -149,15 +156,21 @@ def _image_mode(args) -> int:
         raise
     finally:
         timer.cancel()
+        if hasattr(signal, "SIGALRM"):
+            signal.alarm(0)
 
 
 def _render_mode(args) -> int:
     if not args.out:
         raise SystemExit("--render에는 --out이 필요하다")
+    if not 1 <= args.size <= MAX_RENDER_SIZE:
+        raise SystemExit(f"--size는 1~{MAX_RENDER_SIZE}이어야 한다")
     svg = Path(args.render).read_text(encoding="utf-8")
     if not render_allowed(svg):
         print("바깥 참조가 있는 SVG라 그리지 않는다", file=sys.stderr)
         return 4
+    if hasattr(signal, "SIGALRM"):
+        signal.alarm(RENDER_ALARM_S)  # 기본 동작(프로세스 종료). 그리기가 GIL을 쥔 C 코드라 다른 방법으로는 못 끊는다
     _render(svg, Path(args.out), args.size)
     return 0
 
