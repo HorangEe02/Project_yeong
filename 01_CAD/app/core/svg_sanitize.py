@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import xml.etree.ElementTree as ET
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -18,6 +19,9 @@ SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
 USE_NOT_COPIED = {"x", "y", "width", "height", "href", XLINK_HREF}
 TEXT_TAGS = {"text", "tspan"}
+PAINT_ATTRS = {"fill", "stroke"}  # 버리면 기본값(검은 칠)이 되므로 none으로 바꾼다
+# SVG 숫자 꼴만 받는다. float()는 "1_0"을, \d는 다른 문자의 숫자를 받는다
+_NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
 class SvgRejected(ValueError):
@@ -32,70 +36,138 @@ def _name(el) -> str | None:
     return local if ns in ("", "{" + SVG_NS) else None
 
 
-def _without_use(el):
-    """use 자손을 모두 뺀 사본(중첩 참조는 풀지 않는다). 깊이는 MAX_DEPTH 안이다."""
-    def strip(src):
-        dup = ET.Element(src.tag, dict(src.attrib))
-        dup.text, dup.tail = src.text, src.tail
-        dup.extend(strip(child) for child in src if _name(child) != "use")
-        return dup
-    return strip(el)
+def _size(el) -> int:
+    return len(el.tag) + len(el.text or "") + len(el.tail or "") + sum(len(k) + len(v) for k, v in el.attrib.items())
 
 
-def _measure(el, stats: dict) -> tuple[int, int]:
-    """use 자손을 뺀 하위 나무의 (요소 수, 글 길이). 모든 요소를 한 번씩만 걷는다."""
-    count, size = 1, len(el.tag) + len(el.text or "") + len(el.tail or "") + sum(
-        len(k) + len(v) for k, v in el.attrib.items())
-    for child in el:
-        c, s = _measure(child, stats)  # use 안의 요소도 견본이 될 수 있어 재되, 바깥 합계에는 넣지 않는다
-        if _name(child) != "use":
-            count, size = count + c, size + s
-    stats[id(el)] = (count, size)
-    return count, size
+def _link(use, targets: dict):
+    """풀 수 있는 use면 (가리키는 요소, translate 글 또는 None), 아니면 None."""
+    ref = use.get("href") or use.get(XLINK_HREF) or ""
+    target = targets.get(ref[1:]) if ref.startswith("#") else None
+    if target is None:
+        return None
+    if use.get("x") is None and use.get("y") is None:
+        return target, None
+    x, y = use.get("x", "0"), use.get("y", "0")
+    if not all(_NUMBER.fullmatch(v) and math.isfinite(float(v)) for v in (x, y)):
+        return None
+    return target, f"translate({x},{y})"
+
+
+def _use_as_g(use, shift):
+    g = ET.Element("g", {k: v for k, v in use.attrib.items() if k not in USE_NOT_COPIED})
+    if shift:
+        g.set("transform", f'{g.get("transform")} {shift}' if g.get("transform") else shift)
+    g.tail = use.tail
+    return g
+
+
+def _expand_stats(starts, targets: dict, parents: dict) -> tuple[dict, set]:
+    """견본마다 중첩 use까지 다 푼 (요소 수, 글 길이, 깊이)를 한 번씩 반복문으로 잰다.
+    걷는 중인 요소나 그 조상을 가리키는 use(순환)는 버릴 것으로 적어, 재는 값과 뜨는 사본이 같은 나무가 되게 한다."""
+    stats: dict = {}
+    dropped: set = set()
+    blocked: set = set()  # 걷는 길 위의 요소와 그 조상들. 이것을 가리키면 다시 길 위로 돌아온다
+
+    def enter(el, via_link: bool) -> list:
+        added, node = [], el
+        while node is not None and id(node) not in blocked:
+            blocked.add(id(node))
+            added.append(id(node))
+            node = parents.get(id(node)) if via_link else None
+        return added
+
+    for start in starts:
+        if id(start) in stats:
+            continue
+        stack = [(start, iter(start), enter(start, True))]
+        while stack:
+            el, children, _ = stack[-1]
+            for child in children:
+                nxt = child
+                if _name(child) == "use":
+                    link = _link(child, targets)
+                    if link is None:
+                        continue
+                    nxt = link[0]
+                    if id(nxt) in blocked:
+                        dropped.add(id(child))
+                        continue
+                if id(nxt) not in stats:
+                    stack.append((nxt, iter(nxt), enter(nxt, nxt is not child)))
+                    break
+            else:
+                blocked.difference_update(stack.pop()[2])
+                count, size, depth = 1, _size(el), 1
+                for child in el:
+                    if _name(child) != "use":
+                        c, s, d = stats[id(child)]
+                    else:
+                        link = _link(child, targets)
+                        if link is None or id(child) in dropped:
+                            continue
+                        c, s, d = stats[id(link[0])]
+                        c, s, d = c + 1, s + _size(child), d + 1  # use 자리에 들어가는 <g>
+                    count, size, depth = count + c, size + s, max(depth, d + 1)
+                # 여기서 잰 요소는 모두 결과에 한 번 이상 들어가므로 넘으면 바로 거부한다(두 배씩 겹친 사슬도 일찍 멈춘다)
+                if count > MAX_ELEMENTS or size > MAX_BYTES:
+                    raise SvgRejected("too big after use expansion")
+                if depth > 2 * MAX_DEPTH:
+                    raise SvgRejected("nested too deeply")
+                stats[id(el)] = (count, size, depth)
+    return stats, dropped
+
+
+def _expanded_copy(el, targets: dict, dropped: set):
+    """el의 사본. 안쪽 use도 같은 규칙으로 <g>로 풀고, 순환인 use와 풀 수 없는 use는 뺀다. 깊이는 2 × MAX_DEPTH 안이다."""
+    def dup(src):
+        out = ET.Element(src.tag, dict(src.attrib))
+        out.text, out.tail = src.text, src.tail
+        for child in src:
+            if _name(child) != "use":
+                out.append(dup(child))
+                continue
+            link = _link(child, targets)
+            if link is not None and id(child) not in dropped:
+                g = _use_as_g(child, link[1])
+                g.append(dup(link[0]))
+                out.append(g)
+        return out
+    return dup(el)
 
 
 def _inline_uses(root, n_read: int, n_bytes: int) -> None:
-    """문서 안 참조(<use href="#id">)를 id가 가리키는 요소의 사본이 든 <g>로 바꾼다."""
-    targets = {}
-    for el in root.iter():
+    """문서 안 참조(<use href="#id">)를 id가 가리키는 요소의 사본이 든 <g>로 바꾼다. 견본 안의 use도 푼다."""
+    targets, parents = {}, {}
+    for el in root.iter():  # use 하위 나무 안의 요소도 견본이 될 수 있다
         ident = el.get("id")
         if ident and ident not in targets and _name(el) in ALLOWED_TAGS - {"svg"}:
             targets[ident] = el
-    stats: dict = {}
-    _measure(root, stats)
-    plan, total, grown = [], n_read, n_bytes
-    for parent in root.iter():
-        for i, use in enumerate(parent):
-            if _name(use) != "use":
-                continue
-            ref = use.get("href") or use.get(XLINK_HREF) or ""
-            target = targets.get(ref[1:]) if ref.startswith("#") else None
-            if target is None:
-                continue
-            shift = None
-            if use.get("x") is not None or use.get("y") is not None:
-                x, y = use.get("x", "0"), use.get("y", "0")
-                try:
-                    if not (math.isfinite(float(x)) and math.isfinite(float(y))):
-                        continue
-                except ValueError:
-                    continue
-                shift = f"translate({x},{y})"
-            count, size = stats[id(target)]
-            total, grown = total + count, grown + size
-            if total > MAX_ELEMENTS:
-                raise SvgRejected(f"too many elements after use expansion: {total}")
-            if grown > MAX_BYTES:
-                raise SvgRejected(f"too big after use expansion: {grown} bytes")
-            plan.append((parent, i, use, target, shift))
+        parents.update((id(child), el) for child in el)
+    plan, stack = [], [(root, 1)]
+    while stack:  # 문서에 놓인 use를 찾는다. use의 하위 나무는 어차피 결과에 남지 않아 들어가지 않는다
+        parent, depth = stack.pop()
+        for i, child in enumerate(parent):
+            if _name(child) != "use":
+                stack.append((child, depth + 1))
+            elif (link := _link(child, targets)) is not None:
+                plan.append((parent, i, child, link, depth + 1))
+    stats, dropped = _expand_stats([link[0] for *_, link, _ in plan], targets, parents)
+    total, grown = n_read, n_bytes
+    for *_, link, depth in plan:
+        count, size, sub = stats[id(link[0])]
+        total, grown = total + count, grown + size
+        if total > MAX_ELEMENTS:
+            raise SvgRejected(f"too many elements after use expansion: {total}")
+        if grown > MAX_BYTES:
+            raise SvgRejected(f"too big after use expansion: {grown} bytes")
+        if depth + sub > 2 * MAX_DEPTH:
+            raise SvgRejected("nested too deeply")
     # 사본은 상한을 다 본 뒤에, 아무것도 바꾸기 전의 나무에서 뜬다
-    plan = [(p, i, u, _without_use(t), s) for p, i, u, t, s in plan]
-    for parent, i, use, dup, shift in plan:
-        g = ET.Element("g", {k: v for k, v in use.attrib.items() if k not in USE_NOT_COPIED})
-        if shift:
-            g.set("transform", f'{g.get("transform")} {shift}' if g.get("transform") else shift)
+    copies = [_expanded_copy(link[0], targets, dropped) for *_, link, _ in plan]
+    for (parent, i, use, link, _), dup in zip(plan, copies):
+        g = _use_as_g(use, link[1])
         g.append(dup)
-        g.tail = use.tail
         parent[i] = g
 
 
@@ -129,8 +201,9 @@ def _clean(el):
     for decl in attrs.pop("style", "").split(";"):
         key, sep, value = decl.partition(":")
         if sep and key.strip() in ALLOWED_ATTRS:
-            attrs.setdefault(key.strip(), value.strip())
-    out = ET.Element(name, {k: v for k, v in attrs.items() if k in ALLOWED_ATTRS and _safe_value(v)})
+            attrs[key.strip()] = value.strip()  # CSS처럼 style이 속성을 이기고, 뒤의 선언이 앞을 이긴다
+    out = ET.Element(name, {k: v if _safe_value(v) else "none" for k, v in attrs.items()
+                            if k in ALLOWED_ATTRS and (k in PAINT_ATTRS or _safe_value(v))})
     in_text = name in TEXT_TAGS
     if in_text:
         out.text = el.text
@@ -168,4 +241,7 @@ def sanitize_svg(text: str) -> str:
     _inline_uses(root, n_read, n_bytes)
     out = _clean(root)
     out.set("xmlns", SVG_NS)
-    return ET.tostring(out, encoding="unicode")
+    text = ET.tostring(out, encoding="unicode")
+    if len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:  # 위의 어림은 읽은 글자 수라 이스케이프로 늘어난 몫을 모른다
+        raise SvgRejected("too big after sanitizing")
+    return text

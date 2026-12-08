@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -75,15 +76,88 @@ def test_inlines_xlink_href_and_keeps_the_target_outside_defs():
 
 
 @pytest.mark.parametrize("body", ['<use href="http://x/a.svg#arrow"/>', '<use href="#nope"/>', '<use href="#arrow" x="abc"/>',
-                                  '<symbol id="s"><path d="M2 2"/></symbol><use href="#s"/>'])
+                                  '<symbol id="s"><path d="M2 2"/></symbol><use href="#s"/>', '<use href="#arrow" x="1_0"/>',
+                                  '<use href="#arrow" x="inf"/>', '<use href="#arrow" y="nan"/>', '<use href="#arrow" x="1e999"/>',
+                                  '<use href="#arrow" x="１"/>'])
 def test_drops_use_it_cannot_inline(body):
     out = sanitize_svg(wrap('<defs><path id="arrow" d="M1 1"/></defs>' + body + '<path d="M0 0"/>'))
     assert tags(out) == ["svg", "path"] and 'd="M0 0"' in out
 
 
-def test_use_inside_a_target_is_not_expanded():
+def test_self_reference_inside_a_target_is_dropped():
     out = sanitize_svg(wrap('<defs><g id="a"><path d="M1 1"/><use href="#a"/></g></defs><use href="#a"/>'))
     assert tags(out) == ["svg", "g", "g", "path"]
+
+
+def test_nested_use_is_expanded_like_a_gear():
+    tooth = '<path id="tooth" d="M0 0L4 9L8 0Z"/>'
+    quadrant = '<g id="quadrant">' + "".join(f'<use href="#tooth" transform="rotate({a})" x="1" y="-2"/>' for a in (0, 30, 60)) + "</g>"
+    body = "".join(f'<use href="#quadrant" transform="rotate({a} 50 50)"/>' for a in (0, 90, 180, 270))
+    out = sanitize_svg(wrap(f"<defs>{tooth}{quadrant}</defs>{body}"))
+    root = ET.fromstring(out)
+    assert [p.get("d") for p in root.findall(".//{*}path")] == ["M0 0L4 9L8 0Z"] * 12
+    assert root[1].get("transform") == "rotate(90 50 50)" and root[1][0][1].get("transform") == "rotate(30) translate(1,-2)"
+    assert not any(s in out for s in ("use", "defs", "id=", "href"))
+
+
+def test_reference_cycle_is_cut_and_the_rest_expanded():
+    out = sanitize_svg(wrap('<defs><g id="a"><path d="M1 1"/><use href="#b"/></g><g id="b"><path d="M2 2"/><use href="#a"/></g></defs>'
+                            '<use href="#a"/>'))
+    assert sorted(p.get("d") for p in ET.fromstring(out).findall(".//{*}path")) == ["M1 1", "M2 2"] and "use" not in out
+    # 견본 x가 자기를 품은 조상 p를 부른다: p를 풀면 x로 다시 들어가므로 그 use는 버린다
+    out = sanitize_svg(wrap('<g id="p"><g id="x"><path d="M2 2"/><use href="#p"/></g></g><use href="#x"/>'))
+    assert tags(out)[-3:] == ["g", "g", "path"] and "use" not in out
+
+
+def doubling(levels):
+    """a0이 a1을 두 번, a1이 a2를 두 번 … 부르는 사슬. 다 풀면 2**levels개."""
+    defs = "".join(f'<g id="a{n}"><use href="#a{n + 1}"/><use href="#a{n + 1}"/></g>' for n in range(levels))
+    return wrap(f'<defs>{defs}<path id="a{levels}" d="M0 0"/></defs><use href="#a0"/>')
+
+
+def test_doubling_chain_is_rejected_before_any_copy(copies):
+    t0 = time.perf_counter()
+    with pytest.raises(SvgRejected):
+        sanitize_svg(doubling(30))
+    assert copies == [] and time.perf_counter() - t0 < 2
+
+
+def test_long_reference_chain_is_rejected_not_a_recursion_error(copies):
+    chain = "".join(f'<g id="c{n}"><use href="#c{n + 1}"/></g>' for n in range(3000))
+    with pytest.raises(SvgRejected, match="nested too deeply"):
+        sanitize_svg(wrap(f'<defs>{chain}<path id="c3000" d="M0 0"/></defs><use href="#c0"/>'))
+    assert copies == []
+
+
+def test_expanded_depth_at_the_cap_is_accepted_and_one_deeper_is_rejected():
+    n = svg_sanitize.MAX_DEPTH - 2  # 입력에서 s 안의 use가 깊이 n + 2 = MAX_DEPTH로 가장 깊다
+
+    def doc(d):  # 깊이 d의 use가 s를, s 안 상대 깊이 n + 1의 use가 깊이 n짜리 t를 부른다: 다 푼 깊이 = d + 2n + 1
+        s = '<g id="s">' + "<g>" * (n - 1) + '<use href="#t"/>' + "</g>" * (n - 1) + "</g>"
+        t = '<g id="t">' + "<g>" * (n - 1) + "</g>" * (n - 1) + "</g>"
+        return wrap(s + t + "<g>" * (d - 2) + '<use href="#s"/>' + "</g>" * (d - 2))
+    sanitize_svg(doc(3))  # 3 + 196 + 1 = 200 = 2 × MAX_DEPTH
+    with pytest.raises(SvgRejected, match="nested too deeply"):
+        sanitize_svg(doc(4))
+
+
+@pytest.mark.parametrize("value", ["URL(#g)", "u\\rl(#g)", "a\\b"])
+def test_unsafe_paint_becomes_none_and_other_attributes_are_dropped(value):
+    el = ET.fromstring(sanitize_svg(wrap(f'<path d="M0 0" fill="{value}" stroke="{value}" font-family="{value}"/>')))[0]
+    assert (el.get("fill"), el.get("stroke"), el.get("font-family")) == ("none", "none", None)
+
+
+def test_style_wins_over_the_attribute_and_the_last_declaration_wins():
+    el = ET.fromstring(sanitize_svg(wrap('<path d="M0 0" fill="black" stroke="#000" style="fill:red; fill:none"/>')))[0]
+    assert (el.get("fill"), el.get("stroke")) == ("none", "#000")
+
+
+def test_output_over_the_byte_cap_is_rejected(monkeypatch):
+    monkeypatch.setattr(svg_sanitize, "MAX_BYTES", 1000)
+    text = wrap("<text font-family='" + '"' * 300 + "'>x</text>")  # "가 &quot;로 늘어난다
+    assert len(text.encode("utf-8")) < 1000
+    with pytest.raises(SvgRejected):
+        sanitize_svg(text)
 
 
 def test_rejects_use_expansion_over_the_cap(monkeypatch):
@@ -133,10 +207,10 @@ def test_rejects_use_expansion_over_the_byte_cap(monkeypatch):
 
 @pytest.fixture
 def copies(monkeypatch):
-    """_without_use(사본 뜨기) 호출 수를 센다."""
+    """_expanded_copy(사본 뜨기) 호출 수를 센다."""
     calls = []
-    real = svg_sanitize._without_use
-    monkeypatch.setattr(svg_sanitize, "_without_use", lambda el: calls.append(el) or real(el))
+    real = svg_sanitize._expanded_copy
+    monkeypatch.setattr(svg_sanitize, "_expanded_copy", lambda el, *a: calls.append(el) or real(el, *a))
     return calls
 
 
