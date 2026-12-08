@@ -116,6 +116,15 @@ def test_too_many_pixels_rejected(tmp_path, monkeypatch):
         load_photo(p)
 
 
+@pytest.mark.parametrize("limit", [30_000, 70_000])  # 80,000화소 그림: 한도의 2배 넘음 / 1~2배 사이
+def test_pillow_bomb_check_ends_as_value_error(tmp_path, monkeypatch, limit):
+    p = tmp_path / "bomb.jpg"
+    Image.new("RGB", (400, 200)).save(p)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", limit)  # scan_cleanup.MAX_PIXELS는 그대로
+    with pytest.raises(ValueError):
+        load_photo(p)
+
+
 def test_not_an_image_rejected(tmp_path):
     p = tmp_path / "x.jpg"
     p.write_bytes(b"not an image")
