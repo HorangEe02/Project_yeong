@@ -142,7 +142,8 @@ def clean_photo(
 
     div = _flatten_light(flat)
     if recipe == "gray":
-        lo = float(np.percentile(div, 0.5))
+        # 검은 점은 잉크의 가장 짙은 쪽(0.1 백분위)이다. 0.5는 잉크의 밝은 가장자리에 걸려 흐린 도면의 획을 뭉갰다(val, RESULTS.md)
+        lo = float(np.percentile(div, 0.1))
         out = np.clip((div - lo) / max(255 - lo, 1) * 255, 0, 255).astype(np.uint8)
     else:
         window = max(3, (long_side // 80) | 1)
