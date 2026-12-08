@@ -1,0 +1,144 @@
+import json
+import sys
+from collections import Counter
+
+import pytest
+
+from evalkit import scan_runs
+from evalkit.runs import load_run
+from evalkit.scan_runs import choose_recipe, main, score_tokens, time_plan, verdict
+from evalkit.scanbench import gt_tokens
+from tests.eval_fixtures import make_synth_index
+
+GOOD = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><text x="9" y="9">SYN-ADA-00000</text>'
+        '<path d="M0 0L10 10" stroke="#000"/></svg>')
+
+_FAKE_WORKER = """
+import json, sys
+from pathlib import Path
+from PIL import Image
+SVG, EXIT_CODE = {svg!r}, {code}
+a = sys.argv[1:]
+if "--image" in a:
+    out = Path(a[a.index("--out") + 1])
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "vector.raw.svg").write_text(SVG, encoding="utf-8")
+    (out / "result.json").write_text(json.dumps({{"ok": EXIT_CODE == 0, "closed": EXIT_CODE == 0,
+                                                 "error": None if EXIT_CODE == 0 else "no closed svg"}}))
+    sys.exit(EXIT_CODE)
+if "--render" in a:
+    size = int(a[a.index("--size") + 1])
+    Image.new("RGB", (size, size), "white").save(a[a.index("--out") + 1])
+"""
+
+
+def setup(tmp_path, monkeypatch, split="test", svg=GOOD, exit_code=0):
+    root = tmp_path / "root"
+    index = make_synth_index(root, [("adapter", split)], px_long_side=2000)
+    monkeypatch.setenv("CAD_DATA_ROOT", str(root))
+    answer = " ".join(gt_tokens(root / index.rows[0].dxf_path).elements())
+    monkeypatch.setattr(scan_runs, "_ocr_text", lambda path: answer)
+    fake = tmp_path / "fake_worker.py"
+    fake.write_text(_FAKE_WORKER.format(svg=svg, code=exit_code), encoding="utf-8")
+    out, runs = tmp_path / "out", tmp_path / "runs"
+    common = ["--per-family", "1", "--levels", "mild", "--worker-cmd", json.dumps([sys.executable, str(fake)]),
+              "--out", str(out), "--runs-dir", str(runs)]
+    if split == "val":
+        common += ["--split", "val"]
+    return out, runs, common
+
+
+def test_time_plan():
+    assert time_plan(10, 60) == 3            # 117 × 80초 = 2.6시간
+    assert time_plan(30, 120) == 2           # 3장 5.9시간, 2장 3.9시간
+    assert time_plan(40, 200) is None        # 2장도 6.1시간
+
+
+def test_choose_recipe():
+    assert choose_recipe(0.800, 0.809) == "gray" and choose_recipe(0.80, 0.82) == "binary" and choose_recipe(0.82, 0.80) == "gray"
+
+
+def test_score_tokens():
+    assert score_tokens(Counter({"100": 2, "R3": 1}), Counter({"100": 1, "26": 1})) == {"m1": pytest.approx(1 / 3), "m2": 0.5}
+    assert score_tokens(Counter({"100": 1}), Counter()) == {"m1": 0.0, "m2": 0.0}
+
+
+def base():      # 모든 규칙을 넘는 수치
+    lv = lambda p, c, v, m2, lr, lp: {"photo": {"m1": p}, "clean": {"m1": c},
+                                      "vector": {"m1": v, "m2": m2, "line_recall": lr, "line_precision": lp}}
+    return {"mild": lv(0.90, 0.95, 0.94, 0.01, 0.95, 0.97), "medium": lv(0.70, 0.90, 0.89, 0.02, 0.90, 0.95),
+            "strong": lv(0.30, 0.60, 0.20, 0.30, 0.40, 0.50)}
+
+
+def test_verdict_all_pass_and_strong_is_report_only():
+    v = verdict(base())
+    assert v["C1"]["pass"] and v["V1"]["pass"] and v["V2"]["pass"] and v["V3"]["pass"] and v["vector_selectable"] is True
+
+
+def test_verdict_c1_needs_every_level():
+    m = base(); m["strong"]["clean"]["m1"] = 0.29
+    v = verdict(m); assert v["C1"]["pass"] is False and v["C1"]["levels"] == {"mild": True, "medium": True, "strong": False}
+
+
+@pytest.mark.parametrize("path,value,rule", [
+    (("medium", "vector", "m2"), 0.021, "V1"), (("mild", "vector", "m1"), 0.929, "V2"),
+    (("medium", "vector", "line_precision"), 0.949, "V3"), (("mild", "vector", "line_recall"), 0.899, "V3")])
+def test_verdict_boundaries(path, value, rule):
+    m = base(); m[path[0]][path[1]][path[2]] = value
+    v = verdict(m); assert v[rule]["pass"] is False and v["vector_selectable"] is False
+
+
+def test_verdict_without_vector():
+    m = base(); [m[lv].pop("vector") for lv in m]
+    v = verdict(m); assert v["C1"]["pass"] is True and v["V1"] is None and v["vector_selectable"] is False
+
+
+def test_pipeline_end_to_end_with_fakes(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch)
+    for step in ("build", "clean", "ocr", "vectorize", "score", "look"):
+        assert main(["--step", step, "--recipe", "gray", *common]) == 0
+    assert {p.stem for p in runs.glob("*.json")} == {"photo__scanbench-mild", "clean-gray__scanbench-mild", "unlimited-svg__scanbench-mild"}
+    photo = load_run(runs / "photo__scanbench-mild.json")
+    assert photo.summary["m1"][0] == 1.0 and photo.source == "scanbench-mild" and photo.task == "scan" and photo.ids == ["adapter_00000"]
+    vec = load_run(runs / "unlimited-svg__scanbench-mild.json")
+    assert 0 < vec.summary["m1"][0] < 1 and vec.summary["m2"][0] == 0.0 and vec.config["failed"] == 0 and vec.per_item["ok"] == [1.0]
+    assert (out / "look" / "mild" / "adapter_00000.jpg").exists()
+
+
+def test_recipe_is_chosen_on_the_val_set(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch, split="val")
+    for step in ("build", "clean", "ocr", "recipe"):
+        assert main(["--step", step, *common]) == 0
+    assert json.loads((out / "recipe.json").read_text(encoding="utf-8"))["recipe"] == "gray"      # 가짜 OCR이라 두 조합이 같다
+    assert main(["--step", "score", "--recipe", "gray", *common]) != 0 and not list(runs.glob("*.json"))   # val 세트로는 기록을 쓰지 않는다
+
+
+def test_recipe_step_refuses_the_test_set(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch)
+    for step in ("build", "clean", "ocr"):
+        assert main(["--step", step, *common]) == 0
+    assert main(["--step", "recipe", *common]) != 0 and not (out / "recipe.json").exists()
+
+
+def test_build_refuses_a_different_set(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch)
+    assert main(["--step", "build", *common]) == 0 and main(["--step", "build", *common]) == 0     # 같은 인자면 건너뛴다
+    assert main(["--step", "build", *["none" if a == "mild" else a for a in common]]) != 0
+
+
+def test_failed_vector_scores_zero(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch, svg='<svg viewBox="0 0 2048 2048"><path d="M0 0"', exit_code=2)
+    for step in ("build", "clean", "ocr", "vectorize", "score"):
+        assert main(["--step", step, "--recipe", "gray", *common]) == 0
+    vec = load_run(runs / "unlimited-svg__scanbench-mild.json")
+    assert vec.config["failed"] == 1 and vec.per_item["ok"] == [0.0]
+    assert vec.summary["m1"][0] == 0.0 and vec.summary["line_recall"][0] == 0.0 and vec.summary["m2"][0] == 1.0
+
+
+def test_vector_without_text_falls_back_to_ocr(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch,
+                              svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path d="M0 0L10 10" stroke="#000"/></svg>')
+    for step in ("build", "clean", "ocr", "vectorize", "score"):
+        assert main(["--step", step, "--recipe", "gray", *common]) == 0
+    assert (out / "ocr" / "vector" / "mild" / "adapter_00000.json").exists()
+    assert load_run(runs / "unlimited-svg__scanbench-mild.json").summary["m1"][0] == 1.0     # 가짜 OCR이 정답 글을 돌려준다
