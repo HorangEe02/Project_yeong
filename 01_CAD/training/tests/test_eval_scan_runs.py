@@ -2,13 +2,17 @@ import json
 import sys
 from collections import Counter
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from evalkit import scan_runs
 from evalkit.runs import load_run
 from evalkit.scan_runs import choose_recipe, main, score_tokens, time_plan, verdict
 from evalkit.scanbench import gt_tokens
 from tests.eval_fixtures import make_synth_index
+
+from core.scan_cleanup import model_input, pad_box  # noqa: E402
 
 GOOD = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><text x="9" y="9">SYN-ADA-00000</text>'
         '<path d="M0 0L10 10" stroke="#000"/></svg>')
@@ -142,3 +146,53 @@ def test_vector_without_text_falls_back_to_ocr(tmp_path, monkeypatch):
         assert main(["--step", step, "--recipe", "gray", *common]) == 0
     assert (out / "ocr" / "vector" / "mild" / "adapter_00000.json").exists()
     assert load_run(runs / "unlimited-svg__scanbench-mild.json").summary["m1"][0] == 1.0     # 가짜 OCR이 정답 글을 돌려준다
+
+
+def test_choose_recipe_boundary_is_not_a_float_artifact():
+    assert choose_recipe(0.81, 0.82) == "binary" and choose_recipe(0.71, 0.72) == "binary" and choose_recipe(0.81, 0.819) == "gray"
+
+
+def test_verdict_v2_boundary_is_not_a_float_artifact():
+    m = base(); m["mild"]["clean"]["m1"] = 0.20; m["mild"]["vector"]["m1"] = 0.18
+    assert verdict(m)["V2"]["levels"]["mild"] is True
+
+
+def test_vector_lines_ignore_the_padding_band():
+    w, h = 2000, 1414
+    lines = np.zeros((h, w), bool); lines[699:702, 100:1900] = True
+    clean = np.full((h, w), 255, np.uint8); clean[699:702, 100:1900] = 0
+    white = np.asarray(model_input(clean))
+    banded = white.copy()
+    x0, y0, w2, h2 = pad_box(w, h)
+    outside = np.ones(white.shape, bool); outside[y0:y0 + h2, x0:x0 + w2] = False
+    banded[outside] = 0                                            # 모델이 띠를 짙은 사각형으로 다시 그린 경우
+    true = [[0, 0], [w, 0], [w, h], [0, h]]
+    auto = [[4, 4], [w - 4, 4], [w - 4, h - 4], [4, h - 4]]        # 찾은 모서리가 진짜 종이보다 안쪽
+    ref = scan_runs._gt_line_scores(white, lines, lines, auto, true, pad_from=(w, h))
+    assert ref[1] > 0.9 and scan_runs._gt_line_scores(banded, lines, lines, auto, true, pad_from=(w, h)) == ref
+
+
+def test_vector_is_tied_to_the_clean_recipe_it_came_from(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch)
+    for step in ("build", "clean", "ocr"):
+        assert main(["--step", step, *common]) == 0                # 두 조합 모두
+    assert main(["--step", "vectorize", "--recipe", "gray", *common]) == 0
+    assert main(["--step", "score", "--recipe", "binary", *common]) != 0 and not list(runs.glob("*.json"))
+    assert main(["--step", "look", "--recipe", "binary", *common]) != 0
+    Image.new("L", (300, 200), 255).save(out / "clean" / "gray" / "mild" / "adapter_00000.png")      # 정리본이 달라졌다
+    assert main(["--step", "score", "--recipe", "gray", *common]) != 0
+    assert main(["--step", "vectorize", "--recipe", "gray", *common]) != 0
+    assert main(["--step", "vectorize", "--recipe", "gray", "--overwrite", *common]) == 0
+    assert main(["--step", "score", "--recipe", "gray", *common]) == 0
+
+
+def test_verdict_step_checks_the_vector_recipe(tmp_path, monkeypatch):
+    out, runs, common = setup(tmp_path, monkeypatch)
+    common = ["mild,medium,strong" if a == "mild" else a for a in common]
+    for step in ("build", "clean", "ocr", "vectorize", "score"):
+        assert main(["--step", step, "--recipe", "gray", *common]) == 0
+    assert main(["--step", "verdict", "--recipe", "gray", *common]) == 0
+    path = runs / "unlimited-svg__scanbench-medium.json"
+    rec = json.loads(path.read_text(encoding="utf-8")); rec["config"]["recipe"] = "binary"
+    path.write_text(json.dumps(rec), encoding="utf-8")
+    assert main(["--step", "verdict", "--recipe", "gray", *common]) != 0

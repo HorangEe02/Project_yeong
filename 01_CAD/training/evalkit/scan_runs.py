@@ -8,6 +8,7 @@
 import argparse
 import datetime
 import functools
+import hashlib
 import json
 import os
 import sys
@@ -56,7 +57,7 @@ def time_plan(ocr_s: float, vec_s: float, families: int = 13, budget_s: float = 
 
 
 def choose_recipe(m1_gray: float, m1_binary: float) -> str:
-    return "binary" if m1_binary - m1_gray >= 0.01 else "gray"
+    return "binary" if round(m1_binary - m1_gray, 9) >= 0.01 else "gray"  # 9자리 반올림: 0.82 - 0.81이 0.00999…로 나오지 않게
 
 
 def score_tokens(gt: Counter, got: Counter) -> dict[str, float]:
@@ -74,7 +75,7 @@ def verdict(m: dict) -> dict:
         return {**result, "V1": None, "V2": None, "V3": None, "vector_selectable": False}
     rules = {
         "V1": lambda c, v: v["m2"] <= 0.02,
-        "V2": lambda c, v: v["m1"] >= c["m1"] - 0.02,
+        "V2": lambda c, v: round(v["m1"] - c["m1"], 9) >= -0.02,
         "V3": lambda c, v: v["line_precision"] >= 0.95 and v["line_recall"] >= 0.90,
     }
     for name, holds in rules.items():
@@ -316,14 +317,27 @@ def _render(cmd: list[str], svg: Path, png: Path) -> bool:
     return render_svg(cmd, svg, png, size=MODEL_SIZE)
 
 
-def _finished(vdir: Path) -> bool:
+def _finished(vdir: Path) -> dict | None:
+    """마무리된 장의 result.json, 아니면 None."""
     try:
-        return json.loads((vdir / "result.json").read_text(encoding="utf-8")).get("finished") is True
+        result = json.loads((vdir / "result.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):  # 없거나, 워커가 쓰다 끊긴 result.json
-        return False
+        return None
+    return result if result.get("finished") is True else None
 
 
-def _vectorize_one(cmd: list[str], clean_png: Path, vdir: Path, vector_ocr: Path) -> dict:
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _check_source(result: dict, recipe: str, clean_png: Path, where: str) -> None:
+    """벡터본이 이번 --recipe의 지금 정리본으로 만든 것이 아니면 멈춘다(다른 틀로 점수를 내지 않게)."""
+    if result.get("recipe") != recipe or result.get("clean_sha256") != _sha256(clean_png):
+        raise ScanRunError(f"{where}: 벡터본이 지금 --recipe {recipe}의 정리본으로 만든 것이 아니다(만든 조합: {result.get('recipe')}). "
+                           f"다시 돌린다: --step vectorize --recipe {recipe} --overwrite")
+
+
+def _vectorize_one(cmd: list[str], clean_png: Path, vdir: Path, vector_ocr: Path, recipe: str) -> dict:
     """한 장을 벡터화해 vdir에 두고 result.json을 마무리한다. 이 장의 어떤 실패도 ok False와 이유로 남기고 돌려준다."""
     vdir.mkdir(parents=True, exist_ok=True)
     for stale in (vdir / "vector.svg", vdir / "vector.png", vdir / "vector.raw.png", vector_ocr):
@@ -344,7 +358,8 @@ def _vectorize_one(cmd: list[str], clean_png: Path, vdir: Path, vector_ocr: Path
                 pass  # 거르기 전 것만 못 그린 것은 실패가 아니다. raw_line_*는 0.0이 된다
     except (ValueError, OSError) as e:  # SvgRejected와 경로 변환 오류는 ValueError
         result = {**result, "ok": False, "error": f"{type(e).__name__}: {e}"}
-    result = {**result, "finished": True}  # 마무리 표시: 워커만 끝나고 끊긴 장을 다시 돌리게 한다
+    # 마무리 표시(워커만 끝나고 끊긴 장을 다시 돌리게 한다)와, 어느 정리본으로 만들었는지(score·look이 같은 틀인지 확인한다)
+    result = {**result, "finished": True, "recipe": recipe, "clean_sha256": _sha256(clean_png)}
     _write_json(vdir / "result.json", result)
     return result
 
@@ -366,9 +381,12 @@ def _step_vectorize(args) -> None:
     for lv in _levels(args, spec):
         for row in _work_rows(args, rows):
             i, vdir = row.source_id, _vector_dir(out, lv, row.source_id)
-            if _finished(vdir) and not args.overwrite:
+            clean_png = _need(_clean_png(out, recipe, lv, i), "clean")
+            done = _finished(vdir)
+            if done and not args.overwrite:
+                _check_source(done, recipe, clean_png, f"{lv}/{i}")
                 continue
-            result = _vectorize_one(cmd, _need(_clean_png(out, recipe, lv, i), "clean"), vdir, _ocr_json(out, "vector", lv, i))
+            result = _vectorize_one(cmd, clean_png, vdir, _ocr_json(out, "vector", lv, i), recipe)
             print(f"vectorize {lv}/{i}: {'ok' if result.get('ok') is True else 'FAIL ' + str(result.get('error'))}", flush=True)
 
 
@@ -376,6 +394,11 @@ def _step_vectorize(args) -> None:
 
 def _gt_line_scores(img: np.ndarray, full: np.ndarray, lines: np.ndarray, auto, true, pad_from=None) -> tuple[float, float]:
     gt_size = (full.shape[1], full.shape[0])
+    if pad_from:  # 모델 입력의 채운 띠는 잉크가 아니다. 모서리가 안쪽이면 띠가 정답 틀로 들어오므로 바깥을 흰색으로 둔다
+        x0, y0, w2, h2 = pad_box(*pad_from, img.shape[0])
+        inner = img[y0:y0 + h2, x0:x0 + w2]
+        img = np.full_like(img, 255)
+        img[y0:y0 + h2, x0:x0 + w2] = inner
     return line_scores(full, lines, binarize(to_gt_frame(img, auto, true, gt_size, pad_from)))
 
 
@@ -460,7 +483,10 @@ def _step_score(args) -> None:
     for lv in _levels(args, spec):
         finished = [_finished(_vector_dir(out, lv, r.source_id)) for r in rows]
         if any(finished) and not all(finished):
-            raise ScanRunError(f"{lv}: 벡터화가 덜 끝났다({finished.count(False)}장 빠짐). vectorize 단계를 마저 돌린다")
+            raise ScanRunError(f"{lv}: 벡터화가 덜 끝났다({finished.count(None)}장 빠짐). vectorize 단계를 마저 돌린다")
+        for row, done in zip(rows, finished):
+            if done:
+                _check_source(done, recipe, _need(_clean_png(out, recipe, lv, row.source_id), "clean"), f"{lv}/{row.source_id}")
         photo, clean, vector = [], [], []
         for row in rows:
             i, truth = row.source_id, _truth(out, root, row)
@@ -496,6 +522,8 @@ def _step_verdict(args) -> None:
     runs: dict[str, dict[str, RunRecord | None]] = {}
     for lv in JUDGED_LEVELS:
         runs[lv] = {"photo": find("photo", lv), "clean": find(f"clean-{recipe}", lv), "vector": find("unlimited-svg", lv)}
+        if runs[lv]["vector"] and runs[lv]["vector"].config.get("recipe") != recipe:
+            raise ScanRunError(f"{lv}: 벡터 기록은 조합 {runs[lv]['vector'].config.get('recipe')}로 만든 것이다(고른 조합 {recipe})")
         lacking = [c for c in ("photo", "clean") if runs[lv][c] is None]
         if lacking:
             raise ScanRunError(f"{lv} 단계에 {lacking} 기록이 없다. 판정에는 {JUDGED_LEVELS} 세 단계가 모두 필요하다")
@@ -552,7 +580,10 @@ def _step_look(args) -> None:
                     Image.open(_need(_clean_png(out, recipe, lv, i), "clean")) as clean:
                 panels, clean_wh = [photo.copy(), clean.copy()], clean.size
             vdir = _vector_dir(out, lv, i)
-            if (vdir / "result.json").exists() and _read_json(vdir / "result.json", "vectorize").get("ok") is True:
+            done = _finished(vdir)
+            if done:
+                _check_source(done, recipe, _clean_png(out, recipe, lv, i), f"{lv}/{i}")
+            if done and done.get("ok") is True:
                 ref, vec = (_inside(_square(vdir / n), clean_wh) for n in ("model_input.png", "vector.png"))
                 diff = cv2.cvtColor(diff_image(binarize(ref), binarize(vec)), cv2.COLOR_BGR2RGB)
                 panels += [Image.fromarray(vec), Image.fromarray(diff)]
