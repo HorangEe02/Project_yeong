@@ -129,3 +129,32 @@ def test_rejects_use_expansion_over_the_byte_cap(monkeypatch):
     assert tags(sanitize_svg(doc(2))) == ["svg", "g", "path", "g", "path"]
     with pytest.raises(SvgRejected):
         sanitize_svg(doc(5))
+
+
+@pytest.fixture
+def copies(monkeypatch):
+    """_without_use(사본 뜨기) 호출 수를 센다."""
+    calls = []
+    real = svg_sanitize._without_use
+    monkeypatch.setattr(svg_sanitize, "_without_use", lambda el: calls.append(el) or real(el))
+    return calls
+
+
+def test_no_copy_is_made_without_an_expandable_use(copies):
+    body = "".join(f'<g id="x{n}"><g id="y{n}"><path d="M0 0"/></g></g>' for n in range(20))
+    assert tags(sanitize_svg(wrap(body + '<use href="#nope"/>'))).count("g") == 40
+    assert copies == []
+
+
+@pytest.mark.parametrize("cap", ["MAX_ELEMENTS", "MAX_BYTES"])
+def test_over_the_cap_is_rejected_before_any_copy(monkeypatch, copies, cap):
+    body = '<defs><g id="a"><path d="M' + "0" * 300 + '"/></g></defs>' + '<use href="#a"/>' * 6
+    monkeypatch.setattr(svg_sanitize, cap, 15 if cap == "MAX_ELEMENTS" else 1500)
+    with pytest.raises(SvgRejected):
+        sanitize_svg(wrap(body))
+    assert copies == []
+
+
+def test_one_copy_per_expanded_use(copies):
+    out = sanitize_svg(wrap('<g id="a"><path d="M0 0"/><use href="#a"/></g><use href="#a"/><use href="#a"/>'))
+    assert len(copies) == 3 and tags(out).count("path") == 4 and "use" not in tags(out)

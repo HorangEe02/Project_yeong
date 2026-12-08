@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import math
 import xml.etree.ElementTree as ET
 
@@ -34,37 +33,44 @@ def _name(el) -> str | None:
 
 
 def _without_use(el):
-    """깊은 사본에서 use 자손을 모두 지운 것(중첩 참조는 풀지 않는다)."""
-    dup = copy.deepcopy(el)
-    for parent in list(dup.iter()):
-        for child in list(parent):
-            if _name(child) == "use":
-                parent.remove(child)
-    return dup
+    """use 자손을 모두 뺀 사본(중첩 참조는 풀지 않는다). 깊이는 MAX_DEPTH 안이다."""
+    def strip(src):
+        dup = ET.Element(src.tag, dict(src.attrib))
+        dup.text, dup.tail = src.text, src.tail
+        dup.extend(strip(child) for child in src if _name(child) != "use")
+        return dup
+    return strip(el)
 
 
-def _byte_size(el) -> int:
-    """요소 하나와 자손의 이름·속성·글 길이 합. 사본이 낼 글의 크기를 사본 없이 어림한다."""
-    return sum(len(e.tag) + len(e.text or "") + len(e.tail or "")
-               + sum(len(k) + len(v) for k, v in e.attrib.items()) for e in el.iter())
+def _measure(el, stats: dict) -> tuple[int, int]:
+    """use 자손을 뺀 하위 나무의 (요소 수, 글 길이). 모든 요소를 한 번씩만 걷는다."""
+    count, size = 1, len(el.tag) + len(el.text or "") + len(el.tail or "") + sum(
+        len(k) + len(v) for k, v in el.attrib.items())
+    for child in el:
+        if _name(child) != "use":
+            c, s = _measure(child, stats)
+            count, size = count + c, size + s
+    stats[id(el)] = (count, size)
+    return count, size
 
 
 def _inline_uses(root, n_read: int, n_bytes: int) -> None:
     """문서 안 참조(<use href="#id">)를 id가 가리키는 요소의 사본이 든 <g>로 바꾼다."""
     targets = {}
-    for el in root.iter():  # 사본은 하나도 바뀌기 전의 나무에서 뜬다
+    for el in root.iter():
         ident = el.get("id")
         if ident and ident not in targets and _name(el) in ALLOWED_TAGS - {"svg"}:
-            targets[ident] = _without_use(el)
-    sizes = {id(t): _byte_size(t) for t in targets.values()}  # 사본이 아니라 견본마다 한 번
+            targets[ident] = el
+    stats: dict = {}
+    _measure(root, stats)
     plan, total, grown = [], n_read, n_bytes
     for parent in root.iter():
         for i, use in enumerate(parent):
             if _name(use) != "use":
                 continue
             ref = use.get("href") or use.get(XLINK_HREF) or ""
-            template = targets.get(ref[1:]) if ref.startswith("#") else None
-            if template is None:
+            target = targets.get(ref[1:]) if ref.startswith("#") else None
+            if target is None:
                 continue
             shift = None
             if use.get("x") is not None or use.get("y") is not None:
@@ -75,18 +81,20 @@ def _inline_uses(root, n_read: int, n_bytes: int) -> None:
                 except ValueError:
                     continue
                 shift = f"translate({x},{y})"
-            plan.append((parent, i, use, template, shift))
-            total += sum(1 for _ in template.iter())
-            grown += sizes[id(template)]
-    if total > MAX_ELEMENTS:
-        raise SvgRejected(f"too many elements after use expansion: {total}")
-    if grown > MAX_BYTES:
-        raise SvgRejected(f"too big after use expansion: {grown} bytes")
-    for parent, i, use, template, shift in plan:
+            count, size = stats[id(target)]
+            total, grown = total + count, grown + size
+            if total > MAX_ELEMENTS:
+                raise SvgRejected(f"too many elements after use expansion: {total}")
+            if grown > MAX_BYTES:
+                raise SvgRejected(f"too big after use expansion: {grown} bytes")
+            plan.append((parent, i, use, target, shift))
+    # 사본은 상한을 다 본 뒤에, 아무것도 바꾸기 전의 나무에서 뜬다
+    plan = [(p, i, u, _without_use(t), s) for p, i, u, t, s in plan]
+    for parent, i, use, dup, shift in plan:
         g = ET.Element("g", {k: v for k, v in use.attrib.items() if k not in USE_NOT_COPIED})
         if shift:
             g.set("transform", f'{g.get("transform")} {shift}' if g.get("transform") else shift)
-        g.append(copy.deepcopy(template))
+        g.append(dup)
         g.tail = use.tail
         parent[i] = g
 
