@@ -64,3 +64,4 @@ node_modules/
 01_CAD/app/models/*
 !01_CAD/app/models/.gitkeep
 01_CAD/app/data/vector_store/
+01_CAD/app/data/scans/
