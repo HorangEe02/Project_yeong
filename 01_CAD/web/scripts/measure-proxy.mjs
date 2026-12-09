@@ -33,6 +33,9 @@ const backend = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ bytes }));
     });
+  } else if (req.method === "GET" && req.url === "/api/v1/echo-xff") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ xff: req.headers["x-forwarded-for"] ?? null }));
   } else {
     res.writeHead(404).end();
   }
@@ -69,10 +72,17 @@ async function upload() {
   return body?.bytes === UPLOAD_BYTES ? null : `받은 바이트 ${body?.bytes}, 보낸 바이트 ${UPLOAD_BYTES}`;
 }
 
+async function xff() {
+  const r = await fetch(`${WEB}/api/v1/echo-xff`, { headers: { "X-Forwarded-For": "203.0.113.7" } });
+  if (r.status !== 200) return `${r.status}`;
+  const body = await r.json().catch(() => null);
+  return body?.xff === null ? null : `backend saw ${body?.xff}`;
+}
+
 await new Promise((ok) => backend.listen(PORT, "127.0.0.1", ok));
 let failed = false;
 try {
-  for (const [name, run] of [["slow", slow], ["sse", sse], ["upload", upload]]) {
+  for (const [name, run] of [["slow", slow], ["sse", sse], ["upload", upload], ["xff", xff]]) {
     let why;
     try {
       why = await run();
@@ -85,7 +95,7 @@ try {
       break;
     }
   }
-  if (!failed) console.log(`proxy: ok (slow 35s, sse ${sse.chunks} chunks, upload ${UPLOAD_BYTES} bytes)`);
+  if (!failed) console.log(`proxy: ok (slow 35s, sse ${sse.chunks} chunks, upload ${UPLOAD_BYTES} bytes, xff stripped)`);
 } finally {
   backend.closeAllConnections();
   backend.close();
