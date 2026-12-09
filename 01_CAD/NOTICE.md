@@ -68,5 +68,8 @@ YOLO 라이브러리(Ultralytics, AGPL-3.0)는 앱과 배포물에 없다. 학�
 | `Qwen/Qwen3-Embedding-0.6B` | 텍스트 임베딩 후보 | Apache-2.0 |
 | `BAAI/bge-m3` | 텍스트 임베딩 후보 | MIT |
 | YOLOv8s-cls, YOLOv8s (Ultralytics) | 기준선 | AGPL-3.0. `training/baseline/`에서 별도 환경으로만 쓴다 |
+| `baidu/Unlimited-SVG` (Hugging Face, 개정 `b639846504cd82058351bd2db65da17c4a848b6c`) | 사진 도면을 SVG로 바꾸는 측정. 앱은 쓰지 않는다 | MIT (모델 저장소의 `LICENSE` 글, Copyright (c) 2026 Baidu). 바탕 모델 `deepseek-ai/DeepSeek-OCR`은 카드 메타데이터에 MIT로 적혀 있고 LICENSE 파일은 확인하지 못함 |
 
 앱의 `core/embeddings.py` 등록부에는 `intfloat/multilingual-e5-small`도 남아 있다. 기본값은 아니다.
+
+`baidu/Unlimited-SVG`의 가중치와 모델 코드는 저장소에 없다. 워커(`vectorizer/vectorize.py`)가 위 개정으로 Hugging Face에서 내려받아 쓰고, 앱의 API는 그 워커를 부르지 않는다. 이 줄의 라이선스 근거는 `vectorizer/README.md`의 "라이선스" 절이다.
