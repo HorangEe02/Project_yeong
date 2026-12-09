@@ -145,7 +145,7 @@ export default function SearchPage() {
     : [categoryLabel(selCategory), selFormat].filter(Boolean).join(" · ");
 
   return (
-    <div className="view">
+    <div className="view" data-view="search">
       <h1 className="vh">검색</h1>
 
       <aside className="col" aria-label="검색">
@@ -153,7 +153,7 @@ export default function SearchPage() {
           <h2 className="panel-h" style={{ margin: 0 }}>
             검색
           </h2>
-          <div className="pad stack">
+          <div className="pad stack" data-input={mode}>
             {mode === "text" ? (
               <SearchField
                 label="검색어"

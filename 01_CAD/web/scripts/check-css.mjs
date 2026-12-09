@@ -1,0 +1,53 @@
+// globals.css의 폰 배치 점검. 쓰는 법: npm test
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+const root = join(import.meta.dirname, "..");
+const css = readFileSync(join(root, "src/app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const flat = css.replace(/\s+/g, "");
+const tsx = readdirSync(join(root, "src"), { recursive: true })
+  .filter((f) => f.endsWith(".tsx"))
+  .map((f) => readFileSync(join(root, "src", f), "utf8"))
+  .join("\n");
+
+// 1. :hover는 마우스가 있는 기기에서만 건다(폰에서 누른 뒤 색이 남지 않게)
+const hover = css.split("\n").map((l) => l.replace(/\s+/g, "")).filter((l) => l.includes(":hover"));
+assert.equal(hover.length, 13, `:hover 줄 ${hover.length}개`);
+assert.equal(hover.filter((l) => l.startsWith("@media(hover:hover){")).length, 12, `@media(hover:hover)로 감싸지 않은 줄: ${hover.join("\n")}`);
+assert.equal(hover.filter((l) => l.startsWith(".icon-btn.send,.icon-btn.send:hover")).length, 1);
+
+// 2. 묶음 다섯이 이 순서로 한 번씩, 뒤의 넷은 @layer 밖에
+const MEDIA = ["@media(max-width:1100px)", "@medianotalland(max-width:979px)", "@media(max-width:979px)", "@media(hover:none)", "@media(prefers-reduced-motion:reduce)"];
+const depth = (i) => [...flat.slice(0, i)].reduce((d, c) => d + (c === "{") - (c === "}"), 0);
+const at = MEDIA.map((m) => {
+  assert.equal(flat.split(m).length - 1, 1, `${m}가 한 번이 아님`);
+  return flat.indexOf(m);
+});
+assert.deepEqual([...at].sort((a, b) => a - b), at, "묶음 순서가 다름");
+for (const i of at.slice(1)) assert.equal(depth(i), 0, `${flat.slice(i, i + 40)}가 중괄호 안에 있음`);
+
+// 3. 폰 묶음의 선택자가 가리키는 것이 실제로 있다. 자손 결합자(공백)가 남도록 공백을 지우지 않은 글에서 찾는다
+const block = (m) => {
+  const i = css.search(new RegExp(m.split("").map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*")));
+  let d = 0;
+  for (let k = css.indexOf("{", i); k < css.length; k++) {
+    d += (css[k] === "{") - (css[k] === "}");
+    if (d === 0) return [i, k + 1];
+  }
+  throw new Error("닫히지 않은 묶음");
+};
+const spans = MEDIA.slice(1, 4).map(block);
+const phone = spans.map(([a, b]) => css.slice(a, b)).join("");
+const rest = spans.reduceRight((s, [a, b]) => s.slice(0, a) + s.slice(b), css);
+const selectors = [...phone.matchAll(/([^{}]+)\{/g)].map((m) => m[1]).filter((s) => !s.startsWith("@"));
+const classes = new Set(selectors.flatMap((s) => [...s.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1])));
+const PENDING = ["back", "pick"]; // 마크업은 과제 4(.back)와 과제 7(.pick)이 단다. 달면 여기서 뺀다
+const token = (name) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`);
+const missing = [...classes].filter((c) => !PENDING.includes(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(rest) && !token(c).test(tsx));
+assert.deepEqual(missing, [], `마크업에 없는 클래스: ${missing.join(", ")}`);
+const views = new Set(selectors.flatMap((s) => [...s.matchAll(/\[data-view="([^"]+)"\]/g)].map((m) => m[1])));
+const noView = [...views].filter((v) => !tsx.includes(` data-view="${v}"`)); // 앞의 공백: JSX 속성만 센다(선택자 글 "[data-view=…]"는 빼고)
+assert.deepEqual(noView, [], `마크업에 없는 data-view: ${noView.join(", ")}`);
+
+console.log("css: ok");

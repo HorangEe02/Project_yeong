@@ -230,7 +230,7 @@ export default function ViewerPage() {
   const sortedEntities = dxf ? Object.entries(dxf.data.entities).sort(([, a], [, b]) => b - a) : [];
 
   return (
-    <div className="view" data-empty={loaded ? undefined : ""}>
+    <div className="view" data-view="viewer" data-empty={loaded ? undefined : ""}>
       <h1 className="vh">뷰어</h1>
       <input ref={input} type="file" accept={ACCEPT} hidden onChange={open} />
 

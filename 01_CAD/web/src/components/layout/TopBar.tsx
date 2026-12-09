@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { Moon, SlidersHorizontal, Sun, User } from "lucide-react";
+import { Box, LayoutDashboard, Moon, ScanSearch, Search, SlidersHorizontal, Sun, Upload, User, Wrench } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { isOllamaConnected, type StatsResponse } from "@/lib/types";
 import { Art } from "@/components/art";
@@ -14,12 +14,12 @@ import SettingsDialog from "@/components/layout/SettingsDialog";
 import UserPopover, { USER_POPOVER_ID } from "@/components/layout/UserPopover";
 
 const TABS = [
-  ["/", "대시보드"],
-  ["/register", "등록"],
-  ["/search", "검색"],
-  ["/analysis", "분석"],
-  ["/viewer", "뷰어"],
-  ["/tools", "도구"],
+  ["/", "대시보드", LayoutDashboard],
+  ["/register", "등록", Upload],
+  ["/search", "검색", Search],
+  ["/analysis", "분석", ScanSearch],
+  ["/viewer", "뷰어", Box],
+  ["/tools", "도구", Wrench],
 ] as const;
 
 export default function TopBar() {
@@ -45,10 +45,11 @@ export default function TopBar() {
           </span>
         </div>
         <nav className="tabs" aria-label="화면">
-          {TABS.map(([href, name]) => {
+          {TABS.map(([href, name, Icon]) => {
             const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
             return (
               <Link key={href} href={href} aria-current={current ? "page" : undefined}>
+                <Icon className="ic" aria-hidden="true" />
                 {name}
               </Link>
             );
@@ -60,9 +61,18 @@ export default function TopBar() {
           ) : !stats ? (
             <Tag dot>확인하는 중</Tag>
           ) : isOllamaConnected(stats) ? (
-            <Tag kind="ok">Ollama 연결됨</Tag>
+            <Tag kind="ok">
+              {/* 바깥 span: .tag는 flex라 글이 둘로 나뉘면 띄어쓰기 대신 간격 4가 들어간다. 샘플과 같은 마크업 */}
+              <span>
+                <span className="no-phone">Ollama </span>연결됨
+              </span>
+            </Tag>
           ) : (
-            <Tag kind="err">Ollama 연결 안 됨</Tag>
+            <Tag kind="err">
+              <span>
+                Ollama <span className="no-phone">연결 </span>안 됨
+              </span>
+            </Tag>
           )}
           <span className="status-b">
             {/* 아이콘은 CSS가 테마에 맞춰 고른다. 서버가 그린 것과 달라지지 않게 이름은 고정한다 */}

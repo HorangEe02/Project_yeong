@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/lib/providers";
 import TopBar from "@/components/layout/TopBar";
@@ -15,6 +15,9 @@ export const metadata: Metadata = {
     ],
   },
 };
+
+// viewportFit cover: 폰 아래의 안전 영역(env(safe-area-inset-*))을 CSS가 받는다
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({
   children,

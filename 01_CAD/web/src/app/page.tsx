@@ -48,7 +48,7 @@ export default function DashboardPage() {
   if ((statsQuery.isError && !statsQuery.data) || (listQuery.isError && !listQuery.data)) {
     const reason = (statsQuery.error ?? listQuery.error)?.message;
     return (
-      <div className="view" data-empty>
+      <div className="view" data-view="dash" data-empty>
         <h1 className="vh">대시보드</h1>
         <main className="col wide" aria-label="도면 탐색기">
           <section className="panel grow">
@@ -105,7 +105,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="view">
+    <div className="view" data-view="dash">
       <h1 className="vh">대시보드</h1>
       <aside className="col" aria-label="현황">
         <section className="panel">
@@ -193,6 +193,9 @@ export default function DashboardPage() {
                     <button
                       className="drow"
                       type="button"
+                      data-no={rec.part_numbers?.[0] ?? ""}
+                      data-mat={rec.materials?.join(", ") ?? ""}
+                      data-cat={rec.category || ""}
                       aria-current={rec === selected ? "true" : undefined}
                       onClick={() => setSelectedId(rec.drawing_id)}
                     >

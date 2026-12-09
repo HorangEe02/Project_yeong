@@ -211,7 +211,7 @@ export default function AnalysisPage() {
 
   if (!loaded) {
     return (
-      <div className="view" data-empty="">
+      <div className="view" data-view="analysis" data-empty="">
         <h1 className="vh">분석</h1>
         <main className="canvas wide" aria-label="분석할 도면">
           <Empty art="empty-new-drawing" title="분석할 도면을 올려 주세요" small="PNG · JPG · DXF · DWG · STEP · IGES · STL">
@@ -242,7 +242,7 @@ export default function AnalysisPage() {
   const pretty = (c: string) => c.replace(/_/g, " ");
 
   return (
-    <div className="view">
+    <div className="view" data-view="analysis">
       <h1 className="vh">분석</h1>
       <main className="canvas wide" aria-label="분석할 도면">
         <div className="cv-title with-x">

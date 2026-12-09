@@ -65,7 +65,7 @@ export default function RegisterPage() {
   const count = (s: JobStatus) => items.filter((it) => it.status === s).length;
 
   return (
-    <div className="view">
+    <div className="view" data-view="register">
       <h1 className="vh">등록</h1>
 
       <aside className="col" aria-label="올리기와 설정">
@@ -80,7 +80,7 @@ export default function RegisterPage() {
                 <button className="btn" type="button" onClick={() => fileInput.current?.click()}>
                   파일 고르기
                 </button>
-                <button className="btn" type="button" onClick={() => folderInput.current?.click()}>
+                <button className="btn no-phone" type="button" onClick={() => folderInput.current?.click()}>
                   폴더 고르기
                 </button>
               </div>
