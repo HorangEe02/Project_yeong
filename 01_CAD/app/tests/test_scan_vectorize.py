@@ -9,9 +9,11 @@ import sys
 import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import httpx
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -38,6 +40,7 @@ def job(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "vectorizer_cmd", [sys.executable, str(FAKE)])
     monkeypatch.setattr(scan_vectorize, "unload_ollama", lambda *a, **k: 0)
     monkeypatch.setattr(scan_vectorize, "gpu_free_mib", lambda: 12000)
+    monkeypatch.setattr(scan_vectorize, "read_clean", lambda p: ("", []))  # 진짜 글자 인식 엔진을 올리지 않는다
     scan_vectorize._pending.clear()
     return root, sid
 
@@ -369,3 +372,82 @@ def test_crop_svg_rejects_other_viewboxes(box):
     svg = f'<svg xmlns="http://www.w3.org/2000/svg"{attr}><line x1="0" y1="0" x2="1" y2="1"/></svg>'
     with pytest.raises(ValueError):
         scan_vectorize.crop_svg(svg, (1200, 900))
+
+
+def frame(w=2048, h=1024):
+    """정리본 2048×1024가 놓인 2048 정사각 틀. 자리는 pad_box가 (0, 512, 2048, 1024)다."""
+    img = np.full((2048, 2048), 127, np.uint8)
+    img[512:1536] = 255
+    return img
+
+
+def test_compare_masks_text_and_reports_both_sides():
+    clean, vector = frame(), frame()
+    clean[1000:1004, 200:1800] = 0
+    vector[1000:1004, 200:1800] = 0
+    vector[700:704, 200:900] = 0                      # 복원본에만 있는 선
+    clean[1200:1230, 300:500] = 0                     # 정리본의 글자 덩어리. 상자로 가린다
+    boxes = [(300, 1200 - 512, 500, 1230 - 512)]
+    out, diff = scan_vectorize.compare(clean, vector, (2048, 1024), boxes, "Ø25 R3 120.5",
+                                       '<svg xmlns="http://www.w3.org/2000/svg"><text>Ø25</text><text>R8</text></svg>')
+    assert out["line_recall"] == 1.0 and out["line_precision"] < 1.0
+    assert (out["only_clean"], out["only_clean_total"]) == (["120.5", "R3"], 2)
+    assert (out["only_vector"], out["only_vector_total"]) == (["R8"], 1)
+    assert diff.shape == (1024, 2048, 3)
+    assert tuple(diff[701 - 512, 500]) == (255, 0, 0) and tuple(diff[1001 - 512, 500]) == (160, 160, 160)
+
+
+def test_compare_without_boxes_counts_the_text():
+    clean, vector = frame(), frame()
+    clean[1000:1004, 200:1800] = 0
+    vector[1000:1004, 200:1800] = 0
+    clean[1200:1230, 300:500] = 0
+    out, diff = scan_vectorize.compare(clean, vector, (2048, 1024), [], "", "<svg/>")
+    assert out["line_recall"] < 1.0 and tuple(diff[1215 - 512, 400]) == (0, 0, 255)
+
+
+def test_compare_caps_token_lists():
+    text = " ".join(f"A{i}" for i in range(80))
+    out, _ = scan_vectorize.compare(frame(), frame(), (2048, 1024), [], text, "<svg/>")
+    assert len(out["only_clean"]) == 50 and out["only_clean_total"] == 80 and out["only_vector"] == []
+
+
+def test_compare_blank_images_give_none():
+    out, _ = scan_vectorize.compare(frame(), frame(), (2048, 1024), [], "", "<svg/>")
+    assert out["line_recall"] is None and out["line_precision"] is None
+
+
+def test_read_clean_uses_a_fast_engine_of_its_own(monkeypatch, tmp_path):
+    made = Mock()
+    made.return_value.extract.return_value = SimpleNamespace(full_text="Ø25", text_blocks=[
+        {"text": "Ø25", "confidence": 0.9, "bbox": [[10, 20], [110, 22], [108, 40], [9, 38]]},
+        {"text": "x", "confidence": 0.1, "bbox": []},
+    ])
+    monkeypatch.setattr(scan_vectorize, "DrawingOCR", made)
+    monkeypatch.setattr(scan_vectorize, "_ocr", None)
+    assert scan_vectorize.read_clean(tmp_path / "c.png") == ("Ø25", [(9, 20, 110, 40)])
+    scan_vectorize.read_clean(tmp_path / "c.png")
+    made.assert_called_once_with(fast_mode=True)
+
+
+def test_job_saves_compare_and_diff(job, monkeypatch):
+    root, sid = job
+    seen = []
+    monkeypatch.setattr(scan_vectorize, "read_clean", lambda p: (seen.append(threading.get_ident()), ("Ø25 12", []))[1])
+    scan_vectorize.enqueue(root, sid)
+    run(root)
+    v = scan_store.read_meta(root, sid)["vector"]
+    assert v["state"] == "ready" and v["only_clean"] == ["12"] and v["only_vector"] == []
+    assert {"line_recall", "line_precision", "only_clean_total", "only_vector_total"} <= v.keys()
+    d = scan_store.vector_dir(root, sid)
+    with Image.open(d / "diff.png") as diff, Image.open(d / "vector.png") as png:
+        assert diff.size == png.size and diff.mode == "RGB"
+    assert seen == [threading.get_ident()]             # 글자 인식은 drain을 돌린 스레드에서
+
+
+def test_ocr_failure_is_other(job, monkeypatch):
+    root, sid = job
+    monkeypatch.setattr(scan_vectorize, "read_clean", Mock(side_effect=RuntimeError(str(root))))
+    scan_vectorize.enqueue(root, sid)
+    run(root)
+    assert scan_store.read_meta(root, sid)["vector"] == {"state": "failed", "error": scan_vectorize.REASONS["other"]}

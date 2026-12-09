@@ -29,8 +29,10 @@ from PIL import Image
 
 from config.settings import settings
 from core import scan_store
+from core.ocr import DrawingOCR
 from core.scan_cleanup import model_input, pad_box
 from core.scan_store import ScanNotFound, ScanStateError
+from core.scan_verify import binarize, diff_image, line_overlap, number_tokens, svg_texts, token_diff
 from core.svg_sanitize import SVG_NS, sanitize_svg
 from core.vectorizer_client import render_svg, run_vectorizer
 
@@ -43,6 +45,10 @@ REASONS = {
     "other": "복원본을 만들지 못했습니다.",
 }
 RENDER_SIZE = 2048
+TEXT_PAD = 8  # 글 상자를 2048 틀에서 사방으로 넓히는 픽셀
+TOKEN_CAP = 50
+
+_ocr: DrawingOCR | None = None  # read_clean이 처음 부를 때 만드는 fast 엔진
 
 _pending: deque[str] = deque()
 _wake: asyncio.Event | None = None  # consume이 도는 동안만 있다
@@ -221,8 +227,10 @@ async def _make(root: Path, scan_id: str) -> dict:
             raise _Failed("unclosed")
         raise _Failed("other")
     await asyncio.to_thread(_finish, cmd, d, work, clean_wh)
+    text, boxes = read_clean(root / scan_id / scan_store.CLEAN_NAME)  # 이벤트 루프 스레드에서
+    compared = await asyncio.to_thread(_compare_files, d, work, clean_wh, boxes, text)
     return {"state": "ready", "seconds": round(time.monotonic() - t0, 1),
-            "model": str(result.get("model", "")), "revision": str(result.get("revision", ""))}
+            "model": str(result.get("model", "")), "revision": str(result.get("revision", "")), **compared}
 
 
 def _prepare(d: Path, clean: Path) -> tuple[Path, tuple[int, int]]:
@@ -252,3 +260,55 @@ def _finish(cmd: list[str], d: Path, work: Path, clean_wh: tuple[int, int]) -> N
     with Image.open(work / "full.png") as im:
         im.crop((x0, y0, x0 + w2, y0 + h2)).save(d / scan_store.VECTOR_PNG_NAME, "PNG")
     (d / scan_store.VECTOR_SVG_NAME).write_text(cropped, encoding="utf-8")
+
+
+def read_clean(path: Path) -> tuple[str, list[tuple[int, int, int, int]]]:
+    """fast 방식 글자 인식. (전체 글, 글 상자 목록). 상자는 (x1, y1, x2, y2)이고 정리본의 픽셀 좌표다. 이벤트 루프 스레드에서만 부른다."""
+    global _ocr
+    if _ocr is None:
+        _ocr = DrawingOCR(fast_mode=True)
+    result = _ocr.extract(path)
+    boxes = []
+    for block in result.text_blocks:
+        pts = block.get("bbox")
+        if not pts:
+            continue
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        boxes.append((int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys))))
+    return result.full_text, boxes
+
+
+def compare(model_input: np.ndarray, rendered: np.ndarray, clean_wh: tuple[int, int],
+            boxes: list[tuple[int, int, int, int]], ocr_text: str, svg: str) -> tuple[dict, np.ndarray]:
+    """(vector 묶음에 더할 여섯 값, 정리본 자리로 자른 다른 곳 그림 RGB). 자르기를 이진화보다 먼저 한다(채운 띠가 잉크가 되지 않게)."""
+    w, h = clean_wh
+    x0, y0, w2, h2 = pad_box(w, h, size=RENDER_SIZE)
+    clean_ink = binarize(model_input[y0:y0 + h2, x0:x0 + w2])
+    vector_ink = binarize(rendered[y0:y0 + h2, x0:x0 + w2])
+    k = w2 / w
+    for bx1, by1, bx2, by2 in boxes:  # 글자는 두 그림에서 모두 지운다
+        sl = (slice(max(0, int(by1 * k) - TEXT_PAD), int(by2 * k) + TEXT_PAD + 1),
+              slice(max(0, int(bx1 * k) - TEXT_PAD), int(bx2 * k) + TEXT_PAD + 1))
+        clean_ink[sl] = False
+        vector_ink[sl] = False
+    recall, precision = line_overlap(clean_ink, vector_ink)
+    diff = token_diff(number_tokens(ocr_text), number_tokens("\n".join(svg_texts(svg))))
+    only_clean, only_vector = diff["only_a"], diff["only_b"]
+    out = {
+        "line_recall": None if recall is None else round(float(recall), 3),
+        "line_precision": None if precision is None else round(float(precision), 3),
+        "only_clean": sorted(only_clean)[:TOKEN_CAP], "only_vector": sorted(only_vector)[:TOKEN_CAP],
+        "only_clean_total": sum(only_clean.values()), "only_vector_total": sum(only_vector.values()),
+    }
+    return out, diff_image(clean_ink, vector_ink)[:, :, ::-1].copy()
+
+
+def _compare_files(d: Path, work: Path, clean_wh: tuple[int, int],
+                   boxes: list[tuple[int, int, int, int]], text: str) -> dict:
+    """작업 폴더의 파일로 compare를 돌리고 diff.png를 vector/에 쓴다."""
+    with Image.open(work / "model_input.png") as a, Image.open(work / "full.png") as b:
+        model_in, rendered = np.asarray(a.convert("L")), np.asarray(b.convert("L"))
+    svg = (work / "full.svg").read_text(encoding="utf-8")
+    out, diff = compare(model_in, rendered, clean_wh, boxes, text, svg)
+    Image.fromarray(diff, "RGB").save(d / "diff.png", "PNG")
+    return out
