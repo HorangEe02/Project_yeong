@@ -48,11 +48,19 @@ API는 `/api/v1/scans`다(올리기, 조회, 모서리 고치기, 등록, 버리
 
 **복원본.** 워커를 설정하면 사진 도면 확인 창에 `복원본 만들기`가 나온다. 누르면 서버가 정리본을 워커에 넘겨 다시 그린 SVG(복원본)를 받고, 거르기(`app/core/svg_sanitize.py`)를 거쳐 정리본 자리로 자른 뒤, 정리본과 견준 값(한쪽에만 있는 숫자 토큰, 선 겹침의 재현율과 정밀도)을 함께 보인다(`app/core/scan_vectorize.py`). 사람이 대표 그림으로 `복원본`을 고를 때만 미리보기와 검색 뷰어에 복원본이 나온다. 그때도 분류, 글자 인식, 검색 색인, 기록은 정리본으로 만들고, 복원본의 글자와 숫자는 어디에도 들어가지 않는다. 대표 그림의 기본값은 여전히 원본이고, 복원본이 다 돼도 서버나 화면이 스스로 바꾸지 않는다.
 
-켜는 법: API를 띄울 때 환경 변수 `VECTORIZER_CMD`에 워커 명령 목록을 JSON 배열 글로 준다. 워커 환경은 [`vectorizer/README.md`](vectorizer/README.md)의 "다시 돌리는 명령"대로 WSL Ubuntu-24.04에 만든다. 비어 있으면 기능이 꺼지고 화면에 관련 버튼이 나오지 않는다.
+켜는 법: API를 띄울 때 환경 변수 `VECTORIZER_CMD`에 워커 명령 목록을 JSON 배열 글로 준다. 워커 환경은 [`vectorizer/README.md`](vectorizer/README.md)의 "다시 돌리는 명령"대로 WSL Ubuntu-24.04에 만든다. 끄려면 변수를 주지 않거나 `[]`를 준다. 그러면 화면에 관련 버튼이 나오지 않는다. 빈 글(`VECTORIZER_CMD=""`)을 주면 설정을 읽지 못해(`SettingsError`) 서버가 뜨지 않는다.
 
 ```bash
+# Git Bash
 VECTORIZER_CMD='["wsl.exe", "-d", "Ubuntu-24.04", "--exec", "<WSL 홈>/cad-vectorizer/venv/bin/python", "<WSL 저장소>/01_CAD/vectorizer/vectorize.py", "--model", "<WSL 홈>/cad-vectorizer/model"]'
 ```
+
+```powershell
+# PowerShell
+$env:VECTORIZER_CMD = '["wsl.exe", "-d", "Ubuntu-24.04", "--exec", "<WSL 홈>/cad-vectorizer/venv/bin/python", "<WSL 저장소>/01_CAD/vectorizer/vectorize.py", "--model", "<WSL 홈>/cad-vectorizer/model"]'
+```
+
+`<WSL 홈>`은 `wsl.exe -d Ubuntu-24.04 --exec sh -c 'echo $HOME'`로 읽는다. `<WSL 저장소>`는 이 저장소를 WSL에서 본 `/mnt/c/...` 경로다. Git Bash에서 API를 띄울 때는 `MSYS_NO_PATHCONV=1`을 함께 건다. 걸지 않으면 Git Bash가 `<WSL 홈>`으로 시작하는 인자를 Windows 경로로 바꿔 워커가 몇 초 만에 실패한다([`vectorizer/README.md`](vectorizer/README.md)의 "다시 돌리는 명령").
 
 서버는 한 번에 한 장씩 돌리고, 돌리기 전에 Ollama에 올라간 모델을 내리고 GPU 여유가 9,500 MiB보다 적으면 돌리지 않는다. 워커 한도는 600초다(`VECTORIZER_TIMEOUT_S`, `VECTORIZER_MIN_FREE_MIB`). 2026-12-10에 측정 사진 세 장(약·중·강)을 앱으로 돌린 결과는 [`training/RESULTS.md`](training/RESULTS.md)의 "앱 경로에서 복원본 확인" 절에 있다. 세 장 모두 측정 때와 같은 SVG를 냈고 장당 109~138초 걸렸다.
 
@@ -63,7 +71,7 @@ VECTORIZER_CMD='["wsl.exe", "-d", "Ubuntu-24.04", "--exec", "<WSL 홈>/cad-vecto
 - 해칭(`pattern`)은 빠진다. 치수선 화살촉(`marker`)은 남는다.
 - 한 장이 끝날 때마다 서버가 복원본과 정리본을 견주는 동안(글자 인식 포함) API가 답하지 않는다. 2026-12-10에 잰 값은 7~8초, 서버를 띄운 뒤 처음 한 번은 14초였다.
 - 복원본은 흰 바탕의 SVG라 어두운 테마에서도 흰 종이로 보인다. 미리보기와 검색 뷰어에서는 다른 그림처럼 조금 어둡게(밝은 회색으로) 보인다.
-- 등록이 오래 걸릴 수 있다. 복원본과 상관없이 같은 사진 두 장을 등록하는 데 82~692초가 걸린 날이 있고, 2026-12-10에 사진 다섯 장을 등록한 시간은 109~304초였다. 까닭은 밝히지 못했다. 화면 서버는 600초가 지나면 기다리기를 그만두므로, 그보다 길면 서버에서는 등록이 끝나도 카드에 실패가 뜬다.
+- 등록이 오래 걸릴 수 있다. 복원본과 상관없이 같은 사진 두 장을 등록하는 데 82~692초가 걸린 날이 있고, 2026-12-10에 사진 다섯 장을 등록한 시간은 109~304초였다. 까닭은 밝히지 못했다. 설계상 화면 서버는 600초가 지나면 기다리기를 그만두므로, 그보다 길면 서버에서는 등록이 끝나도 카드에 실패가 뜬다(2026-12-10에는 600초를 넘은 등록이 없어 확인하지 않았다).
 - 실제 카메라, 실제로 바랜 종이 도면으로는 확인하지 않았다.
 
 ### 폰 화면
