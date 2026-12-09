@@ -1,0 +1,17 @@
+# baidu/Unlimited-SVG 모델 카드(고정 개정)에 적힌 판에서 easydict를 빼고 resvg-py를 더했다.
+# torch와 torchvision은 PyTorch 공식 색인의 CUDA 12.4 휠에서 받는다:
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0
+torchvision==0.21.0
+transformers==4.46.3
+tokenizers==0.20.3
+safetensors==0.8.0
+pillow==13.0.0
+einops==0.8.2
+addict==2.4.0
+# 모델 카드는 easydict 1.14(LGPL-3.0-only)를 고정하지만 워커는 이 폴더의 easydict.py를 쓴다.
+accelerate==1.16.0
+requests==2.34.2
+huggingface_hub==0.36.0
+# 카드 목록에는 없다. 워커의 --render(SVG를 PNG로 그리기)가 쓴다.
+resvg-py==0.5.0

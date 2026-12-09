@@ -1244,6 +1244,7 @@ class DrawingPipeline:
             "materials": record.materials,
             "category": record.category,
             "description": record.description,
+            "metadata": record.metadata,
             "yolo_confidence": record.yolo_confidence,
             "yolo_needs_review": record.yolo_needs_review,
             "yolo_top_k": record.yolo_top_k,

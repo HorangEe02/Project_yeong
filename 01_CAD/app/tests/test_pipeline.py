@@ -1008,6 +1008,37 @@ def test_register_extra_metadata_stored(mock_pipeline, sample_image):
     assert meta["file_name"] == "test_drawing.png"
 
 
+def test_record_metadata_survives_restart(mock_pipeline, sample_image):
+    """등록 때 넣은 metadata가 디스크(SQLite)를 거쳐 다시 읽혀도 남는다."""
+    from app.api.schemas import DrawingRecordResponse
+    from core.record_store import RecordStore
+
+    scan_id = "0123456789abcdef0123456789abcdef"
+    extra = {"source_kind": "photo", "display_kind": "clean", "scan_id": scan_id}
+    rid = mock_pipeline.register_drawing(sample_image, use_llm=False, extra_metadata=extra).drawing_id
+    assert mock_pipeline._use_sqlite
+
+    reopened = DrawingPipeline.__new__(DrawingPipeline)  # 모델 없이 읽기 길만 쓴다
+    reopened._records = {}
+    reopened._record_store = RecordStore(db_path=str(mock_pipeline._record_store._db_path))
+    reopened._load_records_sqlite()
+    loaded = reopened._records[rid]
+    assert loaded.metadata["scan_id"] == scan_id
+    assert DrawingRecordResponse.from_record(loaded).has_original
+
+
+def test_record_metadata_survives_json_fallback(tmp_path):
+    """JSON 폴백 길에서도 metadata가 왕복한다."""
+    p = DrawingPipeline.__new__(DrawingPipeline)
+    p._records_file = tmp_path / "records.json"
+    p._records = {"d1": DrawingRecord(drawing_id="d1", file_path="a.png", file_name="a.png",
+                                      metadata={"scan_id": "abc"})}
+    p._save_records_json()
+    p._records = {}
+    p._load_records_json()
+    assert p._records["d1"].metadata == {"scan_id": "abc"}
+
+
 def test_register_extra_metadata_collision_is_error(mock_pipeline, sample_image):
     with pytest.raises(ValueError, match="category"):
         mock_pipeline.register_drawing(sample_image, use_llm=False, extra_metadata={"category": "x"})

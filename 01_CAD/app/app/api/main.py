@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from loguru import logger
 from starlette.responses import JSONResponse
 
-from app.api.routers import analysis, drawings, feedback, health, stats, tools, viewer, viewer_3d
+from app.api.routers import analysis, drawings, feedback, health, scans, stats, tools, viewer, viewer_3d
+from config.settings import settings
 
 # ── Rate Limiter (in-memory, IP 기반) ──
 
@@ -57,6 +60,12 @@ async def lifespan(app: FastAPI):
     from core.dependencies import get_pipeline
 
     get_pipeline()
+    try:  # 청소가 실패해도 서버는 뜬다
+        from core import scan_store
+
+        scan_store.sweep(Path(settings.scan_dir).resolve())
+    except Exception as e:
+        logger.warning(f"스캔 청소 실패: {e}")
     yield
 
 
@@ -108,6 +117,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(drawings.router)
+app.include_router(scans.router)
 app.include_router(analysis.router)
 app.include_router(stats.router)
 app.include_router(tools.router)

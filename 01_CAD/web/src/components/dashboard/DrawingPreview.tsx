@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { Row } from "@/components/ui";
-import { drawingImageUrl } from "@/lib/api";
+import { drawingImageUrl, drawingOriginalUrl } from "@/lib/api";
 import type { DrawingRecord } from "@/lib/types";
 
 /** 고른 기록의 미리보기 패널. 다른 줄을 고르면 key가 바뀌어 각도가 0으로 돌아간다. */
@@ -31,6 +31,11 @@ export default function DrawingPreview({ rec }: { rec: DrawingRecord }) {
         <button className="btn sm" type="button" disabled={failed} onClick={() => setRot((r) => r + 90)}>
           90도 돌리기
         </button>
+        {rec.has_original && (
+          <a className="btn sm" href={drawingOriginalUrl(rec.drawing_id)} target="_blank" rel="noreferrer">
+            원본 사진 보기
+          </a>
+        )}
       </div>
       <dl className="rows">
         <Row label="파일">{none(rec.file_name)}</Row>

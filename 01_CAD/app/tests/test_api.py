@@ -291,3 +291,20 @@ def test_startup_builds_pipeline_once(fresh_singleton, mock_pipeline):
         with TestClient(app) as client:
             assert client.get("/health").status_code == 200
     make.assert_called_once_with()
+
+
+def test_startup_sweeps_scans(fresh_singleton, mock_pipeline):
+    from app.api.main import app
+
+    with patch("core.dependencies.make_pipeline", return_value=mock_pipeline), patch("core.scan_store.sweep") as sweep:
+        with TestClient(app) as client:
+            assert client.get("/health").status_code == 200
+    sweep.assert_called_once()
+
+
+def test_startup_survives_sweep_failure(fresh_singleton, mock_pipeline):
+    from app.api.main import app
+
+    with patch("core.dependencies.make_pipeline", return_value=mock_pipeline), patch("core.scan_store.sweep", side_effect=OSError("x")):
+        with TestClient(app) as client:
+            assert client.get("/health").status_code == 200
