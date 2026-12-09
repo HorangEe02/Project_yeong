@@ -2,8 +2,10 @@
 
 import { useState, type CSSProperties } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { apiFetch, drawingThumbnailUrl } from "@/lib/api";
+import { useDetailStep } from "@/lib/history-hooks";
+import { usePhone } from "@/lib/phone";
 import type { PaginatedResponse, StatsResponse } from "@/lib/types";
 import { isOllamaConnected } from "@/lib/types";
 import { Empty, Row, SearchField, Select, Tag, Thumb } from "@/components/ui";
@@ -43,12 +45,15 @@ export default function DashboardPage() {
     queryFn: () => apiFetch<PaginatedResponse>(`/drawings?${params}`),
     placeholderData: keepPreviousData,
   });
+  const items = listQuery.data?.items ?? [];
+  const phone = usePhone();
+  const { detail, open, back, backRef } = useDetailStep("dash", items.some((r) => r.drawing_id === selectedId));
 
   // 받아 둔 값이 있으면 한 번 실패했다고 화면을 통째로 바꾸지 않는다(현황은 10초마다 다시 받는다)
   if ((statsQuery.isError && !statsQuery.data) || (listQuery.isError && !listQuery.data)) {
     const reason = (statsQuery.error ?? listQuery.error)?.message;
     return (
-      <div className="view" data-empty>
+      <div className="view" data-view="dash" data-empty>
         <h1 className="vh">대시보드</h1>
         <main className="col wide" aria-label="도면 탐색기">
           <section className="panel grow">
@@ -73,10 +78,9 @@ export default function DashboardPage() {
 
   const stats = statsQuery.data;
   const list = listQuery.data;
-  const items = list?.items ?? [];
   const total = list?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const selected = items.find((r) => r.drawing_id === selectedId) ?? items[0];
+  const selected = items.find((r) => r.drawing_id === selectedId) ?? (phone ? undefined : items[0]);
   const filtered = Boolean(category || material || search);
 
   const counts = Object.entries(stats?.category_counts ?? {});
@@ -105,7 +109,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="view">
+    <div className="view" data-view="dash" data-detail={detail ? "" : undefined}>
       <h1 className="vh">대시보드</h1>
       <aside className="col" aria-label="현황">
         <section className="panel">
@@ -141,6 +145,13 @@ export default function DashboardPage() {
           </section>
         )}
       </aside>
+
+      <div className="back">
+        <button ref={backRef} className="btn quiet" type="button" aria-label="탐색기로 돌아가기" onClick={back}>
+          <ArrowLeft className="ic" aria-hidden="true" />탐색기
+        </button>
+        <strong>{selected?.file_name ?? ""}</strong>
+      </div>
 
       <main className="col" aria-label="도면 탐색기">
         <section className="panel grow">
@@ -193,8 +204,15 @@ export default function DashboardPage() {
                     <button
                       className="drow"
                       type="button"
+                      data-no={rec.part_numbers?.[0] ?? ""}
+                      data-mat={rec.materials?.join(", ") ?? ""}
+                      data-cat={rec.category || ""}
+                      data-row={rec.drawing_id}
                       aria-current={rec === selected ? "true" : undefined}
-                      onClick={() => setSelectedId(rec.drawing_id)}
+                      onClick={() => {
+                        setSelectedId(rec.drawing_id);
+                        open(rec.drawing_id);
+                      }}
                     >
                       <Thumb src={drawingThumbnailUrl(rec.drawing_id)} category={rec.category} small />
                       <span>

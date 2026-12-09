@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Camera, Upload } from "lucide-react";
 import { apiFetch, apiUpload } from "@/lib/api";
+import { needsPhotoName, uniquePhotoName } from "@/lib/photo-name";
 import { hasCameraApi } from "@/lib/scan";
 import type { DrawingRecord, ScanInfo, StatsResponse } from "@/lib/types";
 import { Row, Seg } from "@/components/ui";
@@ -13,6 +14,12 @@ import ScanReviewDialog from "@/components/register/ScanReviewDialog";
 
 const ACCEPT = ".png,.jpg,.jpeg,.dxf,.dwg,.stp,.step,.igs,.iges,.stl";
 const EXTS = ACCEPT.split(",");
+
+// 찍은 시각으로 이름을 붙인다. 겹치면 -2, -3이 붙는다(디자인_양식 13.10절).
+const timeNamed = (f: File, taken: ReadonlySet<string>) =>
+  new File([f], uniquePhotoName(new Date(f.lastModified || Date.now()), f, taken), { type: f.type, lastModified: f.lastModified });
+// 폰 사진은 image.jpg로 올 때가 있다. 그런 이름만 바꾼다.
+const photoNamed = (f: File, taken: ReadonlySet<string>) => (needsPhotoName(f.name) ? timeNamed(f, taken) : f);
 
 export default function RegisterPage() {
   const [items, setItems] = useState<QueueItem[]>([]);
@@ -40,10 +47,15 @@ export default function RegisterPage() {
       EXTS.some((ext) => f.name.toLowerCase().endsWith(ext)),
     );
     e.target.value = "";
-    setItems((prev) => [
-      ...picked.map((file) => ({ id: String(nextId.current++), file, status: "pending" as JobStatus })),
-      ...prev,
-    ]);
+    setItems((prev) => {
+      const taken = new Set(prev.map((it) => it.file.name));
+      const added = picked.map((f) => {
+        const file = photoNamed(f, taken);
+        taken.add(file.name);
+        return { id: String(nextId.current++), file, status: "pending" as JobStatus };
+      });
+      return [...added, ...prev];
+    });
   };
 
   // 사진은 서버에서 정리한 뒤 사람이 확인한다. photo를 시작할 때 켜 둬야 정리에 실패한 카드의 "다시 시도"가 날사진 등록으로 가지 않는다.
@@ -59,8 +71,16 @@ export default function RegisterPage() {
     }
   };
 
-  const addPhoto = (file: File) => {
+  // 한 번에 사진 여러 장이 오면 items가 아직 옛 값이다. 그 사이에 쓴 이름을 적어 두고 다시 그려지면 비운다.
+  const fresh = useRef(new Set<string>());
+  useEffect(() => fresh.current.clear(), [items]);
+
+  const addPhoto = (f: File) => {
     const id = String(nextId.current++);
+    const taken = new Set([...items.map((it) => it.file.name), ...fresh.current]);
+    // 카메라 앱이 넘긴 image.jpg와, 같은 초에 찍혀 이름이 겹친 photo-…에 찍은 시각 이름을 붙인다
+    const file = /^photo-/i.test(f.name) && taken.has(f.name) ? timeNamed(f, taken) : photoNamed(f, taken);
+    fresh.current.add(file.name);
     setItems((prev) => [{ id, file, status: "cleaning", photo: true }, ...prev]);
     void cleanPhoto(id, file);
   };
@@ -135,7 +155,7 @@ export default function RegisterPage() {
   const count = (s: JobStatus) => items.filter((it) => it.status === s).length;
 
   return (
-    <div className="view">
+    <div className="view" data-view="register">
       <h1 className="vh">등록</h1>
 
       <aside className="col" aria-label="올리기와 설정">
@@ -150,10 +170,10 @@ export default function RegisterPage() {
                 <button className="btn" type="button" onClick={() => fileInput.current?.click()}>
                   파일 고르기
                 </button>
-                <button className="btn" type="button" onClick={() => folderInput.current?.click()}>
+                <button className="btn no-phone" type="button" onClick={() => folderInput.current?.click()}>
                   폴더 고르기
                 </button>
-                <button className="btn" type="button" onClick={takePhoto}>
+                <button className="btn phone-first" type="button" onClick={takePhoto}>
                   <Camera className="ic" aria-hidden="true" />
                   사진 찍기
                 </button>

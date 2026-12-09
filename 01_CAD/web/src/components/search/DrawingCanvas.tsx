@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useState, type CSSProperties } from "react";
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { drawingImageUrl } from "@/lib/api";
+import { useGestures } from "@/lib/use-gestures";
 import { Empty } from "@/components/ui";
 
 // 범위와 걸음은 분석 뷰어와 같다(디자인_양식.md 7절 입력칸과 캔버스)
@@ -15,24 +16,13 @@ export default function DrawingCanvas({ id, name, sub }: { id: string; name: str
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [failed, setFailed] = useState(false);
-  const drag = useRef<{ x: number; y: number } | null>(null);
 
   const zoomBy = (f: number) => setZoom((z) => Math.min(MAX, Math.max(MIN, z * f)));
   const fit = () => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
   };
-  const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button) return; // 왼쪽 버튼과 터치만
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
-  };
-  const move = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current) setPan({ x: e.clientX - drag.current.x, y: e.clientY - drag.current.y });
-  };
-  const up = () => {
-    drag.current = null;
-  };
+  const g = useGestures((dx, dy) => setPan((p) => ({ x: p.x + dx, y: p.y + dy })), zoomBy);
 
   return (
     <main className="canvas" aria-label="도면 뷰어" onWheel={(e) => !failed && zoomBy(e.deltaY < 0 ? STEP : 1 / STEP)}>
@@ -54,10 +44,10 @@ export default function DrawingCanvas({ id, name, sub }: { id: string; name: str
           <div
             className="sheet cursor-grab touch-none active:cursor-grabbing"
             style={{ "--zoom": zoom, translate: `${pan.x}px ${pan.y}px` } as CSSProperties}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
+            onPointerDown={(e) => !e.button && g.onPointerDown(e)} // 왼쪽 버튼과 터치만
+            onPointerMove={g.onPointerMove}
+            onPointerUp={g.onPointerUp}
+            onPointerCancel={g.onPointerCancel}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- 백엔드가 내주는 그림이라 next/image의 최적화 대상이 아니다 */}
             <img src={drawingImageUrl(id)} alt={`${name} 도면`} draggable={false} onError={() => setFailed(true)} />

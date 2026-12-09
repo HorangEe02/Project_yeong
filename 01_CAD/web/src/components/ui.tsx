@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, File as FileIcon, Search } from "lucide-react";
+import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { ArrowRight, Camera, File as FileIcon, Search } from "lucide-react";
 import { Art, categoryArt, type ArtName } from "@/components/art";
 
 /* 여러 화면이 함께 쓰는 작은 부품. 모양은 globals.css의 클래스가 정한다(디자인_양식.md 7절). */
@@ -218,6 +218,31 @@ export function Empty({
       {small && <small>{small}</small>}
       {children}
     </div>
+  );
+}
+
+/** 폰에서 카메라로 사진 한 장을 찍어 넘기는 버튼. 폰 배치에서만 보인다(.only-phone). 찍지 않고 닫으면 아무 일도 없다. */
+export function CameraButton({ onPhoto, disabled }: { onPhoto: (f: File) => void; disabled?: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button className="btn only-phone" type="button" disabled={disabled} onClick={() => input.current?.click()}>
+        <Camera className="ic" aria-hidden />
+        사진 찍기
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png"
+        capture="environment"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) onPhoto(f);
+        }}
+      />
+    </>
   );
 }
 

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --no-warnings scripts/check-markdown.mjs && node --no-warnings scripts/check-scan.mjs"
+    "test": "node --no-warnings --test \"scripts/check-*.mjs\""
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",

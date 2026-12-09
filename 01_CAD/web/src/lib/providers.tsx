@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { useState, type ReactNode } from "react";
 import { ChatProvider } from "@/lib/chat";
+import { SearchProvider } from "@/lib/search";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -22,7 +23,9 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider attribute="data-theme" defaultTheme="dark" enableSystem={false}>
-        <ChatProvider>{children}</ChatProvider>
+        <ChatProvider>
+          <SearchProvider>{children}</SearchProvider>
+        </ChatProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

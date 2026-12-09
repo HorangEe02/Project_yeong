@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 import { ArrowUp, MessageCircle, Plus, X } from "lucide-react";
 import { useChat } from "@/lib/chat";
 import Markdown from "@/components/Markdown";
+import { ownState, pushOwn, replaceOwn } from "@/lib/history-state";
+import { isPhone } from "@/lib/phone";
 
 const SUGGESTIONS = ["재질 알려줘", "분류가 뭐야?", "몇 번째 개정이야?"];
 
@@ -15,10 +17,55 @@ export default function ChatWidget() {
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
 
+  // 이 창이 방문 기록 칸을 가졌는지. 980px 이상에서는 칸을 넣지 않으므로 거기서는 늘 false다:
+  // 그래야 "뒤로"로 화면을 옮겨도 창이 남는다(popstate는 칸을 가진 창만 닫는다)
+  const owned = useRef(false);
+  const refocus = useRef(false);
+
   // 열면 입력칸으로 간다
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);
+
+  // 폰에서는 어디서 열든(여는 버튼, 분석 화면의 버튼) 칸을 한 번 넣어 "뒤로"가 창을 닫게 한다.
+  // 닫혀 있는데 표시가 남았으면(새로 고친 뒤) 지운다
+  useEffect(() => {
+    if (open) {
+      if (!isPhone()) return;
+      if (!ownState(history.state).chat) pushOwn({ chat: true });
+      owned.current = true;
+    } else {
+      owned.current = false;
+      if (ownState(history.state).chat) replaceOwn({ chat: undefined });
+      // 폰에서는 열려 있는 동안 여는 버튼이 display:none이라 닫힌 뒤에 포커스를 줘야 한다
+      if (refocus.current) fab.current?.focus();
+      refocus.current = false;
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const onPop = () => {
+      if (ownState(history.state).chat) return;
+      if (open && owned.current) {
+        owned.current = false;
+        refocus.current = true;
+        setOpen(false);
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [open, setOpen]);
+
+  // 칸이 있으면 "뒤로"가 닫고(popstate가 이어받는다), 없으면 바로 닫는다
+  const close = () => {
+    if (owned.current && ownState(history.state).chat) {
+      history.back();
+      return;
+    }
+    owned.current = false;
+    refocus.current = true;
+    setOpen(false);
+  };
 
   // 새 말이 오면 맨 아래로 내린다
   useEffect(() => {
@@ -28,8 +75,7 @@ export default function ChatWidget() {
   // 포커스가 창 안이나 여는 버튼에 있을 때만 Esc가 닫는다
   const closeOnEscape = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !open) return;
-    setOpen(false);
-    fab.current?.focus();
+    close();
   };
 
   const submit = (e: FormEvent) => {
@@ -74,10 +120,7 @@ export default function ChatWidget() {
             type="button"
             aria-label="닫기"
             title="닫기"
-            onClick={() => {
-              setOpen(false);
-              fab.current?.focus();
-            }}
+            onClick={close}
           >
             <X className="ic" aria-hidden="true" />
           </button>
@@ -164,7 +207,7 @@ export default function ChatWidget() {
         aria-expanded={open}
         aria-controls="chat"
         title="도면 도우미"
-        onClick={() => setOpen(!open)}
+        onClick={() => (open ? close() : setOpen(true))}
         onKeyDown={closeOnEscape}
       >
         <MessageCircle className="ic i-open" aria-hidden="true" />
