@@ -410,9 +410,9 @@ drawing-llm/
 | `TEXT_WEIGHT` | `0.85` | 하이브리드 검색 텍스트 가중치 |
 | `UPLOAD_DIR` | `./data/sample_drawings` | 도면 업로드 디렉토리 |
 | `SCAN_DIR` | `./data/scans` | 사진 스캔 저장 디렉토리 (스캔마다 폴더 하나와 `meta.json`, 복원본에 딸린 것은 그 안의 `vector/`) |
-| `VECTORIZER_CMD` | (빈 목록) | 복원본 워커를 부르는 명령 목록(JSON 배열 글). `[]`이거나 변수를 주지 않으면 복원본 기능이 꺼지고 화면에 관련 버튼이 나오지 않는다. 빈 글(`VECTORIZER_CMD=""`)을 주면 설정을 읽지 못해 서버가 뜨지 않는다. 꼴은 `01_CAD/vectorizer/README.md`의 "호출 모듈에 넘기는 명령 목록" |
+| `VECTORIZER_CMD` | (빈 목록) | 복원본 워커를 부르는 명령 목록(JSON 배열 글). 변수를 주지 않거나, 빈 글(`VECTORIZER_CMD=""`)이나 `[]`를 주면 복원본 기능이 꺼지고 화면에 관련 버튼이 나오지 않는다. JSON 배열 글이 아닌 값을 주면 설정을 읽지 못해 서버가 뜨지 않는다. 꼴은 `01_CAD/vectorizer/README.md`의 "호출 모듈에 넘기는 명령 목록" |
 | `VECTORIZER_TIMEOUT_S` | `600` | 워커 한 번의 한도(초) |
-| `VECTORIZER_MIN_FREE_MIB` | `9500` | 워커를 돌리기 전에 보는 GPU 여유 하한(MiB). 그보다 적으면 돌리지 않고 실패로 끝낸다. 돌리기 전에 `OLLAMA_BASE_URL`의 Ollama에 올라간 모델을 내린다 |
+| `VECTORIZER_MIN_FREE_MIB` | `9500` | 워커를 돌리기 전에 보는 GPU 여유 하한(MiB). 그보다 적으면 돌리지 않고 실패로 끝내며(화면 글 "GPU 메모리가 부족합니다.") 서버 기록에 여유와 하한을 경고로 남긴다. 돌리기 전에 `OLLAMA_BASE_URL`의 Ollama에 올라간 모델을 내린다. API 자신이 등록 때 올린 모델의 메모리(2026-12-10에 약 6.3 GB)도 여유에서 빠지고 내려놓지 않는다. 그날 잰 여유는 9,721 MiB(하한 9,500)였다. 이 실패가 나면 GPU를 쓰는 다른 프로그램을 닫거나 API를 다시 띄운다 |
 | `MAX_FILE_SIZE_MB` | `50` | 최대 파일 크기 (MB) |
 | `SUPPORTED_FORMATS` | `png,jpg,jpeg,pdf,tiff,tif` | 지원 파일 형식 |
 | `DRAWING_PATH_REMAP_FROM` | (빈 문자열) | 도면 경로 치환 원본 접두사 (Docker 경로 매핑용) |
@@ -821,10 +821,10 @@ docker compose up -d --build
 
 # requirements.txt에 pydantic-settings가 포함되어 있는지 확인:
 grep pydantic-settings requirements.txt
-# 출력: pydantic-settings>=2.0.0
+# 출력: pydantic-settings>=2.7.0,<3.0.0
 
 # 없으면 추가 후 Docker 이미지 재빌드:
-echo "pydantic-settings>=2.0.0" >> requirements.txt
+echo "pydantic-settings>=2.7.0,<3.0.0" >> requirements.txt
 docker compose up -d --build
 ```
 

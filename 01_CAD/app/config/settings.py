@@ -2,9 +2,12 @@
 DrawingLLM 설정 관리 모듈
 """
 
+import json
 from pathlib import Path
-from pydantic_settings import BaseSettings
-from pydantic import Field
+from typing import Annotated
+
+from pydantic_settings import BaseSettings, NoDecode
+from pydantic import Field, field_validator
 
 
 def _auto_select_ollama_model() -> str:
@@ -164,9 +167,15 @@ class Settings(BaseSettings):
     drawing_path_remap_to: str = "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/data/"
 
     # === 사진 도면 복원본(SVG) ===
-    vectorizer_cmd: list[str] = Field(default_factory=list)  # 환경 변수 VECTORIZER_CMD(JSON 배열 글). 비면 기능이 꺼진다
+    # 환경 변수 VECTORIZER_CMD(JSON 배열 글). 없거나 빈 글이거나 []이면 기능이 꺼지고 서버는 뜬다
+    vectorizer_cmd: Annotated[list[str], NoDecode] = Field(default_factory=list)
     vectorizer_timeout_s: int = 600
     vectorizer_min_free_mib: int = 9500  # GPU 여유가 이보다 적으면 돌리지 않는다
+
+    @field_validator("vectorizer_cmd", mode="before")
+    @classmethod
+    def _cmd(cls, v):  # NoDecode로 받은 글을 여기서 푼다. 글 목록인지는 pydantic이 본다
+        return (json.loads(v) if v.strip() else []) if isinstance(v, str) else v
 
     # === 파일 처리 ===
     max_file_size_mb: int = 50

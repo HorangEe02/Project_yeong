@@ -98,7 +98,7 @@ async def drain(root: Path) -> int:
             if scan_store.vector_state(scan_store.read_meta(root, scan_id)) != "queued":
                 continue
             scan_store.set_vector(root, scan_id, {"state": "running"})  # 읽기와 쓰기 사이에 await가 없다
-        except (ScanNotFound, OSError) as e:
+        except Exception as e:  # 한 장을 못 읽어도 뒤의 장은 돈다
             logger.info(f"복원본 대기열에서 건너뜀: {scan_id} {e!r}")
             continue
         n += 1
@@ -210,7 +210,7 @@ async def _make(root: Path, scan_id: str) -> dict:
     if free is None:
         logger.info("GPU 여유를 알 수 없어 확인을 건너뜀")
     elif free < settings.vectorizer_min_free_mib:
-        logger.info(f"GPU 여유 {free} MiB")
+        logger.warning(f"GPU 여유 {free} MiB가 하한 {settings.vectorizer_min_free_mib} MiB보다 적어 복원본을 만들지 않음")
         raise _Failed("gpu")
     d = scan_store.vector_dir(root, scan_id)
     work, clean_wh = await asyncio.to_thread(_prepare, d, root / scan_id / scan_store.CLEAN_NAME)
@@ -314,5 +314,5 @@ def _compare_files(d: Path, work: Path, clean_wh: tuple[int, int],
         model_in, rendered = np.asarray(a.convert("L")), np.asarray(b.convert("L"))
     svg = (work / "full.svg").read_text(encoding="utf-8")
     out, diff = compare(model_in, rendered, clean_wh, boxes, text, svg)
-    Image.fromarray(diff, "RGB").save(d / "diff.png", "PNG")
+    Image.fromarray(diff, "RGB").save(d / scan_store.DIFF_NAME, "PNG")
     return out

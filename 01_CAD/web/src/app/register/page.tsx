@@ -359,9 +359,11 @@ export default function RegisterPage() {
                 type="button"
                 disabled={running || items.length === 0}
                 onClick={() => {
-                  items.forEach(dropScan);
-                  setItems([]);
-                  setReviewId(null);
+                  // 복원본을 기다리거나 만드는 카드는 남긴다(창의 버리기처럼). 서버도 그 스캔은 지우지 않는다
+                  const keep = items.filter((it) => converting(it.scan?.vector));
+                  items.filter((it) => !keep.includes(it)).forEach(dropScan);
+                  setItems(keep);
+                  if (!keep.some((it) => it.id === reviewId)) setReviewId(null);
                 }}
               >
                 비우기

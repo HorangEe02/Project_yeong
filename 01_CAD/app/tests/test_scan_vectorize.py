@@ -202,6 +202,34 @@ def test_one_failure_does_not_stop_the_queue(job, monkeypatch, tmp_path):
     assert state(root, first) == "failed" and state(root, second) == "ready"
 
 
+def test_unreadable_queued_scan_does_not_stop_the_queue(job, monkeypatch, tmp_path):
+    root, first = job
+    second = new_scan(root, tmp_path)
+    scan_vectorize.enqueue(root, first)
+    scan_vectorize.enqueue(root, second)
+    (root / first / scan_store.META_NAME).write_text("[1, 2]", encoding="utf-8")  # JSON이지만 묶음이 아니다
+    assert run(root) == 1
+    assert state(root, second) == "ready"
+
+
+def test_unexpected_error_before_the_job_does_not_stop_the_queue(job, monkeypatch, tmp_path):
+    root, first = job
+    second = new_scan(root, tmp_path)
+    scan_vectorize.enqueue(root, first)
+    scan_vectorize.enqueue(root, second)
+    real = scan_store.read_meta
+
+    def read(r, sid):
+        if sid == first:
+            raise RuntimeError("boom")
+        return real(r, sid)
+
+    monkeypatch.setattr(scan_store, "read_meta", read)
+    assert run(root) == 1
+    monkeypatch.setattr(scan_store, "read_meta", real)
+    assert state(root, first) == "queued" and state(root, second) == "ready"
+
+
 def test_cancelled_job_is_skipped(job, monkeypatch):
     root, sid = job
     worker = Mock()

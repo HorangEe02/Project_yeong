@@ -268,3 +268,10 @@ def test_settings_for_the_vectorizer(monkeypatch):
     assert (s.vectorizer_cmd, s.vectorizer_timeout_s, s.vectorizer_min_free_mib) == ([], 600, 9500)
     monkeypatch.setenv("VECTORIZER_CMD", '["wsl.exe", "--exec", "x"]')
     assert Settings(_env_file=None).vectorizer_cmd == ["wsl.exe", "--exec", "x"]
+    for empty in ("", "  ", "[]"):  # 비우면 기능이 꺼지고 서버는 뜬다
+        monkeypatch.setenv("VECTORIZER_CMD", empty)
+        assert Settings(_env_file=None).vectorizer_cmd == []
+    for bad in ("wsl.exe --exec x", '"wsl.exe"', "[1, 2]", '{"a": 1}'):  # JSON이 아니거나 글 목록이 아니면 뜨지 않는다
+        monkeypatch.setenv("VECTORIZER_CMD", bad)
+        with pytest.raises(ValueError):
+            Settings(_env_file=None)
