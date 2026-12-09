@@ -32,6 +32,13 @@ MAGIC_BYTES = {
 
 MAX_FILE_SIZE_BYTES = settings.max_file_size_mb * 1024 * 1024
 
+# 복원본 SVG 응답에 붙인다. 문서로 열려도 스크립트·외부 자원을 못 쓰고, 형식을 짐작하지 못하게 한다
+SVG_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+}
+
 
 def validate_file_extension(filename: str | None, allowed: set[str]) -> str:
     """파일 확장자 검증. 유효하면 확장자 반환, 아니면 HTTPException."""

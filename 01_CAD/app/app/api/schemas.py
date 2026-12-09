@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from core import scan_store, scan_vectorize
+
 
 # ── 응답 모델 ──
 
@@ -42,6 +44,7 @@ class DrawingRecordResponse(BaseModel):
     revision: int = 1
     source_kind: str = ""  # 사진으로 등록했으면 "photo"
     has_original: bool = False  # 정리본으로 등록해 원본 사진이 따로 남아 있으면 True
+    has_svg: bool = False  # 복원본으로 등록했으면 True(/drawings/{id}/svg)
 
     @classmethod
     def from_record(cls, record) -> DrawingRecordResponse:
@@ -72,6 +75,7 @@ class DrawingRecordResponse(BaseModel):
             revision=getattr(record, "revision", 1),
             source_kind=str(meta.get("source_kind", "")),
             has_original=isinstance(meta.get("scan_id"), str) and bool(meta["scan_id"]),
+            has_svg=meta.get("display_kind") == "vector" and isinstance(meta.get("scan_id"), str) and bool(meta["scan_id"]),
         )
 
 
@@ -306,6 +310,28 @@ class UnifiedSearchResultResponse(BaseModel):
 # ── 사진 스캔 ──
 
 
+class ScanVectorResponse(BaseModel):
+    state: str = "none"
+    error: str = ""
+    seconds: float = 0.0
+    line_recall: float | None = None
+    line_precision: float | None = None
+    only_clean: list[str] = Field(default_factory=list)
+    only_clean_total: int = 0
+    only_vector: list[str] = Field(default_factory=list)
+    only_vector_total: int = 0
+    model: str = ""
+    revision: str = ""
+
+    @classmethod
+    def from_meta(cls, meta: dict) -> "ScanVectorResponse":
+        state = scan_store.vector_state(meta)
+        if state == "none":
+            return cls()
+        v = meta["vector"]
+        return cls(**{**{k: v[k] for k in cls.model_fields if k in v}, "state": state})
+
+
 class ScanResponse(BaseModel):
     scan_id: str
     status: str
@@ -318,6 +344,8 @@ class ScanResponse(BaseModel):
     long_side: int
     inverted: bool
     drawing_id: str = ""
+    vector: ScanVectorResponse = Field(default_factory=ScanVectorResponse)
+    vectorizer_available: bool = False
 
     @classmethod
     def from_meta(cls, meta: dict) -> "ScanResponse":
@@ -334,6 +362,8 @@ class ScanResponse(BaseModel):
             long_side=q.get("long_side", 0),
             inverted=q.get("inverted", False),
             drawing_id=meta.get("drawing_id", ""),
+            vector=ScanVectorResponse.from_meta(meta),
+            vectorizer_available=scan_vectorize.available(),
         )
 
 

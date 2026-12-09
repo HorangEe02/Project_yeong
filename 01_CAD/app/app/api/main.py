@@ -10,8 +10,9 @@ CAD Vision REST API — FastAPI 애플리케이션.
 
 from __future__ import annotations
 
+import asyncio
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -56,17 +57,32 @@ def _check_rate_limit(key: str, limit: int) -> bool:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """시작 때 파이프라인을 만든다. 모델 계약·색인 불일치면 서버가 뜨지 않는다."""
+    """시작 때 파이프라인을 만든다. 모델 계약·색인 불일치면 서버가 뜨지 않는다. 복원본 작업은 내려갈 때 취소한다."""
     from core.dependencies import get_pipeline
 
     get_pipeline()
     try:  # 청소가 실패해도 서버는 뜬다
         from core import scan_store
 
-        scan_store.sweep(Path(settings.scan_dir).resolve())
+        root = Path(settings.scan_dir).resolve()
+        scan_store.fail_unfinished(root)  # 지난번에 만들던 복원본은 이어 만들 수 없다
+        scan_store.sweep(root)
     except Exception as e:
         logger.warning(f"스캔 청소 실패: {e}")
-    yield
+    consumer = None
+    try:  # 복원본 작업을 못 띄워도 서버는 뜬다
+        from core import scan_vectorize
+
+        consumer = asyncio.create_task(scan_vectorize.consume(lambda: Path(settings.scan_dir).resolve()))
+    except Exception as e:
+        logger.warning(f"복원본 작업 시작 실패: {type(e).__name__}")
+    try:
+        yield
+    finally:
+        if consumer is not None:
+            consumer.cancel()
+            with suppress(asyncio.CancelledError):
+                await consumer
 
 
 app = FastAPI(
