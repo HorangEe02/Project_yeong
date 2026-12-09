@@ -3,9 +3,11 @@
 import { useRef } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { apiFetch, drawingThumbnailUrl } from "@/lib/api";
 import { useChatSubject } from "@/lib/chat";
+import { useDetailStep } from "@/lib/history-hooks";
+import { usePhone } from "@/lib/phone";
 import { UPLOAD, useSearchSession } from "@/lib/search";
 import { selectedOf, type Mode } from "@/lib/search-session";
 import type { DrawingRecord, StatsResponse, UnifiedSearchResult } from "@/lib/types";
@@ -52,7 +54,8 @@ export default function SearchPage() {
   const all = session.results ?? undefined;
   // 형식 칩은 받은 결과를 파일 확장자로 거른다. 아무것도 누르지 않으면 모두 보인다
   const results = all?.filter((r) => !formats.length || formats.includes(formatOf(nameOf(r))));
-  const selected = selectedOf(results, session.picked, false); // false는 과제 4가 usePhone()으로 바꾼다
+  const selected = selectedOf(results, session.picked, usePhone());
+  const { detail, open, back, backRef } = useDetailStep("search", !!results?.some((r) => r.record_id === session.picked));
   const top = all?.[0];
 
   const id = selected?.record_id ?? "";
@@ -96,7 +99,7 @@ export default function SearchPage() {
     : [categoryLabel(selCategory), selFormat].filter(Boolean).join(" · ");
 
   return (
-    <div className="view" data-view="search">
+    <div className="view" data-view="search" data-detail={detail ? "" : undefined}>
       <h1 className="vh">검색</h1>
 
       <aside className="col" aria-label="검색">
@@ -207,8 +210,12 @@ export default function SearchPage() {
                     <button
                       className="result"
                       type="button"
+                      data-row={r.record_id}
                       aria-current={r === selected ? "true" : undefined}
-                      onClick={() => dispatch({ type: "pick", id: r.record_id })}
+                      onClick={() => {
+                        dispatch({ type: "pick", id: r.record_id });
+                        open(r.record_id);
+                      }}
                     >
                       <Thumb src={drawingThumbnailUrl(r.record_id)} category={text(r.metadata?.category)} />
                       <span>
@@ -224,9 +231,25 @@ export default function SearchPage() {
                 );
               })}
             </ul>
+          ) : !all && session.status === "idle" ? (
+            // 폰 1단계에서는 아래 빈 캔버스가 숨으므로 안내를 결과 패널에 둔다
+            <div className="only-phone">
+              <Empty
+                art="empty-search"
+                title="찾을 도면을 검색해 보세요"
+                small="글, 이미지(PNG, JPG, BMP, TIFF), DXF로 찾을 수 있습니다"
+              />
+            </div>
           ) : null}
         </section>
       </aside>
+
+      <div className="back">
+        <button ref={backRef} className="btn quiet" type="button" aria-label="결과로 돌아가기" onClick={back}>
+          <ArrowLeft className="ic" aria-hidden="true" />결과
+        </button>
+        <strong>{selected ? nameOf(selected) : ""}</strong>
+      </div>
 
       {selected ? (
         <DrawingCanvas key={selected.record_id} id={selected.record_id} name={nameOf(selected)} sub={sub} />

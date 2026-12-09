@@ -42,9 +42,53 @@ const phone = spans.map(([a, b]) => css.slice(a, b)).join("");
 const rest = spans.reduceRight((s, [a, b]) => s.slice(0, a) + s.slice(b), css);
 const selectors = [...phone.matchAll(/([^{}]+)\{/g)].map((m) => m[1]).filter((s) => !s.startsWith("@"));
 const classes = new Set(selectors.flatMap((s) => [...s.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1])));
-const PENDING = ["back", "pick"]; // 마크업은 과제 4(.back)와 과제 7(.pick)이 단다. 달면 여기서 뺀다
-const token = (name) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`);
-const missing = [...classes].filter((c) => !PENDING.includes(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(rest) && !token(c).test(tsx));
+const PENDING = ["pick"]; // 마크업은 과제 7(.pick)이 단다. 달면 여기서 뺀다
+// className에 쓴 글자만 센다: className="…"와 className={…} 안의 문자열(조건식, 템플릿 리터럴 포함)
+const expr = (i) => {
+  let d = 0;
+  for (let k = i; k < tsx.length; k++) {
+    d += (tsx[k] === "{") - (tsx[k] === "}");
+    if (d === 0) return tsx.slice(i + 1, k);
+  }
+  throw new Error("닫히지 않은 className");
+};
+// 식 안의 문자열 조각: "…", '…', 템플릿 리터럴의 글 부분(안의 ${…}에 든 문자열까지)
+const literals = (s) => {
+  const out = [];
+  const stack = ["code"];
+  let buf = "";
+  for (let k = 0; k < s.length; k++) {
+    const c = s[k];
+    if (stack.at(-1) === "tpl") {
+      if (c === "`") stack.pop();
+      else if (c === "$" && s[k + 1] === "{") {
+        stack.push("code");
+        k++;
+      } else {
+        buf += c;
+        continue;
+      }
+      out.push(buf);
+      buf = "";
+    } else if (c === '"' || c === "'") {
+      const e = s.indexOf(c, k + 1);
+      out.push(s.slice(k + 1, e));
+      k = e;
+    } else if (c === "`") stack.push("tpl");
+    else if (c === "{") stack.push("code");
+    else if (c === "}" && stack.length > 1) stack.pop();
+  }
+  return out;
+};
+// 매개변수 이름이 className인 함수에 넘긴 문자열도 센다(tools/page.tsx의 seg("…"))
+const helpers = [...tsx.matchAll(/const (\w+) = \(className\b/g)].map((m) => m[1]);
+const used = new Set(
+  [
+    ...[...tsx.matchAll(/className=(?:"([^"]*)"|\{)/g)].flatMap((m) => (m[1] !== undefined ? [m[1]] : literals(expr(m.index + 10)))),
+    ...helpers.flatMap((h) => [...tsx.matchAll(new RegExp(`\\b${h}\\("([^"]*)"`, "g"))].map((m) => m[1])),
+  ].flatMap((s) => s.split(/\s+/))
+);
+const missing = [...classes].filter((c) => !PENDING.includes(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(rest) && !used.has(c));
 assert.deepEqual(missing, [], `마크업에 없는 클래스: ${missing.join(", ")}`);
 const views = new Set(selectors.flatMap((s) => [...s.matchAll(/\[data-view="([^"]+)"\]/g)].map((m) => m[1])));
 const noView = [...views].filter((v) => !tsx.includes(` data-view="${v}"`)); // 앞의 공백: JSX 속성만 센다(선택자 글 "[data-view=…]"는 빼고)
