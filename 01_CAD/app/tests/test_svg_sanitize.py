@@ -264,3 +264,60 @@ def test_uses_left_out_of_the_result_are_not_rescanned_per_copy(link_calls, body
     out = sanitize_svg(wrap(body))
     assert tags(out).count("path") == N_UNUSED + body.startswith("<g")      # 사본마다 path 하나(가에는 원래 것 하나 더)
     assert len(link_calls) <= 3 * N_UNUSED and time.perf_counter() - t0 < 5  # 일이 n의 상수 배 안이다
+
+
+MARKER = ('<marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">'
+          '<path d="M0 0L6 3L0 6Z"/></marker>')
+LINE = '<line x1="0" y1="0" x2="9" y2="0" stroke="#000" {}/>'
+
+
+def test_keeps_marker_and_its_reference():
+    out = sanitize_svg(wrap(f"<defs>{MARKER}</defs>" + LINE.format('marker-end="url(#arrow)"')))
+    assert '<marker id="arrow"' in out and 'marker-end="url(#arrow)"' in out and "<defs>" in out
+    assert all(a in out for a in ('markerWidth="6"', 'refX="5"', 'orient="auto"'))
+
+
+def test_marker_defined_after_its_use_is_kept():
+    out = sanitize_svg(wrap(LINE.format('marker-start=" url(#arrow) "') + MARKER))
+    assert "<marker" in out and "marker-start=" in out
+
+
+@pytest.mark.parametrize("value", ["url(#nope)", "url(other.svg#arrow)", "url(#arrow) url(#arrow)", "url('#arrow')", "arrow"])
+def test_drops_marker_reference_it_cannot_resolve(value):
+    assert "marker-end" not in sanitize_svg(wrap(MARKER + LINE.format(f'marker-end="{value}"')))
+
+
+def test_paint_url_is_still_none():
+    assert 'fill="none"' in sanitize_svg(wrap(MARKER + '<rect width="1" height="1" fill="url(#arrow)"/>'))
+
+
+@pytest.mark.parametrize("ident", ["1a", "a b", "a)", ""])
+def test_marker_with_bad_id_is_dropped(ident):
+    out = sanitize_svg(wrap(f'<defs><marker id="{ident}"><path d="M0 0"/></marker></defs><path d="M1 1"/>'))
+    assert "marker" not in out and "defs" not in out
+
+
+def test_defs_keeps_only_markers():
+    out = sanitize_svg(wrap(f'<defs><path id="p" d="M9 9"/>{MARKER}<pattern id="h"><path d="M8 8"/></pattern></defs>'))
+    assert "<marker" in out and "pattern" not in out and 'id="p"' not in out and "M9 9" not in out
+
+
+def test_second_marker_with_the_same_id_is_dropped():
+    out = sanitize_svg(wrap(MARKER + '<marker id="arrow"><path d="M7 7"/></marker>'))
+    assert out.count("<marker") == 1 and "M7 7" not in out
+
+
+def test_marker_content_cannot_nest_or_reference_markers():
+    inner = '<marker id="a"><path d="M0 0" marker-end="url(#a)"/><marker id="b"><path d="M1 1"/></marker></marker>'
+    out = sanitize_svg(wrap(inner))
+    assert out.count("<marker") == 1 and "marker-end" not in out and "M1 1" not in out
+
+
+def test_use_pointing_at_a_marker_is_dropped():
+    out = sanitize_svg(wrap(MARKER + '<use href="#arrow"/>'))
+    assert "use" not in out and out.count("<marker") == 1 and "<g" not in out   # 풀어서 빈 <g>로 남기는 것도 틀린 것이다
+
+
+def test_marker_reference_in_style_follows_the_same_rule():
+    out = sanitize_svg(wrap(MARKER + LINE.format('style="marker-end:url(#arrow);marker-start:url(#nope)"')))
+    assert 'marker-end="url(#arrow)"' in out and "marker-start" not in out
