@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Maximize, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
+import { useGestures } from "@/lib/use-gestures";
 
 // 범위와 걸음은 옛 분석 뷰어의 값이다(디자인_양식.md 7절 캔버스)
 const STEP = 1.25;
@@ -12,7 +13,6 @@ export default function DrawingViewer({ src, svg, label }: { src?: string; svg?:
   const [zoom, setZoom] = useState(1);
   const [rot, setRot] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number } | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,6 +26,11 @@ export default function DrawingViewer({ src, svg, label }: { src?: string; svg?:
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+
+  const g = useGestures(
+    (dx, dy) => setPan((p) => ({ x: p.x + dx, y: p.y + dy })),
+    (f) => setZoom((z) => clampZoom(z * f)),
+  );
 
   const fit = () => {
     setZoom(1);
@@ -54,16 +59,10 @@ export default function DrawingViewer({ src, svg, label }: { src?: string; svg?:
         style={style}
         role={svg ? "img" : undefined}
         aria-label={svg ? `${label} 도면` : undefined}
-        onPointerDown={(e) => {
-          drag.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          const start = drag.current;
-          if (start) setPan({ x: e.clientX - start.x, y: e.clientY - start.y });
-        }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerDown={g.onPointerDown}
+        onPointerMove={g.onPointerMove}
+        onPointerUp={g.onPointerUp}
+        onPointerCancel={g.onPointerCancel}
         // 선 색을 테마에 맞추려고(.dxf-svg) 그림이 아니라 SVG 그대로 넣는다. 넣기 전에 lib/svg의 cleanSvg로 거른다
         dangerouslySetInnerHTML={svg ? { __html: svg } : undefined}
       >
