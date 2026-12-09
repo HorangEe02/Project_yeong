@@ -321,3 +321,29 @@ def test_use_pointing_at_a_marker_is_dropped():
 def test_marker_reference_in_style_follows_the_same_rule():
     out = sanitize_svg(wrap(MARKER + LINE.format('style="marker-end:url(#arrow);marker-start:url(#nope)"')))
     assert 'marker-end="url(#arrow)"' in out and "marker-start" not in out
+
+
+def test_style_cannot_change_marker_id():
+    out = sanitize_svg(wrap(f'<defs><marker id="a" style="id:1x"><path d="M0 0"/></marker></defs>' + LINE.format('marker-end="url(#a)"')))
+    assert '<marker id="a"' in out and "1x" not in out and 'marker-end="url(#a)"' in out
+
+
+def test_style_cannot_swap_marker_ids():
+    out = sanitize_svg(wrap('<marker id="a" style="id:b"><path d="M1 1"/></marker><marker id="b" style="id:a"><path d="M2 2"/></marker>'))
+    root = ET.fromstring(out)
+    assert [(m.get("id"), m[0].get("d")) for m in root] == [("a", "M1 1"), ("b", "M2 2")]
+
+
+@pytest.mark.parametrize("body", [
+    '<defs><defs><marker id="a"><path d="M0 0"/></marker></defs></defs>',
+    '<defs><g><marker id="a"><path d="M0 0"/></marker></g></defs>'])
+def test_marker_dropped_with_its_container_leaves_no_reference(body):
+    out = sanitize_svg(wrap(body + LINE.format('marker-end="url(#a)"')))
+    assert "marker" not in out
+
+
+def test_dropped_marker_does_not_make_a_later_one_a_duplicate():
+    out = sanitize_svg(wrap('<defs><g><marker id="a"><path d="M1 1"/></marker></g></defs>' + MARKER.replace('arrow', 'a')
+                            + LINE.format('marker-end="url(#a)"')))
+    assert out.count("<marker") == 1 and "M0 0L6 3" in out and 'marker-end="url(#a)"' in out
+

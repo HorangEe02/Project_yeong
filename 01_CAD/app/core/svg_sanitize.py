@@ -205,25 +205,30 @@ def _add_text(el, text: str) -> None:
         el.text = (el.text or "") + text
 
 
-def _clean(el, ids: set, in_marker: bool = False):
+def _clean(el, in_marker: bool = False):
     """허용 목록의 요소만 새로 만들어 돌려준다. 목록 밖이면 None(자식도 함께 버린다).
-    ids에는 남긴 marker의 id가 쌓인다. marker-* 값은 모양만 보고 두고, 정의가 있는지는 sanitize_svg가 마지막에 가른다."""
+    marker-* 값은 모양만 보고 두고, marker의 중복 id와 정의가 있는지는 _resolve_markers가 마지막에 가린다."""
     name = _name(el)
     is_marker = name == "marker"
-    if (name not in ALLOWED_TAGS and name not in ("marker", "defs")) or (in_marker and name in ("svg", "marker", "defs")):
+    if name not in ALLOWED_TAGS and name not in ("marker", "defs"):
+        return None
+    if in_marker and name in ("svg", "marker", "defs"):
+        return None
+    if is_marker and not re.fullmatch(_MARKER_ID, el.get("id", "")):
         return None
     if is_marker:
-        ident = el.get("id", "")
-        if not re.fullmatch(_MARKER_ID, ident) or ident in ids:
-            return None
-        ids.add(ident)
-    allowed = ALLOWED_ATTRS | MARKER_ATTRS if is_marker else ALLOWED_ATTRS if name != "defs" else set()
-    refs = MARKER_REFS if not (in_marker or is_marker) and name != "defs" else set()
+        allowed = ALLOWED_ATTRS | MARKER_ATTRS
+    elif name == "defs":
+        allowed = set()
+    else:
+        allowed = ALLOWED_ATTRS
+    refs = set() if in_marker or is_marker or name == "defs" else MARKER_REFS
     attrs = dict(el.attrib)
     for decl in attrs.pop("style", "").split(";"):
         key, sep, value = decl.partition(":")
-        if sep and key.strip() in allowed | refs:
-            attrs[key.strip()] = value.strip()  # CSS처럼 style이 속성을 이기고, 뒤의 선언이 앞을 이긴다
+        key = key.strip()
+        if sep and key != "id" and key in allowed | refs:  # id는 style로 바꿀 수 없다
+            attrs[key] = value.strip()  # CSS처럼 style이 속성을 이기고, 뒤의 선언이 앞을 이긴다
     out = ET.Element(name, {k: v if _safe_value(v) else "none" for k, v in attrs.items()
                             if k in allowed and (k in PAINT_ATTRS or _safe_value(v))})
     out.attrib.update({k: v.strip() for k, v in attrs.items() if k in refs and _MARKER_REF.fullmatch(v.strip())})
@@ -231,7 +236,7 @@ def _clean(el, ids: set, in_marker: bool = False):
     if in_text:
         out.text = el.text
     for child in el:
-        cleaned = _clean(child, ids, in_marker or is_marker)
+        cleaned = _clean(child, in_marker or is_marker)
         if cleaned is not None and name == "defs" and _name(child) != "marker":
             cleaned = None
         if cleaned is not None:
@@ -241,6 +246,22 @@ def _clean(el, ids: set, in_marker: bool = False):
         elif in_text and child.tail:
             _add_text(out, child.tail)
     return None if name == "defs" and not len(out) else out
+
+
+def _resolve_markers(el, seen: set) -> None:
+    """결과 나무에서 문서 순서로 marker id를 등록한다. 같은 id가 또 나오면 뒤의 것을 버리고, 비게 된 defs도 버린다.
+    이미 버려진 가지는 나무에 없으므로 남은 marker만 등록된다."""
+    for child in list(el):
+        if child.tag == "marker":
+            if child.get("id") in seen:
+                el.remove(child)
+                if el.tag in TEXT_TAGS and child.tail:
+                    _add_text(el, child.tail)
+                continue
+            seen.add(child.get("id"))
+        _resolve_markers(child, seen)
+        if child.tag == "defs" and not len(child):
+            el.remove(child)
 
 
 def sanitize_svg(text: str) -> str:
@@ -264,11 +285,12 @@ def sanitize_svg(text: str) -> str:
     if _too_deep(root):
         raise SvgRejected("nested too deeply")
     _inline_uses(root, n_read, n_bytes)
-    ids: set = set()
-    out = _clean(root, ids)
-    for el in out.iter():  # 정의가 남은 marker만 가리킬 수 있다. 정의가 쓰는 곳보다 뒤에 있어도 된다
+    out = _clean(root)
+    seen: set = set()
+    _resolve_markers(out, seen)
+    for el in out.iter():  # 정의가 쓰는 곳보다 뒤에 있어도 되므로 참조는 등록이 다 끝난 뒤에 가린다
         for attr in MARKER_REFS & set(el.keys()):
-            if _MARKER_REF.fullmatch(el.get(attr)).group(1) not in ids:
+            if _MARKER_REF.fullmatch(el.get(attr)).group(1) not in seen:
                 del el.attrib[attr]
     out.set("xmlns", SVG_NS)
     text = ET.tostring(out, encoding="unicode")
