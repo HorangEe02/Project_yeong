@@ -454,6 +454,12 @@ a.btn { text-decoration:none; }                               /* "원본 사진 
 .scan-compare p:not(.hint) { margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
 .scan-tokens { display:flex; flex-wrap:wrap; gap:4px; }
 .scan-tokens > span { min-height:22px; max-width:100%; overflow-wrap:anywhere; padding:0 6px; border-radius:var(--r-chip); background:var(--panel-3); font:500 12px/22px var(--font-mono); color:var(--txt-1); }
+/* 복원본 도면의 표시(양식 14.5): 미리보기 상자 왼쪽 위, 검색 뷰어의 파일 이름 아래 */
+.tag.scan-mark { background:var(--panel); box-shadow:var(--shadow-1); color:var(--txt-1); }   /* 그림 위에 뜨므로 패널 면과 1층 그림자 */
+.preview > .scan-mark { position:absolute; left:8px; top:8px; z-index:10; }
+.cv-mark { position:absolute; left:16px; top:64px; z-index:10; display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.cv-mark .btn { background:var(--panel); box-shadow:var(--shadow-1); }
+.cv-mark .hint { padding:2px 8px; border-radius:var(--r-chip); background:var(--panel); box-shadow:var(--shadow-1); color:var(--txt-2); }   /* 폰에서는 도면의 틀 위에 놓이므로 면을 깐다 */
 }
 
 @media (max-width:1100px) {
@@ -520,6 +526,7 @@ a.btn { text-decoration:none; }                               /* "원본 사진 
   [data-view="search"] .cv-title,
   [data-view="dash"]:not([data-detail]) .pv,
   [data-view="dash"][data-detail] > main, [data-view="dash"][data-detail] .panel:not(.pv) { display:none; }
+  [data-view="search"] .cv-mark { top:16px; }                 /* 폰에서는 파일 이름을 숨기므로 그 자리로 */
 
   /* 대시보드: 열을 풀어 "시스템 상태"만 맨 아래로 내린다(누르는 것이 없는 패널이라 포커스 순서는 그대로다) */
   [data-view="dash"] > aside, [data-view="dash"] .scroll { display:contents; }

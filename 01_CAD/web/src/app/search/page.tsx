@@ -263,7 +263,13 @@ export default function SearchPage() {
       </div>
 
       {selected ? (
-        <DrawingCanvas key={selected.record_id} id={selected.record_id} name={nameOf(selected)} sub={sub} />
+        <DrawingCanvas
+          key={selected.record_id}
+          id={selected.record_id}
+          name={nameOf(selected)}
+          sub={sub}
+          restored={text(selected.metadata?.display_kind) === "vector"}
+        />
       ) : (
         // 고른 도면이 없으면 오른쪽 열을 걷고 캔버스가 그 자리까지 쓴다
         <main className="canvas col-[2/-1]" aria-label="도면 뷰어">
