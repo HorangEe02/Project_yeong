@@ -507,11 +507,11 @@ pytest tests/ --cov=core --cov=config --cov-report=term-missing
 | | GET | `/api/v1/drawings/{id}` | 도면 조회 |
 | | DELETE | `/api/v1/drawings/{id}` | 도면 삭제 (정리본으로 등록한 도면이면 스캔 폴더도 지움) |
 | | GET | `/api/v1/drawings/{id}/original` | 정리본으로 등록한 도면의 원본 사진(JPEG). 없으면 404 |
-| **사진 스캔** | POST | `/api/v1/scans` | 사진(PNG/JPG)을 올려 원본과 정리본 만들기. 못 읽으면 400 |
+| **사진 스캔** | POST | `/api/v1/scans` | 사진(PNG/JPG)을 올려 원본과 정리본 만들기. 못 읽으면 400, 크기 상한(`MAX_FILE_SIZE_MB`, 기본 50MB)을 넘으면 413 |
 | | GET | `/api/v1/scans/{id}` | 스캔 조회. 없으면 404 |
 | | GET | `/api/v1/scans/{id}/file/{kind}` | 그림 받기. `kind`는 `original`(JPEG) 또는 `clean`(PNG), 그 밖은 404 |
 | | PUT | `/api/v1/scans/{id}/corners` | 모서리 네 점을 고쳐 정리본 다시 만들기. 상태가 안 맞으면 409, 점이 틀리면 422 |
-| | POST | `/api/v1/scans/{id}/register` | 스캔을 도면으로 등록 (`display=original` 또는 `clean`). 이미 등록했거나 등록 중이면 409 |
+| | POST | `/api/v1/scans/{id}/register` | 스캔을 도면으로 등록 (`display=original` 또는 `clean`, 기본 `original`; `category` 기본 `""`이면 자동 분류; `use_llm` 기본 `false`). 이미 등록했거나 등록 중이면 409 |
 | | DELETE | `/api/v1/scans/{id}` | 등록하지 않은 스캔 버리기. 등록했거나 등록 중이면 409 |
 | **검색** | POST | `/api/v1/drawings/search/text` | 텍스트 검색 |
 | | POST | `/api/v1/drawings/search/image` | 이미지 유사 검색 |
@@ -530,6 +530,8 @@ pytest tests/ --cov=core --cov=config --cov-report=term-missing
 | | GET | `/api/v1/models` | Ollama 모델 목록 |
 | | PUT | `/api/v1/settings/model` | 모델 변경 |
 | | POST | `/api/v1/feedback` | 피드백 제출 |
+
+> 같은 스캔을 한 번만 등록한다는 보장은 워커가 하나이고, 등록 라우트의 상태 확인과 상태 쓰기(`registering`) 사이에 `await`가 없다는 데 기댄다. 워커를 늘리면 `scan_store`에 잠금이 필요하다.
 
 ---
 

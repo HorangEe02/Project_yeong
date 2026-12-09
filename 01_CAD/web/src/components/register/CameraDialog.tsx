@@ -92,28 +92,39 @@ export default function CameraDialog({
     };
   }, [open, deviceId]);
 
+  const shooting = useRef(false); // 찍는 중의 연타를 막는다. 같은 렌더 안의 두 번째 클릭도 막도록 상태가 아닌 ref로 둔다
+
   const shoot = async () => {
     const v = video.current;
     const track = (v?.srcObject as MediaStream | null)?.getVideoTracks()[0];
-    if (!v || !track) return;
-    setNote("");
-    let blob: Blob | null = null;
-    const Capture = (window as unknown as { ImageCapture?: PhotoCapture }).ImageCapture;
-    if (Capture) {
-      try {
-        const shot = await new Capture(track).takePhoto();
-        if (shot.type === "image/jpeg") blob = shot;
-      } catch {
-        // 지원하지 않는 카메라는 아래의 화면 캡처로 간다
+    if (!v || !track || shooting.current) return;
+    shooting.current = true;
+    try {
+      setNote("");
+      let blob: Blob | null = null;
+      const Capture = (window as unknown as { ImageCapture?: PhotoCapture }).ImageCapture;
+      if (Capture) {
+        try {
+          // 끝나지 않는 카메라가 있어 3초가 지나면 화면 캡처로 간다
+          const shot = await Promise.race([
+            new Capture(track).takePhoto(),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+          ]);
+          if (shot?.type === "image/jpeg") blob = shot;
+        } catch {
+          // 지원하지 않는 카메라는 아래의 화면 캡처로 간다
+        }
       }
+      blob ??= await jpegFromVideo(v);
+      if (!blob) {
+        setNote("사진을 만들지 못했습니다.");
+        return;
+      }
+      onCapture(new File([blob], photoName(new Date()), { type: "image/jpeg" }));
+      setShots((n) => n + 1);
+    } finally {
+      shooting.current = false;
     }
-    blob ??= await jpegFromVideo(v);
-    if (!blob) {
-      setNote("사진을 만들지 못했습니다.");
-      return;
-    }
-    onCapture(new File([blob], photoName(new Date()), { type: "image/jpeg" }));
-    setShots((n) => n + 1);
   };
 
   const live = view === "live";
@@ -189,7 +200,6 @@ export default function CameraDialog({
           ref={picker}
           type="file"
           accept="image/jpeg,image/png"
-          capture="environment"
           multiple
           hidden
           onChange={(e) => {
