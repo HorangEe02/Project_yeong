@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/lib/providers";
+import AppShell from "@/components/layout/AppShell";
 import TopBar from "@/components/layout/TopBar";
 import ChatWidget from "@/components/chat/ChatWidget";
 
@@ -36,10 +37,10 @@ export default function RootLayout({
       <body>
         <Providers>
           {/* 화면(page)이 내놓는 열들이 이 3열 격자에 바로 놓인다 */}
-          <div className="app">
+          <AppShell>
             <TopBar />
             {children}
-          </div>
+          </AppShell>
           <ChatWidget />
         </Providers>
       </body>
