@@ -151,11 +151,16 @@ async def register_scan(
         raise safe_error(e, "사진 도면 등록")
 
     # 도면은 이미 색인에 들어갔다. 뒷정리가 실패해도 상태를 되돌리지 않고 로그만 남긴다
+    marked = False
     try:
         scan_store.set_status(root, scan_id, "registered", drawing_id=record.drawing_id)
+        marked = True
     except Exception as e:
         logger.error(f"등록 표시 실패: {type(e).__name__}: {e}")
-    if display == "original":
+    if display == "original" and not (marked and Path(record.file_path).is_file()):
+        # 보관본이 없으면(복사 실패) 스캔의 사진이 서버에 남은 유일한 사본이다
+        logger.warning("등록 표시나 보관본을 확인하지 못해 스캔 그림을 남긴다")
+    elif display == "original":
         try:
             scan_store.drop_images(root, scan_id)
         except Exception as e:

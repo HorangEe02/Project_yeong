@@ -217,7 +217,7 @@ async def delete_drawing(drawing_id: str, pipeline=Depends(get_pipeline)):
     if isinstance(scan_id, str):
         try:
             scan_store.delete_scan(Path(settings.scan_dir).resolve(), scan_id)
-        except Exception as e:  # 도면은 이미 지웠다. 폴더는 청소가 치운다
+        except Exception as e:  # 도면은 이미 지웠다. 원본이 든 폴더는 청소(sweep)도 지우지 않아 남는다
             logger.warning(f"스캔 폴더 지우기 실패: {type(e).__name__}")
     return {"status": "deleted", "drawing_id": drawing_id}
 

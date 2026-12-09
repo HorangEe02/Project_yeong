@@ -31,15 +31,21 @@ def photo_bytes(w=1200, h=900, paper=True, fmt="JPEG") -> bytes:
 
 
 @pytest.fixture
-def pipeline():
+def pipeline(tmp_path):
     p = MagicMock()
     p.calls = []
+    store = tmp_path / "store"
 
     def fake_register(image_path, category="", use_llm=False, copy_to_store=False, extra_metadata=None):
         assert Path(image_path).is_file()  # 부른 그 순간에 임시 파일이 있어야 한다
         p.calls.append((Path(image_path).name, dict(extra_metadata or {})))
+        kept = Path(image_path)
+        if copy_to_store:  # 실제 파이프라인처럼 보관 폴더에 복사본을 남긴다
+            store.mkdir(exist_ok=True)
+            kept = store / kept.name
+            kept.write_bytes(Path(image_path).read_bytes())
         return SimpleNamespace(
-            drawing_id="d-001", file_path="x", file_name=Path(image_path).name, ocr_text="",
+            drawing_id="d-001", file_path=str(kept), file_name=Path(image_path).name, ocr_text="",
             part_numbers=[], dimensions=[], materials=[], category=category, description="",
             yolo_confidence=0.0, yolo_needs_review=False, detected_regions=[],
             metadata=dict(extra_metadata or {}),
@@ -201,6 +207,32 @@ def test_cleanup_failure_after_register_does_not_revert(client, pipeline, scan_r
     assert scan_store.read_meta(scan_root, sid)["status"] == "registered"
     assert client.post(f"/api/v1/scans/{sid}/register").status_code == 409
     assert len(pipeline.calls) == 1
+
+def test_register_original_keeps_images_when_mark_fails(client, pipeline, scan_root, monkeypatch):
+    sid = upload(client).json()["scan_id"]
+    real = scan_store.set_status
+
+    def fail_on_registered(root, scan_id, status, **kw):
+        if status == "registered":
+            raise OSError("디스크 가득")
+        return real(root, scan_id, status, **kw)
+
+    monkeypatch.setattr(scan_store, "set_status", fail_on_registered)
+    assert client.post(f"/api/v1/scans/{sid}/register").status_code == 200
+    assert len(list((scan_root / sid).iterdir())) == 3   # 등록 표시가 안 됐으면 원본을 지우지 않는다
+
+def test_register_original_keeps_images_when_stored_copy_missing(client, pipeline, scan_root):
+    sid = upload(client).json()["scan_id"]
+    fake = pipeline.register_drawing.side_effect
+
+    def register_without_copy(image_path, **kw):
+        record = fake(image_path, **kw)
+        record.file_path = str(scan_root / "없는 파일.jpg")  # 보관 폴더로 복사가 실패한 경우
+        return record
+
+    pipeline.register_drawing.side_effect = register_without_copy
+    assert client.post(f"/api/v1/scans/{sid}/register").status_code == 200
+    assert len(list((scan_root / sid).iterdir())) == 3   # 서버에 남은 사진이 이것뿐이다
 
 def test_register_unknown_scan_is_404(client, pipeline):
     assert client.post(f"/api/v1/scans/{'a' * 32}/register").status_code == 404
