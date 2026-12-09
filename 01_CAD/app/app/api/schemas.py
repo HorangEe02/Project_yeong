@@ -294,3 +294,41 @@ class UnifiedSearchResultResponse(BaseModel):
             metadata=r.metadata,
             thumbnail_path=r.thumbnail_path or "",
         )
+
+
+# ── 사진 스캔 ──
+
+
+class ScanResponse(BaseModel):
+    scan_id: str
+    status: str
+    file_stem: str
+    width: int
+    height: int
+    corners: list[list[float]]
+    paper_found: bool
+    low_res: bool
+    long_side: int
+    inverted: bool
+    drawing_id: str = ""
+
+    @classmethod
+    def from_meta(cls, meta: dict) -> "ScanResponse":
+        q = meta.get("quality", {})
+        return cls(
+            scan_id=meta["scan_id"],
+            status=meta["status"],
+            file_stem=meta["file_stem"],
+            width=meta["width"],
+            height=meta["height"],
+            corners=meta["corners"],
+            paper_found=meta["paper_found"],
+            low_res=q.get("low_res", False),
+            long_side=q.get("long_side", 0),
+            inverted=q.get("inverted", False),
+            drawing_id=meta.get("drawing_id", ""),
+        )
+
+
+class ScanCornersRequest(BaseModel):
+    corners: list[list[float]]
