@@ -4,6 +4,7 @@ import { Alert, Empty, Tag, Thumb } from "@/components/ui";
 import { drawingThumbnailUrl, scanFileUrl } from "@/lib/api";
 import { isPhotoFile } from "@/lib/scan";
 import { converting } from "@/lib/scan-restore";
+import { bounceNote } from "@/lib/scan-vector";
 import type { ScanInfo } from "@/lib/types";
 
 export type JobStatus = "pending" | "cleaning" | "review" | "running" | "done" | "failed";
@@ -103,6 +104,8 @@ export default function ProcessingQueue({
             )}
             <StatusChip status={item.status} scan={item.scan} />
           </span>
+          {/* 복원본 등록이 거절돼 확인 필요로 돌아온 카드는 서버의 까닭을 둔다 */}
+          {bounceNote(item.status, item.error) && <Alert>{item.error}</Alert>}
           {item.status === "failed" && (
             <Alert
               action={

@@ -40,6 +40,9 @@ export const rate = (x: number | null): string => (x == null ? "—" : x.toFixed
 /** 다 보이지 않은 토큰 수. 없으면 빈 글. */
 export const more = (shown: number, total: number): string => (total > shown ? `외 ${total - shown}개` : "");
 
+/** 복원본으로 등록하려다 409로 확인 필요에 돌아온 카드가 보일 서버 글. 실패 카드는 따로 그리므로 빈 글. */
+export const bounceNote = (status: string, error?: string): string => (status === "review" && error ? error : "");
+
 /** apiFetch의 "API 409: {"detail": …}"에서 서버의 글만 꺼낸다. */
 export function detailOf(message: string): string {
   const body = message.replace(/^API \d+: /, "");

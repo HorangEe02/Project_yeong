@@ -254,7 +254,8 @@ export default function RegisterPage() {
               // 확인 창이 그 사이에 바꾼 카드(취소 등)는 늦게 온 답으로 되돌리지 않는다
               if (!sid || !ids.includes(sid) || !converting(it.scan?.vector)) return [it];
               const scan = byId.get(sid);
-              if (scan) return [{ ...it, scan }];
+              // 만드는 중이라 거절된 카드는 변환이 끝나면 그 까닭이 더는 맞지 않는다
+              if (scan) return [{ ...it, scan, error: it.status === "review" && !converting(scan.vector) ? undefined : it.error }];
               if (!it.file) return [];
               return [{ ...it, status: "failed" as JobStatus, scan: undefined, display: undefined, error: `${GONE} 다시 시도하면 사진을 다시 정리합니다.` }];
             }),

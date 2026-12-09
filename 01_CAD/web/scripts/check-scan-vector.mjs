@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LOST, READY, announce, controls, detailOf, failLine, fallBack, more, rate } from "../src/lib/scan-vector.ts";
+import { LOST, READY, announce, bounceNote, controls, detailOf, failLine, fallBack, more, rate } from "../src/lib/scan-vector.ts";
 
 test("상태표(양식 14.4)", () => {
   const row = (s) => {
@@ -50,4 +50,11 @@ test("서버의 글만 꺼낸다", () => {
   assert.equal(detailOf('API 409: {"detail":"복원본 기능이 꺼져 있습니다."}'), "복원본 기능이 꺼져 있습니다.");
   assert.equal(detailOf("API 500: Internal Server Error"), "Internal Server Error");
   assert.equal(detailOf("Failed to fetch"), "Failed to fetch");
+});
+
+test("등록 거절 글은 확인 필요 카드에만", () => {
+  assert.equal(bounceNote("review", "복원본이 준비되지 않았습니다."), "복원본이 준비되지 않았습니다.");
+  assert.equal(bounceNote("review", undefined), "");
+  assert.equal(bounceNote("review", ""), "");
+  for (const s of ["pending", "cleaning", "running", "done", "failed"]) assert.equal(bounceNote(s, "x"), "");
 });

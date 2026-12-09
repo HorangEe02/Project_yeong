@@ -180,7 +180,9 @@ function Review({
   useEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
-    root.current?.querySelector<HTMLButtonElement>("[data-act] button")?.focus();
+    // 다시 나온 버튼이 꺼져 있거나(적용 안 한 모서리) 없으면(만드는 중) 눌린 보기 탭으로
+    const el = root.current;
+    (el?.querySelector<HTMLButtonElement>("[data-act] button:not(:disabled)") ?? el?.querySelector<HTMLButtonElement>(".seg button[aria-pressed=true]"))?.focus();
   });
 
   const zoomBy = (f: number) => setView((v) => ({ ...v, z: Math.min(MAX, Math.max(MIN, v.z * f)) }));
@@ -224,6 +226,7 @@ function Review({
   const apply = async () => {
     setSending(true);
     setError("");
+    if (item.error) onUpdate(item.id, { error: undefined }); // 카드에 남은 등록 거절 글은 이제 맞지 않는다
     const sent = draft;
     try {
       const next = await apiFetch<ScanInfo>(`/scans/${scan.scan_id}/corners`, {
@@ -252,6 +255,7 @@ function Review({
   const vectorRequest = async (path: string, method: "POST" | "DELETE") => {
     setSending(true);
     setError("");
+    if (item.error) onUpdate(item.id, { error: undefined }); // 카드에 남은 등록 거절 글은 이제 맞지 않는다
     try {
       const next = await apiFetch<ScanInfo>(`/scans/${scan.scan_id}/${path}`, { method });
       refocus.current = true;
@@ -265,9 +269,11 @@ function Review({
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(detailOf(message));
+      refocus.current = true;
       if (message.startsWith("API 409")) {
         const now = await apiFetch<ScanInfo>(`/scans/${scan.scan_id}`).catch(() => null);
-        if (now) onUpdate(item.id, { scan: now });
+        // 다른 곳에서 다시 만들었을 수 있다. version을 올려 앞서 본 복원본 주소를 다시 쓰지 않는다
+        if (now) onUpdate(item.id, { scan: now, version: version + 1 });
       }
     } finally {
       setSending(false);
@@ -340,8 +346,9 @@ function Review({
               onPointerUp={g.onPointerUp}
               onPointerCancel={g.onPointerCancel}
             >
+              {/* 주소마다 새 요소: src만 바꾸면 새 그림이 올 때까지 앞 그림이 새 이름(alt)을 달고 남는다. 배율과 자리는 층에 있어 그대로다 */}
               {/* eslint-disable-next-line @next/next/no-img-element -- 백엔드가 내주는 그림이라 next/image의 최적화 대상이 아니다 */}
-              <img src={layerSrc} alt={layerAlt} draggable={false} />
+              <img key={layerSrc} src={layerSrc} alt={layerAlt} draggable={false} />
             </div>
           )}
           {original && (
