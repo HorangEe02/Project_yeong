@@ -27,6 +27,13 @@ s = reduce(s, { type: "format", format: "PNG" });
 s = reduce(s, { type: "format", format: "DXF" });
 assert.deepEqual(s.formats, ["PNG"]);
 
+// file과 category는 그 칸만 바꾼다(결과·고른 도면·형식 칩은 그대로)
+let t = reduce(reduce(reduce(INITIAL, { type: "start", token: 1, req: q }), { type: "done", token: 1, results: [r("a")] }), { type: "pick", id: "a" });
+t = reduce(t, { type: "format", format: "PNG" });
+const f = { name: "x.png" };
+assert.deepEqual(reduce(t, { type: "file", file: f }), { ...t, file: f });
+assert.deepEqual(reduce(t, { type: "category", category: "bracket" }), { ...t, category: "bracket" });
+
 assert.equal(selectedOf([r("a"), r("b")], null, false).record_id, "a");     // 데스크톱: 첫 줄
 assert.equal(selectedOf([r("a"), r("b")], null, true), undefined);           // 폰: 저절로 고르지 않는다
 assert.equal(selectedOf([r("a"), r("b")], "b", true).record_id, "b");

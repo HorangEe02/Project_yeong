@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { Box, LayoutDashboard, Moon, ScanSearch, Search, SlidersHorizontal, Sun, Upload, User, Wrench } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { ownState } from "@/lib/history-state";
 import { isOllamaConnected, type StatsResponse } from "@/lib/types";
 import { Art } from "@/components/art";
 import { Tag } from "@/components/ui";
@@ -48,7 +49,18 @@ export default function TopBar() {
           {TABS.map(([href, name, Icon]) => {
             const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
             return (
-              <Link key={href} href={href} aria-current={current ? "page" : undefined}>
+              <Link
+                key={href}
+                href={href}
+                aria-current={current ? "page" : undefined}
+                onNavigate={(e) => {
+                  // 상세 단계에서 지금 화면의 탭을 누르면 같은 주소 이동이 표시를 지우므로, 이동을 막고 뒤로가기와 같게 목록으로 돌린다
+                  if (current && ownState(history.state).detail) {
+                    e.preventDefault();
+                    history.back();
+                  }
+                }}
+              >
                 <Icon className="ic" aria-hidden="true" />
                 {name}
               </Link>

@@ -14,6 +14,7 @@ const tsx = srcs.map(([, t]) => t).join("\n");
 // 1. :hover는 마우스가 있는 기기에서만 건다(폰에서 누른 뒤 색이 남지 않게)
 const hover = css.split("\n").map((l) => l.replace(/\s+/g, "")).filter((l) => l.includes(":hover"));
 assert.equal(hover.length, 13, `:hover 줄 ${hover.length}개`);
+// 12는 @media (hover:hover)로 감싼 :hover 규칙의 개수다. 감싼 규칙을 더하면 이 수도 올린다.
 assert.equal(hover.filter((l) => l.startsWith("@media(hover:hover){")).length, 12, `@media(hover:hover)로 감싸지 않은 줄: ${hover.join("\n")}`);
 assert.equal(hover.filter((l) => l.startsWith(".icon-btn.send,.icon-btn.send:hover")).length, 1);
 

@@ -22,7 +22,6 @@ export function mergeOwn(state: unknown, patch: OwnState): OwnState {
   return ownState({ ...ownState(state), ...patch });
 }
 
-// 주소 인자를 주지 않는다: 주소가 그대로라 Next가 화면을 다시 만들지 않는다
 function nextState(patch: OwnState): Record<string, unknown> {
   const s = history.state && typeof history.state === "object" ? { ...history.state } : {};
   delete s.detail;
@@ -30,6 +29,7 @@ function nextState(patch: OwnState): Record<string, unknown> {
   return { ...s, ...mergeOwn(history.state, patch) };
 }
 
+// 주소 인자를 주지 않는다: 주소가 그대로라 Next가 화면을 다시 만들지 않는다
 export function pushOwn(patch: OwnState): void {
   history.pushState(nextState(patch), "");
   window.dispatchEvent(new Event(OWN_EVENT));

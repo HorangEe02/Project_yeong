@@ -58,7 +58,7 @@ export default function ChatWidget() {
 
   // 칸이 있으면 "뒤로"가 닫고(popstate가 이어받는다), 없으면 바로 닫는다
   const close = () => {
-    if (ownState(history.state).chat) {
+    if (owned.current && ownState(history.state).chat) {
       history.back();
       return;
     }

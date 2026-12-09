@@ -17,7 +17,7 @@
 
   function phone() {
     const out = [];
-    const W = innerWidth, H = innerHeight;
+    const W = document.documentElement.clientWidth, H = innerHeight;
     const need = (ok, msg) => { if (!ok) out.push(msg); };
 
     need(document.documentElement.scrollWidth <= W, `가로 스크롤: scrollWidth ${document.documentElement.scrollWidth} > ${W}`);

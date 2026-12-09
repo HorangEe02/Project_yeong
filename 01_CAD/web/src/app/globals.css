@@ -520,7 +520,6 @@ html[data-theme="light"] .modal::backdrop { background:rgb(17 24 39 / .3); }
   .pick .btn { flex:1; }
   .empty .pick { margin-top:8px; }
   .empty .pick .btn { flex:none; margin-top:0; }
-  .stack:not([data-input="image"]) > .pick, .stack[data-input="image"] > .search { display:none; }
 
   /* 도구: 고르는 탭은 맨 위에서 옆으로 스크롤한다. 열이 많은 표는 패널 안에서 옆으로 스크롤한다 */
   [data-view="tools"] > .seg { overflow-x:auto; scrollbar-width:none; }
@@ -534,8 +533,7 @@ html[data-theme="light"] .modal::backdrop { background:rgb(17 24 39 / .3); }
   .chat-fab { bottom:calc(80px + env(safe-area-inset-bottom)); }
   .chat { inset:0; width:auto; max-width:none; height:auto; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); border-radius:0; box-shadow:none; }
   .chat:not([hidden]) ~ .chat-fab { display:none; }
-  .chat-h strong { flex:none; white-space:nowrap; }
-  .chat-h .tag { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; line-height:22px; }
+  .chat-h .icon-btn { flex:none; }
 }
 /* 폰에는 올리기 상태가 없다. 누르는 동안 같은 면을 보인다. 고른 것과 색을 채운 버튼은 그대로 둔다 */
 @media (hover:none) {

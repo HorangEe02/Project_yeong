@@ -44,6 +44,7 @@ export function useDetailStep(name: "search" | "dash", valid: boolean) {
 
   const back = useCallback(() => {
     if (ownState(history.state).detail === name) history.back();
+    else replaceOwn({ detail: undefined });
   }, [name]);
 
   useEffect(() => {

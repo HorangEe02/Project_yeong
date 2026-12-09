@@ -41,7 +41,7 @@ export default function RegisterPage() {
       const added = picked.map((f) => {
         let file = f;
         if (needsPhotoName(f.name)) {
-          file = new File([f], uniquePhotoName(new Date(f.lastModified), f, taken), { type: f.type, lastModified: f.lastModified });
+          file = new File([f], uniquePhotoName(new Date(f.lastModified || Date.now()), f, taken), { type: f.type, lastModified: f.lastModified });
         }
         taken.add(file.name);
         return { id: String(nextId.current++), file, status: "pending" as JobStatus };

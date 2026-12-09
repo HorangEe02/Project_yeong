@@ -108,7 +108,7 @@ export default function SearchPage() {
           <h2 className="panel-h" style={{ margin: 0 }}>
             검색
           </h2>
-          <div className="pad stack" data-input={session.mode}>
+          <div className="pad stack">
             {mode === "text" ? (
               <SearchField
                 label="검색어"
