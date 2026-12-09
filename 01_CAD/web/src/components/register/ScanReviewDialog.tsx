@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { X } from "lucide-react";
 import { apiFetch, scanFileUrl } from "@/lib/api";
 import { CORNER_NAMES, isClockwiseConvex, moveCorner, toImagePoint, type Corner } from "@/lib/scan";
@@ -100,6 +100,7 @@ function Review({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const most = useRef(0);
   const keysId = useId();
   const [tab, setTab] = useState<Kind>("original");
   const [draft, setDraft] = useState<Corner[]>(scan.corners);
@@ -111,6 +112,28 @@ function Review({
   const version = item.version ?? 0;
   const dirty = !sameCorners(draft, scan.corners);
   const twisted = !isClockwiseConvex(draft);
+
+  // 그림 상자를 뺀 창의 높이를 재 둔다. CSS가 화면 높이에서 그만큼 빼고 남는 데까지만 그림 상자를 키워, 낮은 화면에서도 아래 버튼이 스크롤 없이 보인다
+  const fit = () => {
+    const box = stage.current;
+    const win = box?.closest("dialog");
+    if (!box || !win) return;
+    // 화면에 가로 스크롤 막대가 있으면 CSS의 dvh가 창의 한도(%)보다 그 굵기만큼 크다. 그 차이도 나머지에 넣는다(폰에서 확대하면 음수가 되므로 0에서 막는다)
+    const rest = win.scrollHeight - box.offsetHeight + Math.max(0, window.innerHeight - document.documentElement.clientHeight);
+    // 큰 값만 남긴다. 정리본 탭은 줄이 적어, 다시 재면 탭을 오갈 때 그림 크기가 달라진다. 그래서 줄이 줄어도 창을 닫을 때까지 그림은 다시 커지지 않는다
+    if (rest > most.current) box.style.setProperty("--rest", `${(most.current = rest)}px`);
+  };
+  useLayoutEffect(fit); // 탭, 안내 줄, 오류 글로 줄 수가 바뀔 때
+  useEffect(() => {
+    // 창은 이 부품이 그려진 뒤에 열려 그 전에는 높이가 0이다. 열린 다음 프레임에 한 번 더 잰다.
+    // ResizeObserver는 쓰지 않는다: 그림이 줄며 스크롤 막대가 사라지면 제 변경에 다시 불려 오류 이벤트를 낸다
+    const frame = requestAnimationFrame(fit);
+    window.addEventListener("resize", fit); // 폭이 줄어 글이 접힐 때
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
 
   const move = (i: number, x: number, y: number) => setDraft((d) => moveCorner(d, i, x, y, width, height));
 
