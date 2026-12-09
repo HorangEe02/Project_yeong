@@ -8,4 +8,4 @@ export function proxy(request: NextRequest) {
   return NextResponse.next({ request: { headers } });
 }
 
-export const config = { matcher: "/api/v1/:path*" };
+// matcher를 두지 않는다: rewrites는 경로의 대소문자를 가리지 않고 matcher는 가리므로, 둘이 어긋나면 /API/v1로 헤더가 샌다.

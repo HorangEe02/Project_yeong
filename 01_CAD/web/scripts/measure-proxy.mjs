@@ -76,7 +76,17 @@ async function xff() {
   const r = await fetch(`${WEB}/api/v1/echo-xff`, { headers: { "X-Forwarded-For": "203.0.113.7" } });
   if (r.status !== 200) return `${r.status}`;
   const body = await r.json().catch(() => null);
-  return body?.xff === null ? null : `backend saw ${body?.xff}`;
+  if (body?.xff !== null) return `backend saw ${body?.xff}`;
+  // 어떤 철자의 경로로도 클라이언트가 보낸 X-Forwarded-For가 백엔드에 닿으면 안 된다
+  const up = await fetch(`${WEB}/API/v1/echo-xff`, { headers: { "X-Forwarded-For": "203.0.113.7" } });
+  if (up.status !== 200) {
+    xff.upper = `upper-case path not routed (${up.status})`;
+    return null;
+  }
+  const upBody = await up.json().catch(() => null);
+  if (upBody?.xff !== null) return `upper-case path: backend saw ${upBody?.xff}`;
+  xff.upper = "upper-case path routed, header stripped";
+  return null;
 }
 
 await new Promise((ok) => backend.listen(PORT, "127.0.0.1", ok));
@@ -95,7 +105,7 @@ try {
       break;
     }
   }
-  if (!failed) console.log(`proxy: ok (slow 35s, sse ${sse.chunks} chunks, upload ${UPLOAD_BYTES} bytes, xff stripped)`);
+  if (!failed) console.log(`proxy: ok (slow 35s, sse ${sse.chunks} chunks, upload ${UPLOAD_BYTES} bytes, xff stripped, ${xff.upper})`);
 } finally {
   backend.closeAllConnections();
   backend.close();
