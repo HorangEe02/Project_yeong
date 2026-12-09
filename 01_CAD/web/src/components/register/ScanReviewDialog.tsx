@@ -39,7 +39,7 @@ export default function ScanReviewDialog({
     if (!d) return;
     if (open && !d.open) d.showModal();
     else if (!open && d.open) d.close();
-  }, [open]);
+  }, [open, item?.id]); // 카드가 바뀌면 이미 닫힌 창도 다시 연다(open이 참에서 참으로 가도 effect가 돈다)
 
   const close = () => dialog.current?.close();
 
@@ -51,9 +51,9 @@ export default function ScanReviewDialog({
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.close();
       }}
-      // 부모가 item을 null로 바꿔 닫은 경우에는 되부르지 않는다
-      onClose={() => {
-        if (open) onClose();
+      // 부모가 item을 null로 바꿔 닫은 경우, 그리고 늦게 온 close가 닿았을 때 창이 이미 다른 카드로 다시 열려 있는 경우에는 되부르지 않는다
+      onClose={(e) => {
+        if (open && !e.currentTarget.open) onClose();
       }}
     >
       <div className="win-h">

@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Camera, Upload } from "lucide-react";
 import { apiFetch, apiUpload } from "@/lib/api";
 import { needsPhotoName, uniquePhotoName } from "@/lib/photo-name";
-import { hasCameraApi } from "@/lib/scan";
+import { hasCameraApi, isPhotoFile } from "@/lib/scan";
 import type { DrawingRecord, ScanInfo, StatsResponse } from "@/lib/types";
 import { Row, Seg } from "@/components/ui";
 import CameraDialog from "@/components/register/CameraDialog";
@@ -62,6 +62,8 @@ export default function RegisterPage() {
   const cleanPhoto = async (id: string, file: File) => {
     patch(id, { status: "cleaning", photo: true, error: undefined });
     try {
+      // 고르기 창의 형식 거르기는 끌 수 있고 카메라 앱이 다른 형식을 넘길 수도 있다. 서버가 400으로 거절하기 전에 막는다
+      if (!isPhotoFile(file.name)) throw new Error("PNG, JPG 사진만 정리할 수 있습니다.");
       const formData = new FormData();
       formData.append("file", file);
       const scan = await apiUpload<ScanInfo>("/scans", formData);
