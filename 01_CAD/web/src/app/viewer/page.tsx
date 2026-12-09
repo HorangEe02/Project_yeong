@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Box, ChevronRight, Eye, EyeOff, Scan, ZoomIn, ZoomOut } from "lucide-react";
 import { apiUpload } from "@/lib/api";
 import { cleanSvg } from "@/lib/svg";
+import { useGestures } from "@/lib/use-gestures";
 import { Alert, Empty, Row, Seg } from "@/components/ui";
 import type { MeshData, ViewerControls } from "@/components/viewer/STLViewer3D";
 
@@ -82,7 +83,6 @@ export default function ViewerPage() {
   const [wire, setWire] = useState(false);
   const [zoom3, setZoom3] = useState(100);
   const input = useRef<HTMLInputElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
   const controls = useRef<ViewerControls | null>(null);
   const focusNext = useRef(false);
 
@@ -165,6 +165,7 @@ export default function ViewerPage() {
       const k = zoom / v.zoom;
       return { zoom, x: v.x * k, y: v.y * k };
     });
+  const g = useGestures((dx, dy) => setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy })), zoomBy);
   const toggleLayer = (name: string) =>
     setHidden((prev) => {
       const next = new Set(prev);
@@ -230,7 +231,7 @@ export default function ViewerPage() {
   const sortedEntities = dxf ? Object.entries(dxf.data.entities).sort(([, a], [, b]) => b - a) : [];
 
   return (
-    <div className="view" data-empty={loaded ? undefined : ""}>
+    <div className="view" data-view="viewer" data-empty={loaded ? undefined : ""}>
       <h1 className="vh">뷰어</h1>
       <input ref={input} type="file" accept={ACCEPT} hidden onChange={open} />
 
@@ -286,19 +287,10 @@ export default function ViewerPage() {
             <div
               className="sheet plain cursor-grab touch-none active:cursor-grabbing"
               style={{ "--zoom": view.zoom, translate: `${view.x}px ${view.y}px` } as CSSProperties}
-              onPointerDown={(e) => {
-                if (e.button) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                drag.current = { x: e.clientX, y: e.clientY };
-              }}
-              onPointerMove={(e) => {
-                const d = drag.current;
-                if (!d) return;
-                drag.current = { x: e.clientX, y: e.clientY };
-                setView((v) => ({ ...v, x: v.x + e.clientX - d.x, y: v.y + e.clientY - d.y }));
-              }}
-              onPointerUp={() => (drag.current = null)}
-              onPointerCancel={() => (drag.current = null)}
+              onPointerDown={(e) => !e.button && g.onPointerDown(e)}
+              onPointerMove={g.onPointerMove}
+              onPointerUp={g.onPointerUp}
+              onPointerCancel={g.onPointerCancel}
             >
               {/* 서버(core/dxf_to_svg.py)가 만든 SVG를 cleanSvg로 거른 것이다. 레이어마다 <g data-layer>로 묶여 와서 눈 버튼이 그 묶음을 가린다 */}
               <div className="dxf-svg h-full" role="img" aria-label={`${dxf.name} 도면`} dangerouslySetInnerHTML={{ __html: dxf.data.svg }} />

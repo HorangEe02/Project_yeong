@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Seg } from "@/components/ui";
 import BomTool from "@/components/tools/BomTool";
 import DimensionTool from "@/components/tools/DimensionTool";
@@ -21,10 +21,20 @@ const TOOLS = [
 /** 작은 탭 하나가 왼쪽(입력), 가운데(결과), 오른쪽(요약)을 함께 바꾼다. 도구마다 세 열을 그린다. */
 export default function ToolsPage() {
   const [tool, setTool] = useState<Tool>("bom");
-  const tabs = <Seg label="도구" options={TOOLS} value={tool} onChange={setTool} className="float" />;
+  // 같은 작은 탭을 두 자리에 그린다: 폰에서는 화면 맨 위, 넓은 화면에서는 왼쪽 열 안
+  const seg = (className: string) => <Seg label="도구" options={TOOLS} value={tool} onChange={setTool} className={className} />;
+  const tabs = seg("float no-phone");
+
+  // 폰의 탭 줄은 옆으로 스크롤하므로 고른 탭을 가운데로 데려온다(넓은 화면에서는 숨어 있어 아무 일도 없다)
+  useEffect(() => {
+    document
+      .querySelector('[data-view="tools"] > .seg [aria-pressed="true"]')
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [tool]);
 
   return (
-    <div className="view">
+    <div className="view" data-view="tools">
+      {seg("float only-phone")}
       <h1 className="vh">도구</h1>
       {tool === "bom" && <BomTool tabs={tabs} />}
       {tool === "dim" && <DimensionTool tabs={tabs} />}

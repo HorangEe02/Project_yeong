@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/lib/providers";
+import AppShell from "@/components/layout/AppShell";
 import TopBar from "@/components/layout/TopBar";
 import ChatWidget from "@/components/chat/ChatWidget";
 
@@ -15,6 +16,9 @@ export const metadata: Metadata = {
     ],
   },
 };
+
+// viewportFit cover: 폰 아래의 안전 영역(env(safe-area-inset-*))을 CSS가 받는다
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({
   children,
@@ -33,10 +37,10 @@ export default function RootLayout({
       <body>
         <Providers>
           {/* 화면(page)이 내놓는 열들이 이 3열 격자에 바로 놓인다 */}
-          <div className="app">
+          <AppShell>
             <TopBar />
             {children}
-          </div>
+          </AppShell>
           <ChatWidget />
         </Providers>
       </body>
