@@ -1,4 +1,5 @@
-// 방문 기록 state에서 우리 키만 읽고 쓴다. Next.js의 키(__NA 등)는 Next가 덧씌운 pushState·replaceState가 옮겨 붙인다.
+// 방문 기록 state에서 우리 키를 읽고 쓴다. 쓸 때 Next.js의 키(__NA 등)는 그대로 옮겨 쓴다:
+// Next가 pushState·replaceState를 덧씌우기 전에 불려도(마운트 effect) 키가 떨어지지 않게 한다. __NA가 없는 칸은 Next가 지나갈 때 페이지를 새로 읽는다.
 
 export interface OwnState {
   detail?: string;
@@ -22,12 +23,19 @@ export function mergeOwn(state: unknown, patch: OwnState): OwnState {
 }
 
 // 주소 인자를 주지 않는다: 주소가 그대로라 Next가 화면을 다시 만들지 않는다
+function nextState(patch: OwnState): Record<string, unknown> {
+  const s = history.state && typeof history.state === "object" ? { ...history.state } : {};
+  delete s.detail;
+  delete s.chat;
+  return { ...s, ...mergeOwn(history.state, patch) };
+}
+
 export function pushOwn(patch: OwnState): void {
-  history.pushState(mergeOwn(history.state, patch), "");
+  history.pushState(nextState(patch), "");
   window.dispatchEvent(new Event(OWN_EVENT));
 }
 
 export function replaceOwn(patch: OwnState): void {
-  history.replaceState(mergeOwn(history.state, patch), "");
+  history.replaceState(nextState(patch), "");
   window.dispatchEvent(new Event(OWN_EVENT));
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 import { ArrowUp, MessageCircle, Plus, X } from "lucide-react";
 import { useChat } from "@/lib/chat";
 import Markdown from "@/components/Markdown";
-import { ownState, pushOwn } from "@/lib/history-state";
+import { ownState, pushOwn, replaceOwn } from "@/lib/history-state";
 import { isPhone } from "@/lib/phone";
 
 const SUGGESTIONS = ["재질 알려줘", "분류가 뭐야?", "몇 번째 개정이야?"];
@@ -36,12 +36,7 @@ export default function ChatWidget() {
       owned.current = true;
     } else {
       owned.current = false;
-      if (ownState(history.state).chat) {
-        // replaceOwn을 쓰지 않는다: 마운트 때는 Next가 아직 replaceState를 덧씌우기 전이라 Next의 키가 떨어진다
-        const rest = { ...history.state };
-        delete rest.chat;
-        history.replaceState(rest, "");
-      }
+      if (ownState(history.state).chat) replaceOwn({ chat: undefined });
       // 폰에서는 열려 있는 동안 여는 버튼이 display:none이라 닫힌 뒤에 포커스를 줘야 한다
       if (refocus.current) fab.current?.focus();
       refocus.current = false;
