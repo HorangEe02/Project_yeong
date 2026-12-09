@@ -1,0 +1,232 @@
+"""
+복원본(vector)을 만드는 작업.
+
+기다리는 스캔을 한 장씩 차례로 돌린다: GPU 준비 → 워커 → 거르기 → 그리기 → 자르기.
+meta.json은 이벤트 루프 스레드에서 scan_store로만 쓰고, 스레드로 넘긴 일은 vector/ 안의 파일만 쓴다.
+meta.json에는 REASONS의 글만 남긴다. 예외 글과 경로는 로그에만 둔다.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import shutil
+import subprocess
+import time
+import uuid
+import xml.etree.ElementTree as ET
+from collections import deque
+from pathlib import Path
+from typing import Callable
+
+import httpx
+import numpy as np
+from loguru import logger
+from PIL import Image
+
+from config.settings import settings
+from core import scan_store
+from core.scan_cleanup import model_input, pad_box
+from core.scan_store import ScanNotFound, ScanStateError
+from core.svg_sanitize import SVG_NS, sanitize_svg
+from core.vectorizer_client import render_svg, run_vectorizer
+
+REASONS = {
+    "timeout": "시간 안에 끝나지 않았습니다.",
+    "unclosed": "그림을 끝까지 그리지 못했습니다.",
+    "rejected": "받아들일 수 없는 SVG가 나왔습니다.",
+    "gpu": "GPU 메모리가 부족합니다.",
+    "start": "복원 도구를 시작하지 못했습니다.",
+    "other": "복원본을 만들지 못했습니다.",
+}
+RENDER_SIZE = 2048
+
+_pending: deque[str] = deque()
+_wake: tuple[asyncio.AbstractEventLoop, asyncio.Event] | None = None  # consume이 도는 동안만 있다
+
+
+class _Failed(Exception):
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def available() -> bool:
+    return bool(settings.vectorizer_cmd)
+
+
+def enqueue(root: Path, scan_id: str) -> dict:
+    meta = scan_store.read_meta(root, scan_id)
+    state = scan_store.vector_state(meta)
+    if meta.get("status") != "cleaned" or state in ("queued", "running"):
+        raise ScanStateError(state)
+    if state != "none":  # 앞 결과(묶음과 파일)를 버리고 다시 만든다
+        scan_store.clear_vector(root, scan_id)
+    meta = scan_store.set_vector(root, scan_id, {"state": "queued"})
+    _pending.append(scan_id)
+    if _wake is not None:
+        loop, event = _wake
+        loop.call_soon_threadsafe(event.set)  # 동기 경로는 다른 스레드에서 부른다
+    return meta
+
+
+def cancel(root: Path, scan_id: str) -> dict:
+    meta = scan_store.read_meta(root, scan_id)
+    if scan_store.vector_state(meta) == "running":
+        raise ScanStateError("running")
+    return scan_store.clear_vector(root, scan_id)  # 목록에서는 빼지 않는다. drain이 queued가 아니면 건너뛴다
+
+
+async def drain(root: Path) -> int:
+    n = 0
+    while _pending:
+        scan_id = _pending.popleft()
+        try:
+            if scan_store.vector_state(scan_store.read_meta(root, scan_id)) != "queued":
+                continue
+            scan_store.set_vector(root, scan_id, {"state": "running"})  # 읽기와 쓰기 사이에 await가 없다
+        except (ScanNotFound, OSError) as e:
+            logger.info(f"복원본 대기열에서 건너뜀: {scan_id} {e!r}")
+            continue
+        n += 1
+        try:
+            vector = await _make(root, scan_id)
+        except _Failed as e:
+            vector = {"state": "failed", "error": REASONS[e.reason]}
+        except Exception:
+            logger.exception(f"복원본을 만들지 못함: {scan_id}")
+            vector = {"state": "failed", "error": REASONS["other"]}
+        try:
+            scan_store.set_vector(root, scan_id, vector)
+        except (ScanNotFound, OSError) as e:  # 만드는 사이에 스캔이 지워졌다
+            logger.info(f"복원본 결과를 적지 못함: {scan_id} {e!r}")
+    return n
+
+
+async def consume(root_of: Callable[[], Path]) -> None:
+    global _wake
+    event = asyncio.Event()
+    _wake = (asyncio.get_running_loop(), event)
+    try:
+        while True:
+            event.clear()
+            try:
+                await drain(root_of())
+            except Exception:
+                logger.exception("복원본 대기열 처리 실패")
+            await event.wait()
+    finally:
+        _wake = None  # 닫힌 루프의 Event를 enqueue가 건드리지 않게
+
+
+def unload_ollama(base_url: str, timeout_s: float = 5.0) -> int:
+    try:
+        with httpx.Client(base_url=base_url, timeout=timeout_s) as client:
+            r = client.get("/api/ps")
+            r.raise_for_status()
+            names = [m["name"] for m in r.json().get("models", [])]
+            for name in names:
+                client.post("/api/generate", json={"model": name, "keep_alive": 0}).raise_for_status()
+            return len(names)
+    except Exception as e:
+        logger.info(f"Ollama 모델을 내리지 못함: {e!r}")
+        return 0
+
+
+def gpu_free_mib() -> int | None:
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            shell=False, timeout=10, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        ).stdout
+        return int(out.splitlines()[0].strip())
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+
+
+def crop_svg(svg: str, clean_wh: tuple[int, int]) -> str:
+    """sanitize_svg를 거친 글만 받는다. 정사각 viewBox를 model_input 안의 정리본 자리로 줄인다."""
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError as e:
+        raise ValueError("SVG를 읽지 못했다") from e
+    if root.tag != f"{{{SVG_NS}}}svg":
+        raise ValueError("루트가 svg가 아니다")
+    try:
+        box = [float(v) for v in (root.get("viewBox") or "").replace(",", " ").split()]
+    except ValueError as e:
+        raise ValueError("viewBox가 숫자가 아니다") from e
+    if len(box) != 4 or box[0] != 0 or box[1] != 0 or box[2] != box[3] or not 0 < box[2] < math.inf:
+        raise ValueError("viewBox가 0 0 S S 꼴이 아니다")
+    k = box[2] / RENDER_SIZE
+    x0, y0, w2, h2 = pad_box(*clean_wh, size=RENDER_SIZE)
+    root.set("viewBox", " ".join(str(round(v * k, 4)) for v in (x0, y0, w2, h2)))
+    root.set("width", str(w2))
+    root.set("height", str(h2))
+    for el in root.iter():  # default_namespace는 접두사 없는 속성을 거절하므로 sanitize_svg처럼 xmlns를 직접 단다
+        el.tag = el.tag.rpartition("}")[2]
+    root.set("xmlns", SVG_NS)
+    return ET.tostring(root, encoding="unicode")
+
+
+async def _make(root: Path, scan_id: str) -> dict:
+    """2~6단계. 다 되면 ready 묶음, 이유가 있는 실패는 _Failed."""
+    t0 = time.monotonic()
+    cmd = list(settings.vectorizer_cmd)
+    await asyncio.to_thread(unload_ollama, settings.ollama_base_url)
+    free = await asyncio.to_thread(gpu_free_mib)
+    if free is None:
+        logger.info("GPU 여유를 알 수 없어 확인을 건너뜀")
+    elif free < settings.vectorizer_min_free_mib:
+        logger.info(f"GPU 여유 {free} MiB")
+        raise _Failed("gpu")
+    d = scan_store.vector_dir(root, scan_id)
+    work, clean_wh = await asyncio.to_thread(_prepare, d, root / scan_id / scan_store.CLEAN_NAME)
+    try:
+        result = await asyncio.to_thread(
+            run_vectorizer, cmd, work / "model_input.png", work, settings.vectorizer_timeout_s)
+    except ValueError as e:  # 명령이나 경로 확인에서 거절
+        logger.info(f"워커 명령 거절: {e}")
+        raise _Failed("start") from e
+    if not result.get("ok"):
+        error = str(result.get("error", ""))
+        logger.info(f"워커 실패: {error}")
+        if error == "timeout":
+            raise _Failed("timeout")
+        if error.startswith("워커를 시작하지 못했다"):
+            raise _Failed("start")
+        if error == "no closed svg":
+            raise _Failed("unclosed")
+        raise _Failed("other")
+    await asyncio.to_thread(_finish, cmd, d, work, clean_wh)
+    return {"state": "ready", "seconds": round(time.monotonic() - t0, 1),
+            "model": str(result.get("model", "")), "revision": str(result.get("revision", ""))}
+
+
+def _prepare(d: Path, clean: Path) -> tuple[Path, tuple[int, int]]:
+    """3단계. vector/를 비우고 이번 실행의 작업 폴더에 모델 입력을 쓴다."""
+    shutil.rmtree(d, ignore_errors=True)  # 지우지 못한 것은 남아도 된다. 이번 결과는 새 작업 폴더와 새로 쓴 파일뿐이다
+    work = d / f"work-{uuid.uuid4().hex[:8]}"
+    work.mkdir(parents=True)
+    with Image.open(clean) as im:
+        gray = np.asarray(im.convert("L"))
+    model_input(gray, size=RENDER_SIZE).save(work / "model_input.png", "PNG")
+    return work, (gray.shape[1], gray.shape[0])
+
+
+def _finish(cmd: list[str], d: Path, work: Path, clean_wh: tuple[int, int]) -> None:
+    """5~6단계. 걸러 그리고, 정리본 자리로 잘라 vector.svg와 vector.png를 쓴다."""
+    raw = (work / "vector.raw.svg").read_text(encoding="utf-8")
+    try:
+        full = sanitize_svg(raw)
+        cropped = crop_svg(full, clean_wh)
+    except ValueError as e:  # SvgRejected도 ValueError다
+        logger.info(f"SVG 거절: {e}")
+        raise _Failed("rejected") from e
+    (work / "full.svg").write_text(full, encoding="utf-8")
+    if not render_svg(cmd, work / "full.svg", work / "full.png", size=RENDER_SIZE):
+        raise _Failed("other")
+    x0, y0, w2, h2 = pad_box(*clean_wh, size=RENDER_SIZE)
+    with Image.open(work / "full.png") as im:
+        im.crop((x0, y0, x0 + w2, y0 + h2)).save(d / scan_store.VECTOR_PNG_NAME, "PNG")
+    (d / scan_store.VECTOR_SVG_NAME).write_text(cropped, encoding="utf-8")
