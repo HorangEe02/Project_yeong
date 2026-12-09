@@ -80,9 +80,14 @@ export default function ProcessingQueue({
           <span>
             <span className="r-t">{item.name}</span>
             <span className="r-s">
-              {item.size !== undefined && formatSize(item.size)}
-              {item.drawingId && ` · 도면 ID ${item.drawingId}`}
-              {item.scan && item.status === "pending" && ` · 사진 · 대표 그림 ${DISPLAY_NAME[item.display ?? "original"]}`}
+              {/* 되살린 카드에는 크기가 없다. 구분점은 앞에 보인 것이 있을 때만 */}
+              {[
+                item.size !== undefined && formatSize(item.size),
+                item.drawingId && `도면 ID ${item.drawingId}`,
+                item.scan && item.status === "pending" && `사진 · 대표 그림 ${DISPLAY_NAME[item.display ?? "original"]}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           </span>
           <span className="btn-row">

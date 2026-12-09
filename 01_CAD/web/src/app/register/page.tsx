@@ -7,6 +7,7 @@ import { apiFetch, apiUpload } from "@/lib/api";
 import { needsPhotoName, uniquePhotoName } from "@/lib/photo-name";
 import { hasCameraApi, isPhotoFile } from "@/lib/scan";
 import { STORE_KEY, converting, parseStored, restore, type StoredScan } from "@/lib/scan-restore";
+import { detailOf } from "@/lib/scan-vector";
 import type { DrawingRecord, ScanInfo, StatsResponse } from "@/lib/types";
 import { Row, Seg } from "@/components/ui";
 import CameraDialog from "@/components/register/CameraDialog";
@@ -16,10 +17,10 @@ import ScanReviewDialog from "@/components/register/ScanReviewDialog";
 const ACCEPT = ".png,.jpg,.jpeg,.dxf,.dwg,.stp,.step,.igs,.iges,.stl";
 const EXTS = ACCEPT.split(",");
 
-// 찍은 시각으로 이름을 붙인다. 겹치면 -2, -3이 붙는다(디자인_양식 13.10절).
 const POLL_MS = 3000;
 const GONE = "정리본이 서버에서 지워졌습니다.";
 
+// 찍은 시각으로 이름을 붙인다. 겹치면 -2, -3이 붙는다(디자인_양식 13.10절).
 const timeNamed = (f: File, taken: ReadonlySet<string>) =>
   new File([f], uniquePhotoName(new Date(f.lastModified || Date.now()), f, taken), { type: f.type, lastModified: f.lastModified });
 // 폰 사진은 image.jpg로 올 때가 있다. 그런 이름만 바꾼다.
@@ -157,6 +158,17 @@ export default function RegisterPage() {
             patch(item.id, { status: "done", drawingId: now.drawing_id });
             continue;
           }
+          // 복원본이 준비되지 않았거나 만드는 중이다. 확인 필요로 돌려 다시 고르게 하고, 서버의 글은 확인 창이 보인다
+          if (item.display === "vector") {
+            const next = now ?? scan;
+            patch(item.id, {
+              status: "review",
+              scan: next,
+              display: next.vector.state === "ready" ? "vector" : "original",
+              error: detailOf(error),
+            });
+            continue;
+          }
         }
         patch(item.id, { status: "failed", error });
       }
@@ -239,7 +251,8 @@ export default function RegisterPage() {
           setItems((prev) =>
             prev.flatMap((it) => {
               const sid = it.scan?.scan_id;
-              if (!sid || !ids.includes(sid)) return [it];
+              // 확인 창이 그 사이에 바꾼 카드(취소 등)는 늦게 온 답으로 되돌리지 않는다
+              if (!sid || !ids.includes(sid) || !converting(it.scan?.vector)) return [it];
               const scan = byId.get(sid);
               if (scan) return [{ ...it, scan }];
               if (!it.file) return [];
