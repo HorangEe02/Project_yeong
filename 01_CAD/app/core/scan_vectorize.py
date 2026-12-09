@@ -287,8 +287,8 @@ def compare(model_input: np.ndarray, rendered: np.ndarray, clean_wh: tuple[int, 
     vector_ink = binarize(rendered[y0:y0 + h2, x0:x0 + w2])
     k = w2 / w
     for bx1, by1, bx2, by2 in boxes:  # 글자는 두 그림에서 모두 지운다
-        sl = (slice(max(0, int(by1 * k) - TEXT_PAD), int(by2 * k) + TEXT_PAD + 1),
-              slice(max(0, int(bx1 * k) - TEXT_PAD), int(bx2 * k) + TEXT_PAD + 1))
+        sl = (slice(max(0, int(by1 * k) - TEXT_PAD), max(0, int(by2 * k) + TEXT_PAD + 1)),
+              slice(max(0, int(bx1 * k) - TEXT_PAD), max(0, int(bx2 * k) + TEXT_PAD + 1)))
         clean_ink[sl] = False
         vector_ink[sl] = False
     recall, precision = line_overlap(clean_ink, vector_ink)

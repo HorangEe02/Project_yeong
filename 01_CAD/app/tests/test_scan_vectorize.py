@@ -451,3 +451,14 @@ def test_ocr_failure_is_other(job, monkeypatch):
     scan_vectorize.enqueue(root, sid)
     run(root)
     assert scan_store.read_meta(root, sid)["vector"] == {"state": "failed", "error": scan_vectorize.REASONS["other"]}
+
+
+def test_compare_scales_boxes_to_the_frame():
+    clean, vector = frame(), frame()
+    clean[1000:1004, 200:1800] = 0
+    vector[1000:1004, 200:1800] = 0
+    clean[1200:1230, 300:500] = 0                     # 글자 덩어리. 정리본 1024x512의 (150, 344)~(250, 359)가 틀에서 2배
+    clean[1400:1430, 1200:1400] = 0                   # 가리지 않는 대조 덩어리
+    out, diff = scan_vectorize.compare(clean, vector, (1024, 512), [(150, 344, 250, 359)], "", "<svg/>")
+    assert tuple(diff[1215 - 512, 400]) == (255, 255, 255)        # 가려졌다
+    assert tuple(diff[1415 - 512, 1300]) == (0, 0, 255) and out["line_recall"] < 1.0
