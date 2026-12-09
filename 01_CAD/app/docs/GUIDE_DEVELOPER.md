@@ -409,6 +409,7 @@ drawing-llm/
 | `IMAGE_WEIGHT` | `0.15` | 하이브리드 검색 이미지 가중치 (CLIP Fine-tuning 후 활성화) |
 | `TEXT_WEIGHT` | `0.85` | 하이브리드 검색 텍스트 가중치 |
 | `UPLOAD_DIR` | `./data/sample_drawings` | 도면 업로드 디렉토리 |
+| `SCAN_DIR` | `./data/scans` | 사진 스캔 저장 디렉토리 (스캔마다 폴더 하나와 `meta.json`) |
 | `MAX_FILE_SIZE_MB` | `50` | 최대 파일 크기 (MB) |
 | `SUPPORTED_FORMATS` | `png,jpg,jpeg,pdf,tiff,tif` | 지원 파일 형식 |
 | `DRAWING_PATH_REMAP_FROM` | (빈 문자열) | 도면 경로 치환 원본 접두사 (Docker 경로 매핑용) |
@@ -504,7 +505,14 @@ pytest tests/ --cov=core --cov=config --cov-report=term-missing
 | **도면** | POST | `/api/v1/drawings/register` | 도면 등록 (PNG/DXF) |
 | | GET | `/api/v1/drawings` | 도면 목록 (페이지네이션) |
 | | GET | `/api/v1/drawings/{id}` | 도면 조회 |
-| | DELETE | `/api/v1/drawings/{id}` | 도면 삭제 |
+| | DELETE | `/api/v1/drawings/{id}` | 도면 삭제 (정리본으로 등록한 도면이면 스캔 폴더도 지움) |
+| | GET | `/api/v1/drawings/{id}/original` | 정리본으로 등록한 도면의 원본 사진(JPEG). 없으면 404 |
+| **사진 스캔** | POST | `/api/v1/scans` | 사진(PNG/JPG)을 올려 원본과 정리본 만들기. 못 읽으면 400 |
+| | GET | `/api/v1/scans/{id}` | 스캔 조회. 없으면 404 |
+| | GET | `/api/v1/scans/{id}/file/{kind}` | 그림 받기. `kind`는 `original`(JPEG) 또는 `clean`(PNG), 그 밖은 404 |
+| | PUT | `/api/v1/scans/{id}/corners` | 모서리 네 점을 고쳐 정리본 다시 만들기. 상태가 안 맞으면 409, 점이 틀리면 422 |
+| | POST | `/api/v1/scans/{id}/register` | 스캔을 도면으로 등록 (`display=original` 또는 `clean`). 이미 등록했거나 등록 중이면 409 |
+| | DELETE | `/api/v1/scans/{id}` | 등록하지 않은 스캔 버리기. 등록했거나 등록 중이면 409 |
 | **검색** | POST | `/api/v1/drawings/search/text` | 텍스트 검색 |
 | | POST | `/api/v1/drawings/search/image` | 이미지 유사 검색 |
 | | POST | `/api/v1/drawings/search/dxf` | DXF 구조 검색 |
