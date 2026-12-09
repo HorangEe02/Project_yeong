@@ -20,9 +20,7 @@ from core import scan_store
 router = APIRouter(prefix="/api/v1", tags=["scans"])
 
 _BAD_IMAGE = "그림으로 읽을 수 없거나 너무 큽니다."
-_HEADS = (b"ÿØÿ", b"PNG
-
-")  # JPEG, PNG. Pillow는 내용으로 형식을 고르므로 머리로 거른다
+_HEADS = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")  # JPEG, PNG. Pillow는 내용으로 형식을 고르므로 머리로 거른다
 _FILES = {
     "original": (scan_store.ORIGINAL_NAME, "image/jpeg"),
     "clean": (scan_store.CLEAN_NAME, "image/png"),
