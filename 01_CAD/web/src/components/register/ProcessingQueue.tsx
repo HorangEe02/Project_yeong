@@ -1,9 +1,10 @@
 "use client";
 
 import { Alert, Empty, Tag, Thumb } from "@/components/ui";
-import { drawingThumbnailUrl } from "@/lib/api";
+import { drawingThumbnailUrl, scanFileUrl } from "@/lib/api";
+import type { ScanInfo } from "@/lib/types";
 
-export type JobStatus = "pending" | "running" | "done" | "failed";
+export type JobStatus = "pending" | "cleaning" | "review" | "running" | "done" | "failed";
 
 export interface QueueItem {
   id: string;
@@ -12,6 +13,11 @@ export interface QueueItem {
   /** 서버가 준 실패 글 그대로 */
   error?: string;
   drawingId?: string;
+  /** 사진으로 정리하는 카드. 정리에 실패해 scan이 없어도 참이다 */
+  photo?: boolean;
+  scan?: ScanInfo;
+  /** 대표 그림. 처음은 원본 */
+  display?: "original" | "clean";
 }
 
 function formatSize(bytes: number): string {
@@ -21,6 +27,8 @@ function formatSize(bytes: number): string {
 function StatusChip({ status }: { status: JobStatus }) {
   if (status === "done") return <Tag kind="ok">완료</Tag>;
   if (status === "failed") return <Tag kind="err">실패</Tag>;
+  if (status === "review") return <Tag kind="warn">확인 필요</Tag>;
+  if (status === "cleaning") return <Tag>정리 중</Tag>;
   return <Tag>{status === "running" ? "등록 중" : "대기"}</Tag>;
 }
 
@@ -41,7 +49,16 @@ export default function ProcessingQueue({
     <ul className="list">
       {items.map((item) => (
         <li key={item.id} className="job">
-          <Thumb src={item.drawingId ? drawingThumbnailUrl(item.drawingId) : undefined} />
+          {/* 등록한 뒤에는 스캔의 그림이 지워졌을 수 있어 도면 썸네일을 먼저 쓴다 */}
+          <Thumb
+            src={
+              item.drawingId
+                ? drawingThumbnailUrl(item.drawingId)
+                : item.scan
+                  ? scanFileUrl(item.scan.scan_id, item.display ?? "original")
+                  : undefined
+            }
+          />
           <span>
             <span className="r-t">{item.file.name}</span>
             <span className="r-s">
@@ -58,7 +75,7 @@ export default function ProcessingQueue({
                 </button>
               }
             >
-              등록하지 못했습니다. {item.error}
+              {item.photo && !item.scan ? "사진을 정리하지 못했습니다." : "등록하지 못했습니다."} {item.error}
             </Alert>
           )}
         </li>

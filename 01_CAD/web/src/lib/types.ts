@@ -22,6 +22,22 @@ export interface DrawingRecord {
   similar_drawings: SimilarDrawing[];
   registered_at: string;
   revision: number;
+  source_kind?: string;
+  has_original?: boolean;
+}
+
+export interface ScanInfo {
+  scan_id: string;
+  status: "cleaned" | "registering" | "registered";
+  file_stem: string;
+  width: number;
+  height: number;
+  corners: [number, number][];
+  paper_found: boolean;
+  low_res: boolean;
+  long_side: number;
+  inverted: boolean;
+  drawing_id: string;
 }
 
 export interface SimilarDrawing {
