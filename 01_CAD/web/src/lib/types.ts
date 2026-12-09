@@ -24,6 +24,21 @@ export interface DrawingRecord {
   revision: number;
   source_kind?: string;
   has_original?: boolean;
+  has_svg?: boolean;
+}
+
+export interface ScanVector {
+  state: "none" | "queued" | "running" | "ready" | "failed";
+  error: string;
+  seconds: number;
+  line_recall: number | null;
+  line_precision: number | null;
+  only_clean: string[];
+  only_clean_total: number;
+  only_vector: string[];
+  only_vector_total: number;
+  model: string;
+  revision: string;
 }
 
 export interface ScanInfo {
@@ -38,6 +53,8 @@ export interface ScanInfo {
   long_side: number;
   inverted: boolean;
   drawing_id: string;
+  vector: ScanVector;
+  vectorizer_available: boolean;
 }
 
 export interface SimilarDrawing {

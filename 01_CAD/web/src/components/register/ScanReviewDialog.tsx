@@ -57,7 +57,7 @@ export default function ScanReviewDialog({
       }}
     >
       <div className="win-h">
-        <h2 id="rv-h">{item?.file.name}</h2>
+        <h2 id="rv-h">{item?.name}</h2>
         <form method="dialog">
           <button className="icon-btn" type="submit" aria-label="닫기" title="닫기">
             <X className="ic" aria-hidden="true" />
@@ -104,7 +104,7 @@ function Review({
   const keysId = useId();
   const [tab, setTab] = useState<Kind>("original");
   const [draft, setDraft] = useState<Corner[]>(scan.corners);
-  const [display, setDisplay] = useState<Kind>(item.display ?? "original");
+  const [display, setDisplay] = useState<Kind>(item.display === "clean" ? "clean" : "original");
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
 

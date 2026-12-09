@@ -3,13 +3,19 @@
 import { Alert, Empty, Tag, Thumb } from "@/components/ui";
 import { drawingThumbnailUrl, scanFileUrl } from "@/lib/api";
 import { isPhotoFile } from "@/lib/scan";
+import { converting } from "@/lib/scan-restore";
 import type { ScanInfo } from "@/lib/types";
 
 export type JobStatus = "pending" | "cleaning" | "review" | "running" | "done" | "failed";
 
+export type Display = "original" | "clean" | "vector";
+
 export interface QueueItem {
   id: string;
-  file: File;
+  name: string;
+  /** 되살린 카드에는 file과 size가 없다 */
+  size?: number;
+  file?: File;
   status: JobStatus;
   /** 서버가 준 실패 글 그대로 */
   error?: string;
@@ -18,7 +24,7 @@ export interface QueueItem {
   photo?: boolean;
   scan?: ScanInfo;
   /** 대표 그림. 처음은 원본 */
-  display?: "original" | "clean";
+  display?: Display;
   /** 모서리를 다시 맞출 때마다 오른다. 스캔 그림 주소에 붙여 브라우저가 앞 그림을 다시 쓰지 않게 한다 */
   version?: number;
 }
@@ -27,7 +33,10 @@ function formatSize(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function StatusChip({ status }: { status: JobStatus }) {
+const DISPLAY_NAME: Record<Display, string> = { original: "원본", clean: "정리본", vector: "복원본" };
+
+function StatusChip({ status, scan }: { status: JobStatus; scan?: ScanInfo }) {
+  if (converting(scan?.vector)) return <Tag>{scan?.vector.state === "running" ? "변환 중" : "변환 대기"}</Tag>;
   if (status === "done") return <Tag kind="ok">완료</Tag>;
   if (status === "failed") return <Tag kind="err">실패</Tag>;
   if (status === "review") return <Tag kind="warn">확인 필요</Tag>;
@@ -64,20 +73,20 @@ export default function ProcessingQueue({
               item.drawingId
                 ? drawingThumbnailUrl(item.drawingId)
                 : item.scan
-                  ? scanFileUrl(item.scan.scan_id, item.display ?? "original", item.version)
+                  ? scanFileUrl(item.scan.scan_id, item.display === "vector" ? "vector.png" : (item.display ?? "original"), item.version)
                   : undefined
             }
           />
           <span>
-            <span className="r-t">{item.file.name}</span>
+            <span className="r-t">{item.name}</span>
             <span className="r-s">
-              {formatSize(item.file.size)}
+              {item.size !== undefined && formatSize(item.size)}
               {item.drawingId && ` · 도면 ID ${item.drawingId}`}
-              {item.scan && item.status === "pending" && ` · 사진 · 대표 그림 ${item.display === "clean" ? "정리본" : "원본"}`}
+              {item.scan && item.status === "pending" && ` · 사진 · 대표 그림 ${DISPLAY_NAME[item.display ?? "original"]}`}
             </span>
           </span>
           <span className="btn-row">
-            {item.status === "pending" && !item.scan && isPhotoFile(item.file.name) && (
+            {item.status === "pending" && !item.scan && item.file && isPhotoFile(item.name) && (
               <button className="btn sm" type="button" disabled={busy} onClick={() => onClean(item.id)}>
                 사진으로 정리
               </button>
@@ -87,14 +96,16 @@ export default function ProcessingQueue({
                 확인
               </button>
             )}
-            <StatusChip status={item.status} />
+            <StatusChip status={item.status} scan={item.scan} />
           </span>
           {item.status === "failed" && (
             <Alert
               action={
-                <button className="btn sm" type="button" disabled={retryDisabled} onClick={() => onRetry(item.id)}>
-                  다시 시도
-                </button>
+                item.file || item.scan ? (
+                  <button className="btn sm" type="button" disabled={retryDisabled} onClick={() => onRetry(item.id)}>
+                    다시 시도
+                  </button>
+                ) : undefined
               }
             >
               {item.photo && !item.scan ? "사진을 정리하지 못했습니다." : "등록하지 못했습니다."} {item.error}
