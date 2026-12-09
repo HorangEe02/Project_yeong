@@ -1,36 +1,22 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import Link from "next/link";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronDown } from "lucide-react";
-import { apiFetch, apiUpload, drawingThumbnailUrl } from "@/lib/api";
+import { apiFetch, drawingThumbnailUrl } from "@/lib/api";
 import { useChatSubject } from "@/lib/chat";
-import type {
-  DrawingRecord,
-  SearchResult,
-  StatsResponse,
-  UnifiedSearchRequest,
-  UnifiedSearchResult,
-} from "@/lib/types";
+import { UPLOAD, useSearchSession } from "@/lib/search";
+import { selectedOf, type Mode } from "@/lib/search-session";
+import type { DrawingRecord, StatsResponse, UnifiedSearchResult } from "@/lib/types";
 import { Alert, Empty, Progress, Row, SearchField, Seg, Select, Tag, Thumb } from "@/components/ui";
 import DrawingCanvas from "@/components/search/DrawingCanvas";
-
-type Mode = "text" | "image" | "dxf";
-type Req =
-  | { mode: "text"; text: string; category: string }
-  | { mode: "image" | "dxf"; file: File; category: string };
 
 const MODES = [
   ["text", "글"],
   ["image", "이미지"],
   ["dxf", "DXF"],
 ] as const;
-
-const UPLOAD = {
-  image: { path: "/drawings/search/image", accept: ".png,.jpg,.jpeg,.bmp,.tiff", pick: "이미지 고르기", kinds: "PNG, JPG, BMP, TIFF" },
-  dxf: { path: "/drawings/search/dxf", accept: ".dxf", pick: "DXF 고르기", kinds: "DXF" },
-} as const;
 
 const FORMATS = ["DXF", "PNG", "JPG", "STEP"];
 
@@ -52,47 +38,21 @@ function formatOf(fileName: string): string {
   return ext === "JPEG" ? "JPG" : ext === "STP" ? "STEP" : ext;
 }
 
-/** 이미지·DXF 검색의 응답(SearchResult)을 통합 검색의 모양으로 맞춘다. 채널 점수는 서버가 주지 않는다. */
-function toUnified(r: SearchResult): UnifiedSearchResult {
-  return {
-    record_id: r.drawing_id,
-    score: r.score,
-    channel_scores: {},
-    metadata: { file_name: r.file_name, file_path: r.file_path, category: r.category, ...r.metadata },
-    thumbnail_path: "",
-  };
-}
-
-async function runSearch(req: Req): Promise<UnifiedSearchResult[]> {
-  if (req.mode === "text") {
-    const body: UnifiedSearchRequest = { text: req.text || "*", channels: ["text", "image"], top_k: 12, category: req.category };
-    return apiFetch<UnifiedSearchResult[]>("/drawings/search/unified", { method: "POST", body: JSON.stringify(body) });
-  }
-  const fd = new FormData();
-  fd.append("file", req.file);
-  const raw = await apiUpload<SearchResult[]>(UPLOAD[req.mode].path, fd, { top_k: "12", category: req.category });
-  return raw.map(toUnified);
-}
-
 export default function SearchPage() {
-  const [mode, setMode] = useState<Mode>("text");
-  const [query, setQuery] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [category, setCategory] = useState("");
-  const [formats, setFormats] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string | null>(null);
+  const { session, dispatch, run } = useSearchSession();
+  const { mode, query, file, category, formats } = session;
+  const pending = session.status === "pending";
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { data: stats } = useQuery({
     queryKey: ["stats"],
     queryFn: () => apiFetch<StatsResponse>("/stats"),
   });
-  const search = useMutation({ mutationFn: runSearch });
 
-  const all = search.data;
+  const all = session.results ?? undefined;
   // 형식 칩은 받은 결과를 파일 확장자로 거른다. 아무것도 누르지 않으면 모두 보인다
   const results = all?.filter((r) => !formats.length || formats.includes(formatOf(nameOf(r))));
-  const selected = results?.find((r) => r.record_id === picked) ?? results?.[0];
+  const selected = selectedOf(results, session.picked, false); // false는 과제 4가 usePhone()으로 바꾼다
   const top = all?.[0];
 
   const id = selected?.record_id ?? "";
@@ -108,36 +68,27 @@ export default function SearchPage() {
   // 이번 검색의 결과 가운데 하나에라도 나온 채널만 그리고, 둘보다 적으면 패널을 숨긴다(디자인_양식.md 12절 5)
   const channels = CHANNELS.filter(([key]) => all?.some((r) => r.channel_scores && key in r.channel_scores));
 
-  const run = (req: Req) => {
-    setPicked(null);
-    search.mutate(req);
-  };
   const submitText = () => {
     if (!query.trim() && !category) return;
     run({ mode: "text", text: query, category });
   };
   const pickFile = (f: File) => {
     if (mode === "text") return;
-    setFile(f);
+    dispatch({ type: "file", file: f });
     run({ mode, file: f, category });
   };
-  const changeMode = (m: Mode) => {
-    setMode(m);
-    setFile(null);
-  };
+  const changeMode = (m: Mode) => dispatch({ type: "mode", mode: m });
   const changeCategory = (c: string) => {
-    setCategory(c);
+    dispatch({ type: "category", category: c });
     if (mode !== "text" && file) run({ mode, file, category: c });
   };
-  const toggleFormat = (f: string) =>
-    setFormats((prev) => (prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f]));
 
   const categoryOptions: [string, string][] = [
     ["", "전체"],
     ...(stats?.categories ?? []).map((c): [string, string] => [c, categoryLabel(c)]),
   ];
 
-  const meta = search.isPending ? "찾는 중" : results ? `${results.length}건 · 유사도순` : null;
+  const meta = pending ? "찾는 중" : results ? `${results.length}건 · 유사도순` : null;
   const selCategory = rec?.category || (selected ? text(selected.metadata?.category) : "");
   const selFormat = selected ? formatOf(nameOf(selected)) : "";
   const sub = rec
@@ -153,15 +104,15 @@ export default function SearchPage() {
           <h2 className="panel-h" style={{ margin: 0 }}>
             검색
           </h2>
-          <div className="pad stack" data-input={mode}>
+          <div className="pad stack" data-input={session.mode}>
             {mode === "text" ? (
               <SearchField
                 label="검색어"
                 placeholder="부품 이름, 재질, 도면 번호"
                 value={query}
-                onChange={setQuery}
+                onChange={(q) => dispatch({ type: "query", query: q })}
                 onSubmit={submitText}
-                disabled={search.isPending}
+                disabled={pending}
               />
             ) : (
               <>
@@ -182,7 +133,7 @@ export default function SearchPage() {
                     <button
                       className="btn quiet sm"
                       type="button"
-                      disabled={search.isPending}
+                      disabled={pending}
                       onClick={() => fileRef.current?.click()}
                     >
                       바꾸기
@@ -214,7 +165,7 @@ export default function SearchPage() {
                     className="chip"
                     type="button"
                     aria-pressed={formats.includes(f)}
-                    onClick={() => toggleFormat(f)}
+                    onClick={() => dispatch({ type: "format", format: f })}
                   >
                     {f}
                   </button>
@@ -229,20 +180,20 @@ export default function SearchPage() {
             <h2 style={{ margin: 0, font: "inherit" }}>결과</h2>
             <span className="meta" role="status">{meta}</span>
           </div>
-          {search.isError ? (
+          {session.status === "error" ? (
             <div className="pad">
               <Alert
                 action={
                   <button
                     className="btn sm"
                     type="button"
-                    onClick={() => search.variables && search.mutate(search.variables)}
+                    onClick={() => session.lastReq && run(session.lastReq)}
                   >
                     다시 시도
                   </button>
                 }
               >
-                검색하지 못했습니다. {search.error.message}
+                검색하지 못했습니다. {session.error}
               </Alert>
             </div>
           ) : results?.length === 0 ? (
@@ -257,7 +208,7 @@ export default function SearchPage() {
                       className="result"
                       type="button"
                       aria-current={r === selected ? "true" : undefined}
-                      onClick={() => setPicked(r.record_id)}
+                      onClick={() => dispatch({ type: "pick", id: r.record_id })}
                     >
                       <Thumb src={drawingThumbnailUrl(r.record_id)} category={text(r.metadata?.category)} />
                       <span>
@@ -282,7 +233,7 @@ export default function SearchPage() {
       ) : (
         // 고른 도면이 없으면 오른쪽 열을 걷고 캔버스가 그 자리까지 쓴다
         <main className="canvas col-[2/-1]" aria-label="도면 뷰어">
-          {!all && !search.isPending && !search.isError && (
+          {!all && session.status === "idle" && (
             <Empty
               art="empty-search"
               title="찾을 도면을 검색해 보세요"
