@@ -22,7 +22,7 @@
 
 | # | 프로젝트 | 한 줄 소개 | 성격 | 핵심 기술 |
 |---|---------|----------|------|----------|
-| **[01](#-01_cad--cad-vision--ai-산업-도면-검색분류-엔진)** | **CAD Vision** | AI로 산업용 CAD 도면을 분류·검색·분석하는 멀티모달 RAG 풀스택 엔진 | 자기주도 심화 | YOLO · OpenCLIP · GNN · ChromaDB · Ollama · FastAPI · Next.js |
+| **[01](#-01_cad--cad-vision--ai-산업-도면-검색분류-엔진)** | **CAD Vision** | AI로 산업용 CAD 도면을 분류·검색·분석하는 멀티모달 RAG 풀스택 엔진 | 자기주도 심화 | OpenCLIP · D-FINE · GNN · ChromaDB · Ollama · FastAPI · Next.js |
 | **[02](#-02_mediway--병원-동선-안내--고령자-접근성-웹앱)** | **MediWay** | 병원 내 환자 동선 안내 + 멀티테넌트 SaaS + 고령자 접근성 웹앱 | 자기주도 심화 | React · TypeScript · Firebase · Dijkstra · WAI-ARIA |
 | **[04](#-04_ajin--ajin-compliance--제조-도메인-ai-통합-어시스턴트)** | **AJIN Compliance** | 제조 대기업 650명의 6개 업무 도메인을 한 화면에서 처리하는 AI 통합 콘솔 · [정적 화면 보기](https://dist-two-omega-62.vercel.app/) | 경진대회 (수상) | FastAPI · React · Ollama/Vertex Gemini · ChromaDB RAG · Redis |
 
@@ -30,8 +30,8 @@
 
 ## 🔍 01_CAD · CAD Vision — AI 산업 도면 검색/분류 엔진
 
-> **"필요한 도면을 찾는 데 30분~2시간" 걸리던 제조업 도면 검색을, 멀티모달 AI로 1분 이내로 단축한다.**
-> *(DrawingLLM — Engineering Drawing Retrieval & Classification powered by Open-Source LLM, v5.6)*
+> **"필요한 도면을 찾는 데 30분~2시간"이 걸리는 제조업 도면 검색을, 이미지·텍스트·구조 3채널 멀티모달 AI로 풀려는 검색 엔진.**
+> *(DrawingLLM — Engineering Drawing Retrieval & Classification powered by Open-Source LLM, v6.0)*
 
 [![CAD Vision v6 시연 미리보기: 대시보드, 검색, 뷰어, 분석 화면](./01_CAD/demo/cad-vision-v6-demo.webp)](./01_CAD/README.md#시연-영상)
 
@@ -40,19 +40,23 @@
 | 항목 | 내용 |
 |------|------|
 | **문제** | 제조업 도면 검색 비효율(평균 30분~2시간), 비표준 분류 체계, 숙련자 퇴직 시 지식 단절 |
-| **데이터** | 9개 소스 · 산업용 도면 **68,649건** (PNG/DXF) |
-| **접근** | 멀티모달 RAG + 다중 VLM 파이프라인 — 이미지/텍스트/구조 3채널 하이브리드 검색 |
-| **분류 모델** | YOLO-cls v2 — 81 카테고리 · Top-1 **93.87%** / Top-5 **98.04%** |
-| **구조 검색** | GNN(GIN) — DXF를 그래프로 임베딩 · R@1 **0.614** / R@5 **0.765** / R@10 **0.827** |
-| **이미지 검색** | OpenCLIP ViT-L/14 Fine-tune — Image→Text R@5 **11.6%** (파인튜닝으로 16배 향상) |
-| **영역 탐지** | YOLO-det — 표제란·부품표·치수 영역, mAP50 **0.552** |
-| **벡터 검색** | ChromaDB 3채널(image 61,475 · text 68,649 · gnn 61,454) + Cross-encoder Reranker |
+| **데이터** | 직접 만든 합성 도면 + Archive.org 미 육군 기술 매뉴얼(퍼블릭 도메인) · 색인 **2,840장**(합성 2,340 + 매뉴얼 500) |
+| **접근** | 멀티모달 RAG + 다중 VLM 파이프라인 — 이미지/텍스트/구조 3채널 하이브리드 검색(가중치 0.21 / 0.60 / 0.19) |
+| **분류 모델** | OpenCLIP 임베딩 위 선형 헤드 — 합성 도면 9개 카테고리(그 밖의 도면도 9개 중 하나로 답함) |
+| **구조 검색** | GNN(GIN) — DXF를 그래프(k-NN 8)로 임베딩 · 256차원 · 카테고리 라벨로 학습 |
+| **이미지 검색** | OpenCLIP ViT-L/14(`datacomp_xl_s13b_b90k`) · 768차원 |
+| **영역 탐지** | D-FINE S(ONNX) — 표제란·치수 영역·부품표 |
+| **벡터 검색** | ChromaDB 3채널(image 2,840 · text 2,837 · gnn 2,340) · 텍스트 임베딩 `snowflake-arctic-embed-l-v2.0` + `bge-reranker-v2-m3` 재정렬 |
 | **LLM 분석** | Ollama Gemma 4 / Qwen3.5 (RAM 기반 자동·수동 선택) · 컨텍스트 주입 + HallucinationDetector 환각 검증 |
-| **백엔드/프론트** | FastAPI(25+ EP · SSE 스트리밍) · Next.js 16 + React 19 + Tailwind v4(7페이지) + Three.js 3D 뷰어 / Streamlit(Legacy) |
+| **백엔드/프론트** | FastAPI(25+ EP · SSE 스트리밍) · Next.js 16 + React 19 + Tailwind v4(6개 화면 · 980px 아래 폰 배치) + Three.js 3D 뷰어 / Streamlit(Legacy) |
 | **Multi-CAD** | DWG(ODA) · STEP(CadQuery) · IGES(OCP) · STL 포맷 지원 |
-| **배포 · 품질** | Docker Compose 2-서비스(app·ollama, ChromaDB 임베디드) · **540+ tests** · 검색 시간 **~95% 단축** |
+| **사진 도면 · 폰 화면** | 종이 도면 사진을 펴고 조명을 고른 정리본을 만들어 확인 창을 거쳐 등록(PNG·JPG, 대표 그림의 기본값은 원본) · 폰은 PC 주소로 접속. 사진을 SVG로 바꾸는 벡터화는 측정에서 문턱을 못 넘어 앱에 넣지 않음. 실제 폰·카메라로는 확인하지 않음 — [상세](./01_CAD/README.md#사진-도면-등록과-폰-화면) |
+| **측정 (v6.0)** | 특허 글 검색 nDCG@10 **0.704**(HUPD 3,930건 · 질의 128개. 텍스트 임베딩 + 리랭커를 글 채널만으로 잰 값이고 앱의 혼합 점수식으로 잰 것은 아님. 한국어 질의 확장을 켠 구성은 0.700) · 리랭커 켠 글 검색 응답 중앙값 **0.13초**(색인 2,840장, 예열 뒤 질의 9개, 이 PC의 GPU) · 합성 데이터와 특허 글로 잰 값이고 실제 도면으로 잰 것은 없음 — [알려진 한계](./01_CAD/README.md#알려진-한계) |
+| **배포 · 품질** | Docker Compose 2-서비스(app·ollama, ChromaDB 임베디드. 환경 변수가 옛 모델 경로를 가리키는 문제는 알려진 한계에 있음) · pytest 앱 **889개** + `training` **964개** |
 
-**포트폴리오 포인트** — 5종 모델(YOLO-cls/det·OpenCLIP·GNN·OCR) 역할별 조합 · DXF를 **그래프(GNN)로 구조 유사도 검색** · LLM **환각 검증** 설계 · 모델링→FastAPI→Next.js→Docker **풀스택 + MLOps 완주**
+*v5.6까지의 모델 성능 수치(분류 정확도, GNN 재현율, 탐지 mAP 등)는 이 표에서 지웠습니다. 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없습니다. v6의 측정값과 근거는 [`01_CAD/training/RESULTS.md`](./01_CAD/training/RESULTS.md)에 있습니다.*
+
+**포트폴리오 포인트** — 역할별 모델 조합(OpenCLIP · arctic-embed · bge-reranker · D-FINE S · GIN · PaddleOCR) · v6에서 **기준선을 먼저 재고 라이선스를 따져 모델을 다시 고름**(앱에서 YOLO(AGPL)를 뺌) · DXF를 **그래프(GNN)로 구조 유사도 검색** · LLM **환각 검증** 설계 · 모델링→FastAPI→Next.js→Docker **풀스택 + MLOps 완주**
 
 📂 [01_CAD](./01_CAD) · 📄 [상세 README](./01_CAD/README.md) · 📄 [기획·문제정의 Spec](./01_CAD/app/PROJECT_SPEC.md)
 
@@ -113,13 +117,13 @@
 | 영역 | 기술 |
 |------|------|
 | **언어** | Python 3.11 · TypeScript 5~6 |
-| **딥러닝 · CV** | PyTorch · YOLOv8(cls/det) · OpenCLIP ViT-L/14 · PaddleOCR |
+| **딥러닝 · CV** | PyTorch · OpenCLIP ViT-L/14 · D-FINE S(ONNX) · PaddleOCR |
 | **GNN** | PyTorch Geometric · GIN (Graph Isomorphism Network) |
-| **검색 · RAG** | ChromaDB(다채널 벡터DB) · E5-multilingual · Cross-encoder Reranker · 멀티모달 RAG |
+| **검색 · RAG** | ChromaDB(다채널 벡터DB) · snowflake-arctic-embed · Cross-encoder Reranker · 멀티모달 RAG |
 | **LLM** | Ollama(qwen3.5 · exaone · gemma4) · Vertex AI Gemini · 하이브리드 라우터 · 환각 검증 · 추론모델 JSON 강제 |
 | **백엔드** | FastAPI(REST·SSE·OpenAPI) · Firebase(RTDB·Auth·Functions) · PostgreSQL · Redis · SQLite · Supabase(Postgres·RLS) |
 | **프론트엔드 · 모바일** | Next.js 16 · React 18/19 · Tailwind · Three.js · Vite · Zustand · Leaflet |
-| **인프라 · 품질** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest(540+) · Vitest · RBAC · Security Rules |
+| **인프라 · 품질** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest(CAD Vision 앱 889 · training 964) · Vitest · RBAC · Security Rules |
 
 ---
 

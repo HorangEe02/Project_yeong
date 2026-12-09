@@ -22,7 +22,7 @@
 
 | # | Project | One-liner | Type | Core Tech |
 |---|---------|----------|------|----------|
-| **[01](#-01_cad--cad-vision--ai-industrial-drawing-searchclassification-engine)** | **CAD Vision** | A multimodal-RAG full-stack engine that classifies, searches, and analyzes industrial CAD drawings with AI | Self-directed | YOLO · OpenCLIP · GNN · ChromaDB · Ollama · FastAPI · Next.js |
+| **[01](#-01_cad--cad-vision--ai-industrial-drawing-searchclassification-engine)** | **CAD Vision** | A multimodal-RAG full-stack engine that classifies, searches, and analyzes industrial CAD drawings with AI | Self-directed | OpenCLIP · D-FINE · GNN · ChromaDB · Ollama · FastAPI · Next.js |
 | **[02](#-02_mediway--hospital-wayfinding--senior-accessibility-web-app)** | **MediWay** | In-hospital patient wayfinding + multi-tenant SaaS + senior-accessibility web app | Self-directed | React · TypeScript · Firebase · Dijkstra · WAI-ARIA |
 | **[04](#-04_ajin--ajin-compliance--manufacturing-domain-ai-assistant)** | **AJIN Compliance** | An AI console that handles 6 business domains for 650 employees of a manufacturer in one screen · [static view](https://dist-two-omega-62.vercel.app/) | Competition (awarded) | FastAPI · React · Ollama/Vertex Gemini · ChromaDB RAG · Redis |
 
@@ -30,8 +30,8 @@
 
 ## 🔍 01_CAD · CAD Vision — AI Industrial Drawing Search/Classification Engine
 
-> **Cuts industrial drawing search from "30 min – 2 hrs" down to under 1 minute with multimodal AI.**
-> *(DrawingLLM — Engineering Drawing Retrieval & Classification powered by Open-Source LLM, v5.6)*
+> **A search engine that tackles manufacturing drawing search — "30 min – 2 hrs to find the drawing you need" — with 3-channel multimodal AI (image / text / structure).**
+> *(DrawingLLM — Engineering Drawing Retrieval & Classification powered by Open-Source LLM, v6.0)*
 
 [![Preview of the CAD Vision v6 demo: the dashboard, search, viewer and analysis screens](./01_CAD/demo/cad-vision-v6-demo.webp)](./01_CAD/README.md#시연-영상)
 
@@ -40,19 +40,23 @@
 | Item | Detail |
 |------|------|
 | **Problem** | Inefficient drawing search (avg. 30 min – 2 hrs), non-standard taxonomies, tacit-knowledge loss when veterans retire |
-| **Data** | 9 sources · **68,649** industrial drawings (PNG/DXF) |
-| **Approach** | Multimodal RAG + multi-VLM pipeline — 3-channel hybrid search (image / text / structure) |
-| **Classification** | YOLO-cls v2 — 81 categories · Top-1 **93.87%** / Top-5 **98.04%** |
-| **Structure search** | GNN (GIN) — embeds DXF as a graph · R@1 **0.614** / R@5 **0.765** / R@10 **0.827** |
-| **Image search** | OpenCLIP ViT-L/14 fine-tuned — Image→Text R@5 **11.6%** (16× improvement via fine-tuning) |
-| **Region detection** | YOLO-det — title block / BOM / dimension regions, mAP50 **0.552** |
-| **Vector search** | ChromaDB 3-channel (image 61,475 · text 68,649 · gnn 61,454) + Cross-encoder Reranker |
+| **Data** | Synthetic drawings generated in-house + U.S. Army technical manuals from Archive.org (public domain) · **2,840** drawings indexed (2,340 synthetic + 500 manual pages) |
+| **Approach** | Multimodal RAG + multi-VLM pipeline — 3-channel hybrid search (image / text / structure, weights 0.21 / 0.60 / 0.19) |
+| **Classification** | Linear head on OpenCLIP embeddings — 9 synthetic-drawing categories (any other drawing is still answered as one of the 9) |
+| **Structure search** | GNN (GIN) — embeds DXF as a graph (k-NN 8) · 256-dim · trained with category labels |
+| **Image search** | OpenCLIP ViT-L/14 (`datacomp_xl_s13b_b90k`) · 768-dim |
+| **Region detection** | D-FINE S (ONNX) — title block / dimension area / parts table |
+| **Vector search** | ChromaDB 3-channel (image 2,840 · text 2,837 · gnn 2,340) · text embedding `snowflake-arctic-embed-l-v2.0` + `bge-reranker-v2-m3` reranking |
 | **LLM analysis** | Ollama Gemma 4 / Qwen3.5 (RAM-based auto/manual selection) · context injection + HallucinationDetector |
-| **Backend/Frontend** | FastAPI (25+ endpoints · SSE streaming) · Next.js 16 + React 19 + Tailwind v4 (7 pages) + Three.js 3D viewer / Streamlit (legacy) |
+| **Backend/Frontend** | FastAPI (25+ endpoints · SSE streaming) · Next.js 16 + React 19 + Tailwind v4 (6 screens · phone layout below 980px) + Three.js 3D viewer / Streamlit (legacy) |
 | **Multi-CAD** | DWG (ODA) · STEP (CadQuery) · IGES (OCP) · STL |
-| **Deploy · Quality** | Docker Compose 2-service (app·ollama, embedded ChromaDB) · **540+ tests** · ~**95%** search-time reduction |
+| **Photo drawings · Phone layout** | Registers a photo of a paper drawing: the server flattens it and evens out the lighting into a cleaned copy, which goes through a confirmation dialog before registration (PNG·JPG; the original photo is the default display image) · phones connect through the PC's address. Vectorizing photos to SVG did not clear the thresholds when measured and is not in the app. Not verified on a real phone or camera — [details](./01_CAD/README.md#사진-도면-등록과-폰-화면) (Korean) |
+| **Measurements (v6.0)** | Patent-text search nDCG@10 **0.704** (HUPD, 3,930 documents · 128 queries; text embedding + reranker measured on the text channel alone, not with the app's blended scoring formula; 0.700 with Korean query expansion on) · median text-search response with the reranker on **0.13 s** (2,840-drawing index, 9 queries after one warm-up, this PC's GPU) · measured on synthetic data and patent text; nothing was measured on real drawings — [known limitations](./01_CAD/README.md#알려진-한계) (Korean) |
+| **Deploy · Quality** | Docker Compose 2-service (app·ollama, embedded ChromaDB; its environment variables still point at the old model paths, see known limitations) · pytest: app **889** + `training` **964** |
 
-**Highlights** — combines 5 models (YOLO-cls/det · OpenCLIP · GNN · OCR) by role · **graph-based (GNN) structural similarity search** of DXF · LLM **hallucination verification** · full-stack + MLOps end to end (modeling → FastAPI → Next.js → Docker)
+*The v5.6 model-performance figures (classification accuracy, GNN recall, detection mAP, etc.) were removed from this table. The data and weights from that time no longer exist, so they cannot be reproduced or compared with v6 figures. v6 measurements and their basis are in [`01_CAD/training/RESULTS.md`](./01_CAD/training/RESULTS.md) (Korean).*
+
+**Highlights** — models combined by role (OpenCLIP · arctic-embed · bge-reranker · D-FINE S · GIN · PaddleOCR) · in v6, **measured baselines first, checked licenses, then re-selected the models** (YOLO (AGPL) removed from the app) · **graph-based (GNN) structural similarity search** of DXF · LLM **hallucination verification** · full-stack + MLOps end to end (modeling → FastAPI → Next.js → Docker)
 
 📂 [01_CAD](./01_CAD) · 📄 [Detailed README](./01_CAD/README.md) · 📄 [Problem-definition spec](./01_CAD/app/PROJECT_SPEC.md)
 
@@ -113,13 +117,13 @@
 | Area | Technologies |
 |------|------|
 | **Languages** | Python 3.11 · TypeScript 5~6 |
-| **Deep learning · CV** | PyTorch · YOLOv8 (cls/det) · OpenCLIP ViT-L/14 · PaddleOCR |
+| **Deep learning · CV** | PyTorch · OpenCLIP ViT-L/14 · D-FINE S (ONNX) · PaddleOCR |
 | **GNN** | PyTorch Geometric · GIN (Graph Isomorphism Network) |
-| **Search · RAG** | ChromaDB (multi-channel vector DB) · E5-multilingual · Cross-encoder Reranker · multimodal RAG |
+| **Search · RAG** | ChromaDB (multi-channel vector DB) · snowflake-arctic-embed · Cross-encoder Reranker · multimodal RAG |
 | **LLM** | Ollama (qwen3.5 · exaone · gemma4) · Vertex AI Gemini · hybrid router · hallucination verification · JSON-constrained reasoning models |
 | **Backend** | FastAPI (REST·SSE·OpenAPI) · Firebase (RTDB·Auth·Functions) · PostgreSQL · Redis · SQLite · Supabase (Postgres·RLS) |
 | **Frontend · Mobile** | Next.js 16 · React 18/19 · Tailwind · Three.js · Vite · Zustand · Leaflet |
-| **Infra · Quality** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest (540+) · Vitest · RBAC · Security Rules |
+| **Infra · Quality** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest (CAD Vision app 889 · training 964) · Vitest · RBAC · Security Rules |
 
 ---
 
