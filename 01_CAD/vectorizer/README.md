@@ -1,6 +1,6 @@
 # vectorizer: 사진 도면 벡터화 작업자
 
-baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄 도구다. 앱(FastAPI)은 Windows에 남고 모델을 직접 불러오지 않는다. 모델은 WSL Ubuntu-24.04의 별도 가상환경(`<WSL 홈>/cad-vectorizer/venv`)에서만 돌며, 앱은 이 폴더의 `vectorize.py`를 하위 프로세스로 부르고 `result.json`만 읽는다. `vectorize.py`는 모델 없이 도는 부분(`extract_svg`, `render_allowed`)만 모듈 최상위에 두고, torch·transformers·huggingface_hub·resvg는 쓰는 함수 안에서 불러온다(시험이 모델 없이 돈다).
+baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄 도구다. 앱(FastAPI)은 이 워커를 부르지 않는다. 벡터본이 측정에서 문턱을 넘지 못해 앱의 등록 경로에 넣지 않았다(`01_CAD/training/RESULTS.md`의 "사진 도면 정리와 벡터화" 절). 시험을 빼면 부르는 것은 측정 코드(`01_CAD/training/evalkit/scan_runs.py`)뿐이다. 측정 코드는 앱 폴더의 호출 모듈(`01_CAD/app/core/vectorizer_client.py`)을 거쳐 이 폴더의 `vectorize.py`를 하위 프로세스로 부르고 `result.json`만 읽는다. 모델은 WSL Ubuntu-24.04의 별도 가상환경(`<WSL 홈>/cad-vectorizer/venv`)에서만 돈다. 아래의 "호출 모듈"은 그 파일을, "거르기"는 `01_CAD/app/core/svg_sanitize.py`를 뜻하고, 둘 다 API의 어느 경로에서도 불리지 않는다. `vectorize.py`는 모델 없이 도는 부분(`extract_svg`, `render_allowed`)만 모듈 최상위에 두고, torch·transformers·huggingface_hub·resvg는 쓰는 함수 안에서 불러온다(시험이 모델 없이 돈다).
 
 | 파일 | 하는 일 |
 |---|---|
@@ -35,7 +35,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 | 바깥 접속 | 없음. `requests`는 6줄에서 import만 하고 쓰지 않는다. |
 | 하위 프로세스, `exec`, pickle 읽기 | 없음. 가중치는 safetensors다. |
 | 파일 쓰기 | `infer`는 부를 때마다 `output_path`와 `output_path/images` 폴더를 만든다. 파일은 `save_results=True`일 때만 쓰므로 우리 호출에서는 빈 폴더만 생긴다. |
-| 그 밖 | `.cuda()`가 고정돼 CPU로는 못 돈다. forward마다 `BASE:` 모양을 표준 출력에 찍는다. `infer`가 프로세스 전체의 Linear·LayerNorm 초기화를 끈다(워커는 따로 도는 프로세스라 앱에 영향 없음). 이 코드는 transformers 4.46.3에서 돈다. |
+| 그 밖 | `.cuda()`가 고정돼 CPU로는 못 돈다. forward마다 `BASE:` 모양을 표준 출력에 찍는다. `infer`가 프로세스 전체의 Linear·LayerNorm 초기화를 끈다(워커는 따로 도는 프로세스라 부른 쪽에 영향 없음). 이 코드는 transformers 4.46.3에서 돈다. |
 
 ## 라이선스
 
@@ -93,7 +93,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 2026-12-08에 합성 도면 26장을 세 단계로 망가뜨린 사진 78장을 이 워커로 한 장씩 돌렸다. 부른 쪽은 `01_CAD/training`의 `python -m evalkit.scan_runs --step vectorize --out ../datasets/derived/scanbench --levels mild,medium,strong --per-family 2 --recipe gray --worker-cmd '[...]'`이고 워커 명령은 아래 "다시 돌리는 명령"의 목록이다. 수치와 판정은 `01_CAD/training/RESULTS.md`의 "사진 도면 정리와 벡터화" 절에 있다.
 
 - 78장 가운데 73장이 닫힌 SVG로 끝났다. 올리는 시간 24~173초(중앙값 69), 생성 28~72초(중앙값 43), 출력 1,058~2,167 토큰(중앙값 1,436), peak_vram 13,500~13,502 MiB, nvidia-smi 최대 13,825 MiB다. 시간 초과를 빼면 장당 133초다(거르기, 그리기, 벡터본 OCR 포함).
-- 1장은 모델이 `<g>` 하나를 닫지 않은 SVG를 내서 앱의 거르기가 거절했다. 워커는 끝 코드 0으로 끝난다. 닫는 `</svg>`가 있으면 `closed`가 참이고 XML이 맞는지는 워커가 보지 않는다.
+- 1장은 모델이 `<g>` 하나를 닫지 않은 SVG를 내서 거르기가 거절했다. 워커는 끝 코드 0으로 끝난다. 닫는 `</svg>`가 있으면 `closed`가 참이고 XML이 맞는지는 워커가 보지 않는다.
 - 4장은 600초 한도에 걸렸다(끝 코드 3, `error`가 `timeout`). 그 구간에 GPU의 다른 작업은 없었다. 네 장을 같은 입력으로 다시 돌려 봤다(판정에 넣지 않는다). 강 단계 3장은 600초 한도에서 다시 시간 초과였다. 그 가운데 마지막 장(`valve_00006`)을 돌릴 때는 시작 7분 뒤부터 다른 프로세스가 GPU 0.6~1.3 GB를 썼고, 그때는 정상 장의 최대 시간(올리기 173초, 생성 72초)을 이미 넘긴 뒤였다. 중 단계 1장(`gear_00002`)은 600초로는 다시 돌리지 않고 한도를 1,800초로 늘려서만 돌렸다. 생성 1,073초에 3만 토큰 상한에 닿았고 닫히지 않았다(`no closed svg`, 끝 코드 2). 출력은 같은 `<use .../>` 한 줄을 683번 되풀이한다. 카드의 생성 설정(`no_repeat_ngram_size=0`, `repetition_penalty=1`)에는 반복을 끊는 장치가 없다. 설정은 바꾸지 않았다.
 - 남은 74장의 루트 태그는 모두 1024×1024에 `viewBox="0 0 1024 1024"`다. 속성 순서는 두 가지로 나온다(`width height viewBox` 60장, `viewBox width height` 14장).
 - 본 측정 때의 거르기는 견본 안에서 다시 `<use>`를 쓰는 참조를 풀지 않고 지웠다. 기어 3장(약 `gear_00002`, `gear_00004`, 강 `gear_00004`)의 거른 그림에서 기어 이가 빠졌다. 브랜치 전체 검토에서 찾아 고쳤다. 남겨 둔 `vector.raw.svg`를 고친 거르기로 다시 걸러 그리면 세 장 모두 거르기 전 그림과 같아진다. `RESULTS.md`의 등록한 수치는 고치기 전 거르기로 잰 값이고, 다시 걸러 잰 값은 그 절의 "고친 뒤" 덧붙임에 있다.
@@ -121,7 +121,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 
 - 허용 목록(`ALLOWED_TAGS`, `ALLOWED_ATTRS`) 밖에 나온 것: 태그 `defs`(3개), `use`(42개). 속성 `xmlns`(3), `id`(25), `href`(42). `<style>`, `class`, 그라디언트, `clip-path`는 0개였다.
 - `<use>`가 가리키는 것: shaft는 `#arrow`, valve_body는 `#arrow`와 `#bolt-hole`(원, r=13), a2_br_grid는 `#dimension-arrow`, `#bolt-hole`(r=9), `#small-hole`(r=8). 화살촉만이 아니라 볼트 구멍 원도 `<use>`로 나온다. 벡터 잉크 가운데 `<use>`가 그린 몫은 1.7%, 2.0%, 3.9%였다.
-- 이 때문에 사용자가 "문서 안 참조만 풀기"로 정했다. 앱의 거르기가 `#이름`으로 같은 문서 안 허용 요소를 가리키는 `<use>`만 사본으로 바꿔 넣고 `<defs>`, `id`, `href`는 버린다. 견본 안의 `<use>`도 같은 규칙으로 푼다(기어의 이처럼 두 겹으로 부르는 경우). 푸는 중인 요소나 그 조상으로 돌아오는 `<use>`(순환)는 그 하나만 버리고 나머지는 푼다. 다 푼 요소 수·크기·깊이(깊이는 `2 × MAX_DEPTH`)의 상한은 사본을 뜨기 전에 셈으로 보고, 거른 결과의 크기도 다시 잰다. 이 도구에서 달라진 점은 `--render`다. `render_allowed`는 소문자로 바꾼 글에 `<image`, `<!doctype`, `<!entity`가 있으면 거부하고, `href`가 나오는 곳이 모두 따옴표로 싼 `#` 시작 값일 때만 통과시키며, 거부하면 끝 코드 4다. `<style>` 안의 `url(...)`·`@import`나 `fill="url(...)"` 같은 속성은 검사하지 않는다. resvg가 그런 참조를 가져오는지 돌려서 확인하지는 않았고, 가져올 수단이 될 부품이 SBOM에 없다. 중첩된 `<use>`가 깊은 SVG는 그리기가 오래 걸릴 수 있는데, `--render`는 깊이를 보지 않는 대신 자체 알람(110초)과 `--size` 상한(4096)으로 끝을 낸다.
+- 이 때문에 사용자가 "문서 안 참조만 풀기"로 정했다. 거르기가 `#이름`으로 같은 문서 안 허용 요소를 가리키는 `<use>`만 사본으로 바꿔 넣고 `<defs>`, `id`, `href`는 버린다. 견본 안의 `<use>`도 같은 규칙으로 푼다(기어의 이처럼 두 겹으로 부르는 경우). 푸는 중인 요소나 그 조상으로 돌아오는 `<use>`(순환)는 그 하나만 버리고 나머지는 푼다. 다 푼 요소 수·크기·깊이(깊이는 `2 × MAX_DEPTH`)의 상한은 사본을 뜨기 전에 셈으로 보고, 거른 결과의 크기도 다시 잰다. 이 도구에서 달라진 점은 `--render`다. `render_allowed`는 소문자로 바꾼 글에 `<image`, `<!doctype`, `<!entity`가 있으면 거부하고, `href`가 나오는 곳이 모두 따옴표로 싼 `#` 시작 값일 때만 통과시키며, 거부하면 끝 코드 4다. `<style>` 안의 `url(...)`·`@import`나 `fill="url(...)"` 같은 속성은 검사하지 않는다. resvg가 그런 참조를 가져오는지 돌려서 확인하지는 않았고, 가져올 수단이 될 부품이 SBOM에 없다. 중첩된 `<use>`가 깊은 SVG는 그리기가 오래 걸릴 수 있는데, `--render`는 깊이를 보지 않는 대신 자체 알람(110초)과 `--size` 상한(4096)으로 끝을 낸다.
 
 ## 그리기와 글꼴
 
@@ -144,14 +144,14 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 
 시험은 Windows에서 모델 없이 돈다: `cd <Windows 저장소>/01_CAD/vectorizer && python -m pytest test_vectorize.py -q`
 
-앱이 쓸 `vectorizer_cmd`는 모드 인자를 덧붙여 부르는 앞부분이다. `--model`은 모든 모드에서 받고 `--render`와 `--download`에서는 무시한다. `wsl.exe --exec`는 `~`를 풀지 않으므로 절대 경로를 쓴다.
+호출 모듈에 넘기는 명령 목록(`cmd` 인자, 측정 코드에서는 `--worker-cmd`)은 모드 인자를 덧붙여 부르는 앞부분이다. `--model`은 모든 모드에서 받고 `--render`와 `--download`에서는 무시한다. `wsl.exe --exec`는 `~`를 풀지 않으므로 절대 경로를 쓴다.
 
 ```
 ["wsl.exe", "-d", "Ubuntu-24.04", "--exec", "<WSL 홈>/cad-vectorizer/venv/bin/python",
  "<WSL 저장소>/01_CAD/vectorizer/vectorize.py", "--model", "<WSL 홈>/cad-vectorizer/model"]
 ```
 
-앱은 `vectorizer_cmd`의 첫 인자가 `wsl`/`wsl.exe`인데 `--exec`(또는 `-e`)가 없으면 부르지 않고 `ValueError`로 거부한다. 없으면 `wsl.exe`가 인자를 기본 셸에 넘겨 빈칸이나 셸 문자가 든 경로가 다시 풀리기 때문이다.
+호출 모듈은 명령 목록의 첫 인자가 `wsl`/`wsl.exe`인데 `--exec`(또는 `-e`)가 없으면 부르지 않고 `ValueError`로 거부한다. 없으면 `wsl.exe`가 인자를 기본 셸에 넘겨 빈칸이나 셸 문자가 든 경로가 다시 풀리기 때문이다.
 
 환경은 `requirements.txt`로 만든다. 모델 카드의 목록에서 easydict를 뺐고(LGPL-3.0-only라서, 대신 이 폴더의 `easydict.py`를 쓴다), 카드 목록에 없는 그리기 패키지 `resvg-py==0.5.0`을 더했다. torch와 torchvision은 `--extra-index-url https://download.pytorch.org/whl/cu124`에서 받는다. 스크립트를 `python <경로>/vectorize.py`로 부르면 이 폴더가 `sys.path` 맨 앞이라 `import easydict`가 로컬 파일로 풀린다.
 
@@ -165,9 +165,9 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 | 3 | 시간 초과(`--image`, `os._exit(3)`) |
 | 4 | 그리기 거부(`--render`, `render_allowed`가 거짓) |
 
-2가 두 뜻을 가지므로 앱은 끝 코드가 아니라 `result.json`으로 결과를 판단한다.
+2가 두 뜻을 가지므로 호출 모듈은 끝 코드가 아니라 `result.json`으로 결과를 판단한다.
 
-Linux에서는 두 모드에 `SIGALRM` 알람을 기본 동작(프로세스 종료)으로 건다. `--image`는 `--timeout-s` + 15초(타이머 스레드가 못 돌 때의 뒷받침이고, 앱 쪽 여유 30초보다 짧다), `--render`는 110초(앱 쪽 그리기 제한 120초보다 짧다)다. 알람으로 끝나면 끝 코드 표에 없는 신호 종료다(WSL 안 bash에서는 142, Windows에서 본 `wsl.exe`의 끝 코드는 14). 알람이 끊은 `--image`는 `result.json`을 남기지 못할 수 있고, 앱은 그것을 "result.json이 없다"로 받는다.
+Linux에서는 두 모드에 `SIGALRM` 알람을 기본 동작(프로세스 종료)으로 건다. `--image`는 `--timeout-s` + 15초(타이머 스레드가 못 돌 때의 뒷받침이고, 호출 모듈의 여유 30초보다 짧다), `--render`는 110초(호출 모듈의 그리기 제한 120초보다 짧다)다. 알람으로 끝나면 끝 코드 표에 없는 신호 종료다(WSL 안 bash에서는 142, Windows에서 본 `wsl.exe`의 끝 코드는 14). 알람이 끊은 `--image`는 `result.json`을 남기지 못할 수 있고, 호출 모듈은 그것을 "result.json이 없다"로 받는다.
 
 `--image`가 `OUT_DIR`에 남기는 것:
 
