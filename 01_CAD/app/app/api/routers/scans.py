@@ -20,6 +20,9 @@ from core import scan_store
 router = APIRouter(prefix="/api/v1", tags=["scans"])
 
 _BAD_IMAGE = "그림으로 읽을 수 없거나 너무 큽니다."
+_HEADS = (b"ÿØÿ", b"PNG
+
+")  # JPEG, PNG. Pillow는 내용으로 형식을 고르므로 머리로 거른다
 _FILES = {
     "original": (scan_store.ORIGINAL_NAME, "image/jpeg"),
     "clean": (scan_store.CLEAN_NAME, "image/png"),
@@ -40,8 +43,14 @@ async def create_scan(file: UploadFile = File(...)):
     validate_file_extension(file.filename, {".png", ".jpg", ".jpeg"})
     tmp_path = save_upload(file)
     try:
+        with open(tmp_path, "rb") as f:
+            head = f.read(8)
+        if not head.startswith(_HEADS):
+            raise HTTPException(status_code=400, detail=_BAD_IMAGE)
         meta = scan_store.create_scan(_root(), tmp_path, file.filename)
         return ScanResponse.from_meta(meta)
+    except HTTPException:
+        raise
     except ValueError as e:
         logger.warning(f"사진 읽기 실패: {e}")  # 글에 임시 파일 경로가 있어 응답에는 싣지 않는다
         raise HTTPException(status_code=400, detail=_BAD_IMAGE)

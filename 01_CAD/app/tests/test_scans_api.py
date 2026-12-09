@@ -82,6 +82,15 @@ def test_upload_unreadable_image_is_400_and_leaves_nothing(client, scan_root):
     assert not scan_root.exists() or list(scan_root.iterdir()) == []
 
 
+@pytest.mark.parametrize("fmt", ["GIF", "BMP", "TIFF"])
+def test_upload_other_format_named_jpg_is_400(client, scan_root, fmt):
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (200, 200, 200)).save(buf, fmt)
+    r = upload(client, "a.jpg", buf.getvalue())
+    assert (r.status_code, r.json()) == (400, BAD_IMAGE)
+    assert not scan_root.exists() or list(scan_root.iterdir()) == []
+
+
 def test_upload_too_many_pixels_is_400(client, scan_root, monkeypatch):
     monkeypatch.setattr("core.scan_cleanup.MAX_PIXELS", 100)
     r = upload(client)
