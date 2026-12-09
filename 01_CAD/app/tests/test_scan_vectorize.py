@@ -70,6 +70,21 @@ def test_job_makes_cropped_svg_and_png(job):
     assert (el.get("width"), el.get("height")) == (str(w2), str(h2))
 
 
+def test_served_svg_has_a_white_sheet(job):
+    root, sid = job
+    scan_vectorize.enqueue(root, sid)
+    run(root)
+    d = scan_store.vector_dir(root, sid)
+    el = ET.fromstring((d / "vector.svg").read_text(encoding="utf-8"))
+    sheet = el[0]
+    assert sheet.tag == "{http://www.w3.org/2000/svg}rect"
+    assert [float(sheet.get(k)) for k in ("x", "y", "width", "height")] == [float(n) for n in el.get("viewBox").split()]
+    assert sheet.get("fill") == "#fff" and sheet.get("stroke") in (None, "none")
+    (work,) = d.glob("work-*")
+    full = ET.fromstring((work / "full.svg").read_text(encoding="utf-8"))
+    assert not any(e.get("fill") == "#fff" for e in full.iter("{http://www.w3.org/2000/svg}rect"))
+
+
 @pytest.mark.parametrize("result, reason", [
     ({"ok": False, "error": "timeout"}, "timeout"),
     ({"ok": False, "error": "no closed svg", "closed": False}, "unclosed"),

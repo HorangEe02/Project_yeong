@@ -173,7 +173,8 @@ def gpu_free_mib() -> int | None:
 
 
 def crop_svg(svg: str, clean_wh: tuple[int, int]) -> str:
-    """sanitize_svg를 거친 글만 받는다. 정사각 viewBox를 model_input 안의 정리본 자리로 줄인다."""
+    """sanitize_svg를 거친 글만 받는다. 정사각 viewBox를 model_input 안의 정리본 자리로 줄이고,
+    그 자리를 덮는 흰 사각형을 맨 앞에 깐다(모델은 배경 없이 짙은 회색으로 그려 어두운 화면에서 안 보인다)."""
     try:
         root = ET.fromstring(svg)
     except ET.ParseError as e:
@@ -188,7 +189,10 @@ def crop_svg(svg: str, clean_wh: tuple[int, int]) -> str:
         raise ValueError("viewBox가 0 0 S S 꼴이 아니다")
     k = box[2] / RENDER_SIZE
     x0, y0, w2, h2 = pad_box(*clean_wh, size=RENDER_SIZE)
-    root.set("viewBox", " ".join(str(round(v * k, 4)) for v in (x0, y0, w2, h2)))
+    sx, sy, sw, sh = (str(round(v * k, 4)) for v in (x0, y0, w2, h2))
+    root.set("viewBox", f"{sx} {sy} {sw} {sh}")
+    root.insert(0, ET.Element(f"{{{SVG_NS}}}rect",
+                              {"x": sx, "y": sy, "width": sw, "height": sh, "fill": "#fff", "stroke": "none"}))
     root.set("width", str(w2))
     root.set("height", str(h2))
     for el in root.iter():  # default_namespace는 접두사 없는 속성을 거절하므로 sanitize_svg처럼 xmlns를 직접 단다
