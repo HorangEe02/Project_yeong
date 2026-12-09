@@ -50,7 +50,12 @@ def safe_stem(file_name: str) -> str:
 
 
 def _is_num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:  # 아주 큰 정수
+        return False
 
 
 def valid_quad(corners, width: int, height: int) -> bool:

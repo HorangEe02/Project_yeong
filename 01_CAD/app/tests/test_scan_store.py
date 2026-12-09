@@ -82,6 +82,7 @@ def test_valid_quad():
     assert not valid_quad([[0, 0], [float("nan"), 0], [100, 50], [0, 50]], 100, 50)
     assert not valid_quad([[0, 0], [101, 0], [100, 50], [0, 50]], 100, 50)  # 그림 밖
     assert not valid_quad([[0, 0], [5, 0], [5, 5], [0, 5]], 100, 50)  # 넓이 1% 미만(25 < 50)
+    assert not valid_quad([[0, 0], [10**400, 0], [100, 50], [0, 50]], 100, 50)  # 아주 큰 정수
 
 
 def test_create_scan_writes_three_files(root, tmp_path):
