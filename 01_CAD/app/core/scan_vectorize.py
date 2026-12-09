@@ -4,6 +4,9 @@
 기다리는 스캔을 한 장씩 차례로 돌린다: GPU 준비 → 워커 → 거르기 → 그리기 → 자르기.
 meta.json은 이벤트 루프 스레드에서 scan_store로만 쓰고, 스레드로 넘긴 일은 vector/ 안의 파일만 쓴다.
 meta.json에는 REASONS의 글만 남긴다. 예외 글과 경로는 로그에만 둔다.
+
+계약: enqueue, cancel, drain은 이벤트 루프 스레드에서 부른다(경로는 async def). 시험에서는 루프가 돌지 않을 때 불러도 된다.
+consume이 도는 동안 다른 스레드에서 부르면 안전하지 않다(상태를 읽고 쓰는 사이에 await가 없다는 보장이 깨진다).
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ REASONS = {
 RENDER_SIZE = 2048
 
 _pending: deque[str] = deque()
-_wake: tuple[asyncio.AbstractEventLoop, asyncio.Event] | None = None  # consume이 도는 동안만 있다
+_wake: asyncio.Event | None = None  # consume이 도는 동안만 있다
 
 
 class _Failed(Exception):
@@ -56,6 +59,7 @@ def available() -> bool:
 
 
 def enqueue(root: Path, scan_id: str) -> dict:
+    """이벤트 루프 스레드에서만 부른다(모듈 docstring의 계약)."""
     meta = scan_store.read_meta(root, scan_id)
     state = scan_store.vector_state(meta)
     if meta.get("status") != "cleaned" or state in ("queued", "running"):
@@ -63,14 +67,16 @@ def enqueue(root: Path, scan_id: str) -> dict:
     if state != "none":  # 앞 결과(묶음과 파일)를 버리고 다시 만든다
         scan_store.clear_vector(root, scan_id)
     meta = scan_store.set_vector(root, scan_id, {"state": "queued"})
+    if scan_id in _pending:  # 취소된 채 남은 옛 자리를 빼고 맨 뒤에 하나만 둔다(들어온 순서)
+        _pending.remove(scan_id)
     _pending.append(scan_id)
     if _wake is not None:
-        loop, event = _wake
-        loop.call_soon_threadsafe(event.set)  # 동기 경로는 다른 스레드에서 부른다
+        _wake.set()
     return meta
 
 
 def cancel(root: Path, scan_id: str) -> dict:
+    """이벤트 루프 스레드에서만 부른다(모듈 docstring의 계약)."""
     meta = scan_store.read_meta(root, scan_id)
     if scan_store.vector_state(meta) == "running":
         raise ScanStateError("running")
@@ -78,6 +84,7 @@ def cancel(root: Path, scan_id: str) -> dict:
 
 
 async def drain(root: Path) -> int:
+    """이벤트 루프 스레드에서만 부른다(모듈 docstring의 계약)."""
     n = 0
     while _pending:
         scan_id = _pending.popleft()
@@ -96,17 +103,32 @@ async def drain(root: Path) -> int:
         except Exception:
             logger.exception(f"복원본을 만들지 못함: {scan_id}")
             vector = {"state": "failed", "error": REASONS["other"]}
-        try:
-            scan_store.set_vector(root, scan_id, vector)
-        except (ScanNotFound, OSError) as e:  # 만드는 사이에 스캔이 지워졌다
-            logger.info(f"복원본 결과를 적지 못함: {scan_id} {e!r}")
+        _record(root, scan_id, vector)
     return n
+
+
+def _record(root: Path, scan_id: str, vector: dict) -> None:
+    """결과를 쓴다. 다시 읽은 상태가 아직 running일 때만 쓰고, 아니면 버린다. 읽기와 쓰기 사이에 await가 없다."""
+    try:
+        current = scan_store.vector_state(scan_store.read_meta(root, scan_id))
+    except (ScanNotFound, OSError):
+        current = None  # 만드는 사이에 스캔이 지워졌다
+    try:
+        if current == "running":
+            scan_store.set_vector(root, scan_id, vector)
+            return
+        logger.info(f"복원본 결과를 버림: {scan_id} 지금 상태 {current}")
+        if current != "ready":  # 지켜야 할 복원본이 없으니 이번 실행이 남긴 것을 지운다
+            shutil.rmtree(root / scan_id / scan_store.VECTOR_DIR, ignore_errors=True)
+        if current is None:
+            (root / scan_id).rmdir()  # 이번 실행이 되살린 빈 폴더만. 다른 것이 남았으면 OSError로 그대로 둔다
+    except (ScanNotFound, OSError) as e:
+        logger.info(f"복원본 결과를 정리하지 못함: {scan_id} {e!r}")
 
 
 async def consume(root_of: Callable[[], Path]) -> None:
     global _wake
-    event = asyncio.Event()
-    _wake = (asyncio.get_running_loop(), event)
+    event = _wake = asyncio.Event()
     try:
         while True:
             event.clear()

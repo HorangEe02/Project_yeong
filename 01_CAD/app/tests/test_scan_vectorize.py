@@ -227,6 +227,53 @@ def test_cancel_rules(job):
     assert scan_vectorize.cancel(root, sid) == before
 
 
+def test_queue_keeps_arrival_order_after_cancel_and_requeue(job, monkeypatch, tmp_path):
+    root, a = job
+    b = new_scan(root, tmp_path)
+    real, seen = scan_vectorize.run_vectorizer, []
+
+    def worker(cmd, image, out_dir, *args, **kw):
+        seen.append(Path(out_dir).parent.parent.name)  # <스캔 ID>/vector/work-*
+        return real(cmd, image, out_dir, *args, **kw)
+
+    monkeypatch.setattr(scan_vectorize, "run_vectorizer", worker)
+    scan_vectorize.enqueue(root, a)
+    scan_vectorize.enqueue(root, b)
+    scan_vectorize.cancel(root, a)
+    scan_vectorize.enqueue(root, a)
+    assert run(root) == 2
+    assert seen == [b, a]
+
+
+def test_scan_cleared_while_running_keeps_no_result(job, monkeypatch):
+    root, sid = job
+    real = scan_vectorize.run_vectorizer
+
+    def worker(*a, **k):
+        scan_store.clear_vector(root, sid)  # 작업 중에 묶음이 지워졌다
+        return real(*a, **k)
+
+    monkeypatch.setattr(scan_vectorize, "run_vectorizer", worker)
+    scan_vectorize.enqueue(root, sid)
+    assert run(root) == 1
+    assert state(root, sid) == "none"
+    assert not (root / sid / scan_store.VECTOR_DIR / scan_store.VECTOR_SVG_NAME).exists()
+
+
+def test_scan_deleted_while_running(job, monkeypatch):
+    root, sid = job
+    real = scan_vectorize.run_vectorizer
+
+    def worker(*a, **k):
+        shutil.rmtree(root / sid)
+        return real(*a, **k)
+
+    monkeypatch.setattr(scan_vectorize, "run_vectorizer", worker)
+    scan_vectorize.enqueue(root, sid)
+    assert run(root) == 1
+    assert not (root / sid / scan_store.VECTOR_DIR).exists()
+
+
 def test_scan_deleted_while_waiting(job):
     root, sid = job
     scan_vectorize.enqueue(root, sid)
