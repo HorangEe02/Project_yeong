@@ -321,13 +321,15 @@ def vclient(client, monkeypatch):
     monkeypatch.setattr(scan_vectorize, "gpu_free_mib", lambda: 12000)
     monkeypatch.setattr(scan_vectorize, "read_clean", lambda p: ("Ø25 12", []))
     scan_vectorize._pending.clear()
-    return client
+    yield client
+    scan_vectorize._pending.clear()  # 남은 ID를 다른 시험의 lifespan consumer가 돌리지 않게
 
 def make_ready(client, scan_root, sid):
     assert client.post(f"/api/v1/scans/{sid}/vectorize").status_code == 202
     assert asyncio.run(scan_vectorize.drain(scan_root)) == 1
 
 def test_vectorize_is_409_when_the_feature_is_off(client, monkeypatch):
+    monkeypatch.setattr(settings, "vectorizer_cmd", [])  # .env에서 켜 둔 개발 PC에서도 꺼진 상태로 본다
     worker = Mock()
     monkeypatch.setattr("core.scan_vectorize.run_vectorizer", worker)
     body = upload(client).json()
@@ -460,7 +462,9 @@ def test_register_original_after_ready_keeps_only_meta(vclient, scan_root):
     make_ready(vclient, scan_root, sid)
     assert vclient.post(f"/api/v1/scans/{sid}/register").status_code == 200
     assert [p.name for p in (scan_root / sid).iterdir()] == ["meta.json"]
-    assert vclient.get(f"/api/v1/scans/{sid}/file/vector.svg").status_code == 404   # meta는 ready라도 파일이 없다
+    assert "vector" not in scan_store.read_meta(scan_root, sid)                      # 묶음도 지운다
+    assert vclient.get(f"/api/v1/scans/{sid}").json()["vector"]["state"] == "none"
+    assert vclient.get(f"/api/v1/scans/{sid}/file/vector.svg").status_code == 404
 
 def test_register_vector_omits_missing_numbers(vclient, pipeline, scan_root):
     sid = upload(vclient).json()["scan_id"]

@@ -245,8 +245,8 @@ async def register_scan(
             scan_store.drop_images(root, scan_id)  # vector/도 함께 지운다
         except Exception as e:
             logger.warning(f"스캔 그림 지우기 실패: {type(e).__name__}: {e}")
-    if display == "clean" and vector_state != "none":
-        try:
+    if display in ("original", "clean") and vector_state != "none":
+        try:  # drop_images가 실패하거나 건너뛰어져도 부른다. 묶음과 vector/만 지운다
             scan_store.clear_vector(root, scan_id)  # 고르지 않은 복원본은 남기지 않는다
         except Exception as e:
             logger.warning(f"복원본 지우기 실패: {type(e).__name__}: {e}")
