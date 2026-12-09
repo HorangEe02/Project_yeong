@@ -1,11 +1,10 @@
 /**
  * CAD Vision API 클라이언트
  *
- * FastAPI 백엔드 (http://localhost:8000/api/v1) 호출
+ * 화면 서버의 /api/v1을 부르면 next.config.ts의 rewrites가 FastAPI 백엔드로 넘긴다
  */
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1";
 
 // ── Generic fetch wrapper ──
 

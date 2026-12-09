@@ -49,10 +49,23 @@ npm install
 npm run dev       # http://localhost:3000
 ```
 
-백엔드 API가 `http://localhost:8000/api/v1`에서 실행 중이어야 합니다.
+백엔드 API가 `http://localhost:8000`에서 실행 중이어야 합니다. 화면은 자기 주소의 `/api/v1`을 부르고, 화면 서버(`next.config.ts`의 `rewrites`)가 백엔드로 넘깁니다.
+
+### 폰에서 열기
+
+```bash
+npm run build
+npm start
+```
+
+폰에서 `http://<PC의 IP>:3000`을 엽니다. PC 방화벽에서 3000번을 여는 일은 쓰는 사람이 합니다. 주의: 같은 와이파이의 누구나 로그인 없이 도면 등록과 삭제까지 할 수 있으니 믿을 수 있는 와이파이에서만 여세요.
+
+`npm run dev`로 폰에서 열려면 `CAD_DEV_ORIGINS=192.168.*.*`를 줍니다.
 
 ## 환경 변수
 
 | 변수 | 기본값 | 설명 |
 |------|--------|------|
-| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8000/api/v1` | FastAPI 백엔드 URL |
+| `NEXT_PUBLIC_API_BASE_URL` | `/api/v1` | 화면이 API를 부르는 주소. 기본값이면 화면 서버가 백엔드로 넘긴다 |
+| `CAD_API_ORIGIN` | `http://localhost:8000` | 화면 서버가 `/api/v1`을 넘길 백엔드 주소. **빌드할 때** 준다(`next start`는 빌드 때 적은 값을 쓴다) |
+| `CAD_DEV_ORIGINS` | 없음 | 개발 서버에 들어와도 되는 주소. 쉼표로 나눈다. 예 `192.168.*.*` |
