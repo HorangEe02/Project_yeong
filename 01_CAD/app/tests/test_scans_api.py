@@ -210,6 +210,27 @@ def test_register_bad_display_is_422(client, pipeline):
     sid = upload(client).json()["scan_id"]
     assert client.post(f"/api/v1/scans/{sid}/register", params={"display": "vector"}).status_code == 422
 
+def test_temp_dir_cleanup_failure_after_register_does_not_revert(client, pipeline, scan_root):
+    sid = upload(client).json()["scan_id"]
+    fake = pipeline.register_drawing.side_effect
+    held = []
+
+    def register_and_hold(image_path, **kw):
+        record = fake(image_path, **kw)
+        held.append(open(image_path, "rb"))  # 열어 둔 파일은 Windows에서 지울 수 없다
+        return record
+
+    pipeline.register_drawing.side_effect = register_and_hold
+    try:
+        r = client.post(f"/api/v1/scans/{sid}/register", params={"use_llm": "false"})
+    finally:
+        for f in held:
+            f.close()
+    assert r.status_code == 200
+    assert scan_store.read_meta(scan_root, sid)["status"] == "registered"
+    assert len(pipeline.calls) == 1
+
+
 def test_register_failure_restores_cleaned(client, pipeline, scan_root):
     sid = upload(client).json()["scan_id"]
     pipeline.register_drawing.side_effect = RuntimeError("색인 실패")

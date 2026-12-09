@@ -135,7 +135,8 @@ async def register_scan(
         extra["scan_id"] = scan_id
 
     try:
-        with tempfile.TemporaryDirectory() as tmp:
+        # 임시 폴더를 못 지워도(파일이 열려 있을 때) 이미 색인에 들어간 도면의 등록은 되돌리지 않는다
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             image_path = Path(tmp) / f"{stem}{ext}"
             shutil.copyfile(scan_store.scan_path(root, scan_id) / src_name, image_path)
             record = pipeline.register_drawing(
