@@ -11,7 +11,7 @@ import { usePhone } from "@/lib/phone";
 import { UPLOAD, useSearchSession } from "@/lib/search";
 import { selectedOf, type Mode } from "@/lib/search-session";
 import type { DrawingRecord, StatsResponse, UnifiedSearchResult } from "@/lib/types";
-import { Alert, Empty, Progress, Row, SearchField, Seg, Select, Tag, Thumb } from "@/components/ui";
+import { Alert, CameraButton, Empty, Progress, Row, SearchField, Seg, Select, Tag, Thumb } from "@/components/ui";
 import DrawingCanvas from "@/components/search/DrawingCanvas";
 
 const MODES = [
@@ -54,7 +54,8 @@ export default function SearchPage() {
   const all = session.results ?? undefined;
   // 형식 칩은 받은 결과를 파일 확장자로 거른다. 아무것도 누르지 않으면 모두 보인다
   const results = all?.filter((r) => !formats.length || formats.includes(formatOf(nameOf(r))));
-  const selected = selectedOf(results, session.picked, usePhone());
+  const phone = usePhone();
+  const selected = selectedOf(results, session.picked, phone);
   const { detail, open, back, backRef } = useDetailStep("search", !!results?.some((r) => r.record_id === session.picked));
   const top = all?.[0];
 
@@ -137,15 +138,25 @@ export default function SearchPage() {
                       className="btn quiet sm"
                       type="button"
                       disabled={pending}
-                      onClick={() => fileRef.current?.click()}
+                      onClick={() => (phone && mode === "image" ? dispatch({ type: "file", file: null }) : fileRef.current?.click())}
                     >
                       바꾸기
                     </button>
                   </div>
                 ) : (
-                  <button className="btn" type="button" onClick={() => fileRef.current?.click()}>
-                    {UPLOAD[mode].pick}
-                  </button>
+                  <>
+                    {mode === "image" && (
+                      <div className="pick only-phone">
+                        <CameraButton onPhoto={pickFile} />
+                        <button className="btn" type="button" onClick={() => fileRef.current?.click()}>
+                          이미지 고르기
+                        </button>
+                      </div>
+                    )}
+                    <button className={mode === "image" ? "btn no-phone" : "btn"} type="button" onClick={() => fileRef.current?.click()}>
+                      {UPLOAD[mode].pick}
+                    </button>
+                  </>
                 )}
                 <p className="hint">받는 형식: {UPLOAD[mode].kinds}</p>
               </>

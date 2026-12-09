@@ -6,10 +6,10 @@ import { join } from "node:path";
 const root = join(import.meta.dirname, "..");
 const css = readFileSync(join(root, "src/app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const flat = css.replace(/\s+/g, "");
-const tsx = readdirSync(join(root, "src"), { recursive: true })
+const srcs = readdirSync(join(root, "src"), { recursive: true })
   .filter((f) => f.endsWith(".tsx"))
-  .map((f) => readFileSync(join(root, "src", f), "utf8"))
-  .join("\n");
+  .map((f) => [f, readFileSync(join(root, "src", f), "utf8")]);
+const tsx = srcs.map(([, t]) => t).join("\n");
 
 // 1. :hover는 마우스가 있는 기기에서만 건다(폰에서 누른 뒤 색이 남지 않게)
 const hover = css.split("\n").map((l) => l.replace(/\s+/g, "")).filter((l) => l.includes(":hover"));
@@ -42,7 +42,7 @@ const phone = spans.map(([a, b]) => css.slice(a, b)).join("");
 const rest = spans.reduceRight((s, [a, b]) => s.slice(0, a) + s.slice(b), css);
 const selectors = [...phone.matchAll(/([^{}]+)\{/g)].map((m) => m[1]).filter((s) => !s.startsWith("@"));
 const classes = new Set(selectors.flatMap((s) => [...s.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1])));
-const PENDING = ["pick"]; // 마크업은 과제 7(.pick)이 단다. 달면 여기서 뺀다
+const PENDING = [];
 // className에 쓴 글자만 센다: className="…"와 className={…} 안의 문자열(조건식, 템플릿 리터럴 포함)
 const expr = (i) => {
   let d = 0;
@@ -53,6 +53,7 @@ const expr = (i) => {
   throw new Error("닫히지 않은 className");
 };
 // 식 안의 문자열 조각: "…", '…', 템플릿 리터럴의 글 부분(안의 ${…}에 든 문자열까지)
+// shortcut: 중괄호와 따옴표를 세기만 해서 주석과 중첩 문자열을 모르고 className 식 안의 문자열은 모두 클래스 이름으로 센다, 그런 식이 생기면 TS 파서로 바꾼다.
 const literals = (s) => {
   const out = [];
   const stack = ["code"];
@@ -72,6 +73,7 @@ const literals = (s) => {
       buf = "";
     } else if (c === '"' || c === "'") {
       const e = s.indexOf(c, k + 1);
+      if (e < 0) throw new Error(`닫히지 않은 문자열: ${srcs.find(([, t]) => t.includes(s))?.[0] ?? "?"} … ${s.slice(k, k + 30)}`);
       out.push(s.slice(k + 1, e));
       k = e;
     } else if (c === "`") stack.push("tpl");

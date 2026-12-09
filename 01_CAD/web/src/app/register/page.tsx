@@ -4,6 +4,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Upload } from "lucide-react";
 import { apiFetch, apiUpload } from "@/lib/api";
+import { needsPhotoName, uniquePhotoName } from "@/lib/photo-name";
 import type { DrawingRecord, StatsResponse } from "@/lib/types";
 import { Row, Seg } from "@/components/ui";
 import ProcessingQueue, { type JobStatus, type QueueItem } from "@/components/register/ProcessingQueue";
@@ -34,10 +35,19 @@ export default function RegisterPage() {
       EXTS.some((ext) => f.name.toLowerCase().endsWith(ext)),
     );
     e.target.value = "";
-    setItems((prev) => [
-      ...picked.map((file) => ({ id: String(nextId.current++), file, status: "pending" as JobStatus })),
-      ...prev,
-    ]);
+    // 폰 사진은 image.jpg로 올 때가 있다. 서버는 확장자를 뗀 이름을 부품 번호로 쓰므로 찍은 시각으로 바꾼다.
+    setItems((prev) => {
+      const taken = new Set(prev.map((it) => it.file.name));
+      const added = picked.map((f) => {
+        let file = f;
+        if (needsPhotoName(f.name)) {
+          file = new File([f], uniquePhotoName(new Date(f.lastModified), f, taken), { type: f.type, lastModified: f.lastModified });
+        }
+        taken.add(file.name);
+        return { id: String(nextId.current++), file, status: "pending" as JobStatus };
+      });
+      return [...added, ...prev];
+    });
   };
 
   // 서버는 파일마다 요청 하나를 받는다. 색인에 쓰므로 한 건씩 차례로 보낸다.

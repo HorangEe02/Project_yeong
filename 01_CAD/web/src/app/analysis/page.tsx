@@ -8,7 +8,7 @@ import { useChat, useChatSubject } from "@/lib/chat";
 import { descriptionPrompt } from "@/lib/prefs";
 import { cleanSvg } from "@/lib/svg";
 import type { ClassifyResponse } from "@/lib/types";
-import { Alert, Empty, Progress, Row, Tag } from "@/components/ui";
+import { Alert, CameraButton, Empty, Progress, Row, Tag } from "@/components/ui";
 import DrawingViewer from "@/components/analysis/DrawingViewer";
 import Markdown from "@/components/Markdown";
 
@@ -215,9 +215,12 @@ export default function AnalysisPage() {
         <h1 className="vh">분석</h1>
         <main className="canvas wide" aria-label="분석할 도면">
           <Empty art="empty-new-drawing" title="분석할 도면을 올려 주세요" small="PNG · JPG · DXF · DWG · STEP · IGES · STL">
-            <button className="btn" type="button" onClick={() => input.current?.click()}>
-              파일 고르기
-            </button>
+            <div className="pick">
+              <CameraButton onPhoto={(f) => open(f)} />
+              <button className="btn" type="button" onClick={() => input.current?.click()}>
+                파일 고르기
+              </button>
+            </div>
           </Empty>
           <input ref={input} type="file" accept={ACCEPT} hidden onChange={pick} />
           {openError && (
