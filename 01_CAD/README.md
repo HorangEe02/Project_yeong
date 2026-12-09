@@ -73,7 +73,7 @@ API는 `/api/v1/scans`다(올리기, 조회, 모서리 고치기, 등록, 버리
 
 앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
 
-앱 시험은 737개, `training` 시험은 933개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`).
+앱 시험은 889개, `training` 시험은 964개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`. 2026-12-09에 돌려 모두 통과한 수다).
 
 ## 모델 두기
 
@@ -194,7 +194,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | **사진 도면** | 사진을 펴고 조명을 고른 정리본을 만들어 확인 창을 거쳐 등록(PNG·JPG). 대표 그림의 기본값은 원본. 벡터본(Unlimited-SVG)은 문턱을 못 넘어 앱에 없음 |
 | **Frontend** | React (Next.js 16 + Tailwind v4, 980px 아래 폰 배치) + Streamlit (Legacy) |
 | **배포** | Docker Compose (app + ollama, ChromaDB 임베디드). 환경 변수가 옛 값을 덮는 문제는 "알려진 한계" 참조 |
-| **테스트** | 앱 737개, `training` 933개 |
+| **테스트** | 앱 889개, `training` 964개 |
 
 ## Architecture
 
@@ -267,7 +267,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 │   ├── config/settings.py      # 전역 설정 (Gemma4/Qwen3.5 자동선택)
 │   ├── core/                   # 핵심 엔진 (20+ 모듈)
 │   ├── scripts/                # 유틸리티 스크립트
-│   ├── tests/                  # 앱 테스트 737개
+│   ├── tests/                  # 앱 테스트 889개
 │   ├── docs/                   # 가이드 문서
 │   ├── CHANGELOG.md            # v4.0 → v6.0 전체 변경 이력
 │   └── README.md               # 상세 README
@@ -300,7 +300,7 @@ v5.6의 모델 성능 수치(분류 정확도, GNN 재현율, 탐지 mAP 등)는
 | Frontend (New) | Next.js 16 + React 19 + Tailwind v4 + Three.js |
 | Frontend (Legacy) | Streamlit (Engineering Terminal theme) |
 | Deploy | Docker Compose (3 services) |
-| Testing | pytest (앱 737개, training 933개) |
+| Testing | pytest (앱 889개, training 964개) |
 
 ## Quick Start
 
