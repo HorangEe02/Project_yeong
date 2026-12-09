@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     # === 프로젝트 경로 ===
     project_root: Path = Path(__file__).parent.parent
     upload_dir: Path = Field(default=Path("./data/sample_drawings"))
+    scan_dir: Path = Field(default=Path("./data/scans"))
     chroma_persist_dir: Path = Field(default=Path("./data/vector_store"))
 
     # === Ollama ===
