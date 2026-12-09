@@ -9,6 +9,7 @@ import type { DrawingRecord, ScanInfo, StatsResponse } from "@/lib/types";
 import { Row, Seg } from "@/components/ui";
 import CameraDialog from "@/components/register/CameraDialog";
 import ProcessingQueue, { type JobStatus, type QueueItem } from "@/components/register/ProcessingQueue";
+import ScanReviewDialog from "@/components/register/ScanReviewDialog";
 
 const ACCEPT = ".png,.jpg,.jpeg,.dxf,.dwg,.stp,.step,.igs,.iges,.stl";
 const EXTS = ACCEPT.split(",");
@@ -21,6 +22,7 @@ export default function RegisterPage() {
   const folderInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [reviewId, setReviewId] = useState<string | null>(null);
   const nextId = useRef(0);
   const queryClient = useQueryClient();
 
@@ -70,21 +72,63 @@ export default function RegisterPage() {
   const register = async (targets: QueueItem[]) => {
     setRunning(true);
     for (const item of targets) {
+      const { scan } = item;
       patch(item.id, { status: "running", error: undefined });
       try {
-        const formData = new FormData();
-        formData.append("file", item.file);
-        const record = await apiUpload<DrawingRecord>("/drawings/register", formData, {
-          category: "",
-          use_llm: aiOn ? "true" : "false",
-        });
+        let record: DrawingRecord;
+        if (scan) {
+          const query = new URLSearchParams({
+            display: item.display ?? "original",
+            category: "",
+            use_llm: aiOn ? "true" : "false",
+          });
+          record = await apiFetch<DrawingRecord>(`/scans/${scan.scan_id}/register?${query}`, { method: "POST" });
+        } else {
+          const formData = new FormData();
+          formData.append("file", item.file);
+          record = await apiUpload<DrawingRecord>("/drawings/register", formData, {
+            category: "",
+            use_llm: aiOn ? "true" : "false",
+          });
+        }
         patch(item.id, { status: "done", drawingId: record.drawing_id });
       } catch (err) {
-        patch(item.id, { status: "failed", error: err instanceof Error ? err.message : String(err) });
+        const error = err instanceof Error ? err.message : String(err);
+        if (scan && error.startsWith("API 404")) {
+          // 스캔이 청소됐다. scan을 지우면 "다시 시도"가 사진을 다시 정리한다(photo는 참이다)
+          patch(item.id, {
+            status: "failed",
+            scan: undefined,
+            display: undefined,
+            error: "정리본이 서버에서 지워졌습니다. 다시 시도하면 사진을 다시 정리합니다.",
+          });
+          continue;
+        }
+        if (scan && error.startsWith("API 409")) {
+          // 앞선 요청의 답이 끊겼을 수 있다. 이미 등록됐으면 그 도면으로 끝낸다
+          const now = await apiFetch<ScanInfo>(`/scans/${scan.scan_id}`).catch(() => null);
+          if (now?.status === "registered" && now.drawing_id) {
+            patch(item.id, { status: "done", drawingId: now.drawing_id });
+            continue;
+          }
+        }
+        patch(item.id, { status: "failed", error });
       }
     }
     setRunning(false);
     queryClient.invalidateQueries({ queryKey: ["stats"] });
+  };
+
+  // 서버의 스캔 지우기. 실패는 무시한다(남은 것은 서버가 24시간 뒤에 치운다)
+  const dropScan = (it: QueueItem) => {
+    if (it.scan && it.status !== "done") void apiFetch(`/scans/${it.scan.scan_id}`, { method: "DELETE" }).catch(() => {});
+  };
+
+  const discard = (id: string) => {
+    const item = items.find((it) => it.id === id);
+    if (item) dropScan(item);
+    setItems((prev) => prev.filter((it) => it.id !== id));
+    setReviewId(null);
   };
 
   const pending = items.filter((it) => it.status === "pending");
@@ -168,7 +212,16 @@ export default function RegisterPage() {
             <h2 style={{ font: "inherit" }}>대기열</h2>
             <span className="meta" role="status">
               {items.length}건 · 등록 중 {count("running")}
-              <button className="btn quiet sm" type="button" disabled={running || items.length === 0} onClick={() => setItems([])}>
+              <button
+                className="btn quiet sm"
+                type="button"
+                disabled={running || items.length === 0}
+                onClick={() => {
+                  items.forEach(dropScan);
+                  setItems([]);
+                  setReviewId(null);
+                }}
+              >
                 비우기
               </button>
             </span>
@@ -176,6 +229,12 @@ export default function RegisterPage() {
           <ProcessingQueue
             items={items}
             retryDisabled={running}
+            busy={running}
+            onClean={(id) => {
+              const item = items.find((it) => it.id === id);
+              if (item) void cleanPhoto(id, item.file);
+            }}
+            onReview={setReviewId}
             onRetry={(id) => {
               const item = items.find((it) => it.id === id);
               if (!item) return;
@@ -208,6 +267,12 @@ export default function RegisterPage() {
       </aside>
 
       <CameraDialog open={cameraOpen} onClose={() => setCameraOpen(false)} onCapture={addPhoto} />
+      <ScanReviewDialog
+        item={items.find((it) => it.id === reviewId) ?? null}
+        onClose={() => setReviewId(null)}
+        onUpdate={patch}
+        onDiscard={discard}
+      />
     </div>
   );
 }
