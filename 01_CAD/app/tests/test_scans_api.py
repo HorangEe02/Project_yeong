@@ -1,0 +1,312 @@
+"""사진 스캔 라우터(/api/v1/scans) 시험. 파이프라인은 가짜로 끼운다."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
+
+import cv2
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from config.settings import settings
+from core import scan_store
+from core.ocr import DrawingOCR
+
+
+def photo_bytes(w=1200, h=900, paper=True, fmt="JPEG") -> bytes:
+    img = np.full((h, w, 3), 40, np.uint8)  # 어두운 책상
+    if paper:
+        cv2.rectangle(img, (150, 100), (w - 150, h - 100), (235, 235, 235), -1)  # 종이
+        cv2.line(img, (300, 300), (w - 300, 300), (30, 30, 30), 3)  # 잉크
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, fmt)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def pipeline(tmp_path):
+    p = MagicMock()
+    p.calls = []
+    store = tmp_path / "store"
+
+    def fake_register(image_path, category="", use_llm=False, copy_to_store=False, extra_metadata=None):
+        assert Path(image_path).is_file()  # 부른 그 순간에 임시 파일이 있어야 한다
+        p.calls.append((Path(image_path).name, dict(extra_metadata or {})))
+        kept = Path(image_path)
+        if copy_to_store:  # 실제 파이프라인처럼 보관 폴더에 복사본을 남긴다
+            store.mkdir(exist_ok=True)
+            kept = store / kept.name
+            kept.write_bytes(Path(image_path).read_bytes())
+        return SimpleNamespace(
+            drawing_id="d-001", file_path=str(kept), file_name=Path(image_path).name, ocr_text="",
+            part_numbers=[], dimensions=[], materials=[], category=category, description="",
+            yolo_confidence=0.0, yolo_needs_review=False, detected_regions=[],
+            metadata=dict(extra_metadata or {}),
+        )
+
+    p.register_drawing = Mock(side_effect=fake_register)
+    return p
+
+
+@pytest.fixture
+def scan_root(tmp_path, monkeypatch):
+    root = tmp_path / "scans"
+    monkeypatch.setattr(settings, "scan_dir", root)
+    return root
+
+
+@pytest.fixture
+def client(pipeline, scan_root):
+    from app.api import main
+    from app.api.dependencies import get_pipeline
+
+    main._rate_limit_store.clear()
+    main.app.dependency_overrides[get_pipeline] = lambda: pipeline
+    yield TestClient(main.app)
+    main.app.dependency_overrides.clear()
+    main._rate_limit_store.clear()
+
+
+def upload(client, name="p.jpg", data=None):
+    return client.post("/api/v1/scans", files={"file": (name, data or photo_bytes(), "image/jpeg")})
+
+
+def test_upload_makes_scan(client, scan_root):
+    r = upload(client, "도면 A-1.jpg")
+    body = r.json()
+    assert r.status_code == 200
+    assert (body["status"], body["file_stem"], body["paper_found"]) == ("cleaned", "도면_A-1", True)
+    assert (body["width"], body["height"], body["drawing_id"]) == (1200, 900, "")
+    assert "path" not in json.dumps(body) and str(scan_root) not in json.dumps(body)
+    assert len(list((scan_root / body["scan_id"]).iterdir())) == 3
+    assert client.get(f"/api/v1/scans/{body['scan_id']}").json() == body
+
+
+def test_upload_rejects_other_extensions(client, scan_root):
+    assert upload(client, "a.pdf").status_code == 400
+    assert upload(client, "a.tiff").status_code == 400
+    assert not scan_root.exists() or list(scan_root.iterdir()) == []
+
+
+BAD_IMAGE = {"detail": "그림으로 읽을 수 없거나 너무 큽니다."}  # 예외의 글(임시 파일 경로가 들어 있다)을 싣지 않는다
+
+
+def test_upload_unreadable_image_is_400_and_leaves_nothing(client, scan_root):
+    r = upload(client, "a.jpg", b"not an image")
+    assert (r.status_code, r.json()) == (400, BAD_IMAGE)
+    assert not scan_root.exists() or list(scan_root.iterdir()) == []
+
+
+@pytest.mark.parametrize("fmt", ["GIF", "BMP", "TIFF"])
+def test_upload_other_format_named_jpg_is_400(client, scan_root, fmt):
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (200, 200, 200)).save(buf, fmt)
+    r = upload(client, "a.jpg", buf.getvalue())
+    assert (r.status_code, r.json()) == (400, BAD_IMAGE)
+    assert not scan_root.exists() or list(scan_root.iterdir()) == []
+
+
+def test_upload_too_many_pixels_is_400(client, scan_root, monkeypatch):
+    monkeypatch.setattr("core.scan_cleanup.MAX_PIXELS", 100)
+    r = upload(client)
+    assert (r.status_code, r.json()) == (400, BAD_IMAGE)
+    assert not scan_root.exists() or list(scan_root.iterdir()) == []
+
+
+def test_original_has_no_exif_and_is_upright(client):
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    exif[0x010F] = "TestCam"  # 회전 6, 제조사
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(photo_bytes())).save(buf, "JPEG", exif=exif)
+    assert len(Image.open(io.BytesIO(buf.getvalue())).getexif()) >= 2  # 입력에는 EXIF가 있다
+    sid = upload(client, "p.jpg", buf.getvalue()).json()["scan_id"]
+    out = Image.open(io.BytesIO(client.get(f"/api/v1/scans/{sid}/file/original").content))
+    assert out.size == (900, 1200) and len(out.getexif()) == 0
+
+
+def test_file_kinds_and_tampering(client):
+    sid = upload(client).json()["scan_id"]
+    r = client.get(f"/api/v1/scans/{sid}/file/clean")
+    assert (r.status_code, r.headers["content-type"], r.headers["cache-control"]) == (200, "image/png", "no-store")
+    assert client.get(f"/api/v1/scans/{sid}/file/original").headers["content-type"] == "image/jpeg"
+    for path in (f"{sid}/file/meta", f"{sid}/file/meta.json", "ZZZ/file/clean", "a" * 32 + "/file/clean", "..%2F..%2Fx/file/clean"):
+        assert client.get(f"/api/v1/scans/{path}").status_code == 404
+
+
+def test_corners(client, scan_root):
+    sid = upload(client).json()["scan_id"]
+    quad = [[0, 0], [1200, 0], [1200, 900], [0, 900]]
+    r = client.put(f"/api/v1/scans/{sid}/corners", json={"corners": quad})
+    assert r.status_code == 200 and r.json()["corners"] == quad and r.json()["paper_found"] is True
+    assert client.put(f"/api/v1/scans/{sid}/corners", json={"corners": quad[::-1]}).status_code == 422
+    assert client.put(f"/api/v1/scans/{'a' * 32}/corners", json={"corners": quad}).status_code == 404
+    scan_store.set_status(scan_root, sid, "registered", drawing_id="d1")
+    assert client.put(f"/api/v1/scans/{sid}/corners", json={"corners": quad}).status_code == 409
+
+
+def test_delete_scan(client, scan_root):
+    sid = upload(client).json()["scan_id"]
+    assert client.delete(f"/api/v1/scans/{sid}").json() == {"status": "deleted", "scan_id": sid}
+    assert client.get(f"/api/v1/scans/{sid}").status_code == 404
+    kept = upload(client).json()["scan_id"]
+    scan_store.set_status(scan_root, kept, "registered", drawing_id="d1")
+    assert client.delete(f"/api/v1/scans/{kept}").status_code == 409
+
+
+def test_request_path_does_not_touch_vector_modules():
+    app_dir = Path(__file__).resolve().parents[1]
+    for rel in ("app/api/routers/scans.py", "app/api/main.py", "core/scan_store.py"):
+        text = (app_dir / rel).read_text(encoding="utf-8")
+        assert not re.search(r"vectorizer_client|svg_sanitize|scan_verify", text), rel
+
+
+def test_register_original_keeps_only_meta(client, pipeline, scan_root):
+    sid = upload(client, "도면 A-1.jpg").json()["scan_id"]
+    r = client.post(f"/api/v1/scans/{sid}/register", params={"use_llm": "false"})
+    assert r.status_code == 200
+    assert pipeline.calls == [("photo_도면_A-1.jpg", {"source_kind": "photo", "display_kind": "original"})]
+    assert (r.json()["source_kind"], r.json()["has_original"]) == ("photo", False)
+    assert [p.name for p in (scan_root / sid).iterdir()] == ["meta.json"]     # 그림은 지우고 등록 사실만 남긴다
+    meta = scan_store.read_meta(scan_root, sid)
+    assert (meta["status"], meta["drawing_id"]) == ("registered", "d-001")
+
+def test_register_clean_keeps_scan(client, pipeline, scan_root):
+    sid = upload(client, "도면 A-1.jpg").json()["scan_id"]
+    r = client.post(f"/api/v1/scans/{sid}/register", params={"display": "clean", "use_llm": "false"})
+    assert pipeline.calls == [("photo_도면_A-1.png", {"source_kind": "photo", "display_kind": "clean", "scan_id": sid})]
+    assert (r.json()["source_kind"], r.json()["has_original"]) == ("photo", True)
+    assert len(list((scan_root / sid).iterdir())) == 3
+    meta = scan_store.read_meta(scan_root, sid)
+    assert (meta["status"], meta["drawing_id"]) == ("registered", "d-001")
+
+@pytest.mark.parametrize("name", ["photo-20261208-213045.jpg", "photo_20261208_213045.jpg", "Photo-1.jpg"])
+def test_camera_name_is_not_prefixed_twice(client, pipeline, name):
+    sid = upload(client, name).json()["scan_id"]
+    client.post(f"/api/v1/scans/{sid}/register")
+    assert pipeline.calls[0][0] == name
+
+@pytest.mark.parametrize("display", ["original", "clean"])
+def test_register_twice_is_409(client, pipeline, display):
+    sid = upload(client).json()["scan_id"]
+    assert client.post(f"/api/v1/scans/{sid}/register", params={"display": display}).status_code == 200
+    assert client.post(f"/api/v1/scans/{sid}/register", params={"display": display}).status_code == 409
+    assert len(pipeline.calls) == 1
+
+def test_cleanup_failure_after_register_does_not_revert(client, pipeline, scan_root, monkeypatch):
+    sid = upload(client).json()["scan_id"]
+    monkeypatch.setattr(scan_store, "drop_images", Mock(side_effect=PermissionError()))   # 그림이 열려 있어 못 지운 경우
+    assert client.post(f"/api/v1/scans/{sid}/register").status_code == 200                # 등록은 이미 됐다
+    assert scan_store.read_meta(scan_root, sid)["status"] == "registered"
+    assert client.post(f"/api/v1/scans/{sid}/register").status_code == 409
+    assert len(pipeline.calls) == 1
+
+def test_register_original_keeps_images_when_mark_fails(client, pipeline, scan_root, monkeypatch):
+    sid = upload(client).json()["scan_id"]
+    real = scan_store.set_status
+
+    def fail_on_registered(root, scan_id, status, **kw):
+        if status == "registered":
+            raise OSError("디스크 가득")
+        return real(root, scan_id, status, **kw)
+
+    monkeypatch.setattr(scan_store, "set_status", fail_on_registered)
+    assert client.post(f"/api/v1/scans/{sid}/register").status_code == 200
+    assert len(list((scan_root / sid).iterdir())) == 3   # 등록 표시가 안 됐으면 원본을 지우지 않는다
+
+def test_register_original_keeps_images_when_stored_copy_missing(client, pipeline, scan_root):
+    sid = upload(client).json()["scan_id"]
+    fake = pipeline.register_drawing.side_effect
+
+    def register_without_copy(image_path, **kw):
+        record = fake(image_path, **kw)
+        record.file_path = str(scan_root / "없는 파일.jpg")  # 보관 폴더로 복사가 실패한 경우
+        return record
+
+    pipeline.register_drawing.side_effect = register_without_copy
+    assert client.post(f"/api/v1/scans/{sid}/register").status_code == 200
+    assert len(list((scan_root / sid).iterdir())) == 3   # 서버에 남은 사진이 이것뿐이다
+
+def test_register_unknown_scan_is_404(client, pipeline):
+    assert client.post(f"/api/v1/scans/{'a' * 32}/register").status_code == 404
+    assert pipeline.calls == []
+
+def test_register_bad_display_is_422(client, pipeline):
+    sid = upload(client).json()["scan_id"]
+    assert client.post(f"/api/v1/scans/{sid}/register", params={"display": "vector"}).status_code == 422
+
+def test_temp_dir_cleanup_failure_after_register_does_not_revert(client, pipeline, scan_root):
+    sid = upload(client).json()["scan_id"]
+    fake = pipeline.register_drawing.side_effect
+    held = []
+
+    def register_and_hold(image_path, **kw):
+        record = fake(image_path, **kw)
+        held.append(open(image_path, "rb"))  # 열어 둔 파일은 Windows에서 지울 수 없다
+        return record
+
+    pipeline.register_drawing.side_effect = register_and_hold
+    try:
+        r = client.post(f"/api/v1/scans/{sid}/register", params={"use_llm": "false"})
+    finally:
+        for f in held:
+            f.close()
+    assert r.status_code == 200
+    assert scan_store.read_meta(scan_root, sid)["status"] == "registered"
+    assert len(pipeline.calls) == 1
+
+
+def test_register_failure_restores_cleaned(client, pipeline, scan_root):
+    sid = upload(client).json()["scan_id"]
+    pipeline.register_drawing.side_effect = RuntimeError("색인 실패")
+    assert client.post(f"/api/v1/scans/{sid}/register").status_code == 500
+    assert scan_store.read_meta(scan_root, sid)["status"] == "cleaned"
+
+def test_drawing_original(client, pipeline, scan_root):
+    sid = upload(client).json()["scan_id"]
+    pipeline.get_record.return_value = SimpleNamespace(metadata={"scan_id": sid})
+    r = client.get("/api/v1/drawings/d-001/original")
+    assert (r.status_code, r.headers["content-type"]) == (200, "image/jpeg")
+    pipeline.get_record.return_value = SimpleNamespace(metadata={})
+    assert client.get("/api/v1/drawings/d-001/original").status_code == 404
+    pipeline.get_record.return_value = None
+    assert client.get("/api/v1/drawings/d-001/original").status_code == 404
+
+def test_delete_drawing_removes_scan_folder(client, pipeline, scan_root):
+    sid = upload(client).json()["scan_id"]
+    pipeline.get_record.return_value = SimpleNamespace(metadata={"scan_id": sid})
+    pipeline.delete_drawing.return_value = True
+    assert client.delete("/api/v1/drawings/d-001").status_code == 200
+    assert not (scan_root / sid).exists()
+
+def test_delete_drawing_keeps_scan_when_delete_fails(client, pipeline, scan_root):
+    sid = upload(client).json()["scan_id"]
+    pipeline.get_record.return_value = SimpleNamespace(metadata={"scan_id": sid})
+    pipeline.delete_drawing.return_value = False
+    assert client.delete("/api/v1/drawings/d-001").status_code == 404
+    assert (scan_root / sid).exists()
+
+def test_photo_names_are_not_part_numbers():
+    f = DrawingOCR.extract_part_number_from_filename
+    assert f("photo-20261209-153012.jpg") == []      # 카메라가 붙이는 이름(양식 13.10절)
+    assert f("photo-20261209-153012-2.jpg") == []
+    assert f("photo_20261208_213045.jpg") == []
+    assert f("8f4100f5_photo_도면_A-1.png") == []    # 등록할 때 붙는 ID 접두사를 뗀 뒤에 본다
+    assert f("Photo_IMG_1234.JPG") == []
+    assert f("psfcg20.png") == ["PSFCG20"]          # 기존 동작 그대로
+    assert f("photograph.png") == ["PHOTOGRAPH"]    # "photo_"나 "photo-"로 시작할 때만이다
+
+def test_dark_image_is_inverted_on_korean_path(tmp_path):
+    img = np.full((200, 300, 3), 20, np.uint8); img[80:120, 100:200] = 240
+    p = tmp_path / "어두운 도면.png"; Image.fromarray(img).save(p)
+    out = DrawingOCR._preprocess_invert_if_dark(str(p))
+    assert out is not None                              # 고치기 전에는 None이다(cv2.imread가 한글 경로를 못 읽는다)
+    assert np.asarray(Image.open(out)).mean() > 128
+    Path(out).unlink()

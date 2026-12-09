@@ -150,7 +150,7 @@ class DrawingOCR:
             반전된 임시 파일 경로 (반전 불필요 시 None)
         """
         try:
-            img = cv2.imread(image_path, cv2.IMREAD_COLOR)
+            img = cv2.imdecode(np.fromfile(image_path, dtype=np.uint8), cv2.IMREAD_COLOR)
             if img is None:
                 return None
 
@@ -200,6 +200,9 @@ class DrawingOCR:
         stem = Path(file_path).stem  # 확장자 제외
         # UUID 접두사 제거 (등록 시 추가되는 "8f4100f5_" 형태)
         stem = re.sub(r"^[0-9a-f]{8}_", "", stem)
+        # 사진으로 등록한 파일이다. 이름이 도번이 아니므로 부품번호로 쓰지 않는다
+        if stem.lower().startswith(("photo_", "photo-")):
+            return []
         if not stem or len(stem) < 3:
             return []
         # 파일명을 대문자로 변환하여 부품번호로 사용
