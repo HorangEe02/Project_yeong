@@ -163,6 +163,11 @@ class Settings(BaseSettings):
     drawing_path_remap_from: str = "<EXTERNAL_DRIVE>/00_work_out/02_ing/CAD/data/"
     drawing_path_remap_to: str = "<EXTERNAL_DRIVE>/00_work_out/01_complete/me/01_CAD/data/"
 
+    # === 사진 도면 복원본(SVG) ===
+    vectorizer_cmd: list[str] = Field(default_factory=list)  # 환경 변수 VECTORIZER_CMD(JSON 배열 글). 비면 기능이 꺼진다
+    vectorizer_timeout_s: int = 600
+    vectorizer_min_free_mib: int = 9500  # GPU 여유가 이보다 적으면 돌리지 않는다
+
     # === 파일 처리 ===
     max_file_size_mb: int = 50
     supported_formats: list[str] = ["png", "jpg", "jpeg", "pdf", "tiff", "tif", "dxf"]
