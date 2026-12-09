@@ -40,10 +40,15 @@ class DrawingRecordResponse(BaseModel):
     similar_drawings: list[SimilarDrawingItem] = Field(default_factory=list)
     registered_at: str = ""
     revision: int = 1
+    source_kind: str = ""  # 사진으로 등록했으면 "photo"
+    has_original: bool = False  # 정리본으로 등록해 원본 사진이 따로 남아 있으면 True
 
     @classmethod
     def from_record(cls, record) -> DrawingRecordResponse:
         """DrawingRecord dataclass → Pydantic 모델 변환."""
+        meta = getattr(record, "metadata", None)
+        if not isinstance(meta, dict):
+            meta = {}
         similar = []
         for s in getattr(record, "similar_drawings", []) or []:
             if isinstance(s, dict):
@@ -65,6 +70,8 @@ class DrawingRecordResponse(BaseModel):
             similar_drawings=similar,
             registered_at=getattr(record, "registered_at", ""),
             revision=getattr(record, "revision", 1),
+            source_kind=str(meta.get("source_kind", "")),
+            has_original=isinstance(meta.get("scan_id"), str) and bool(meta["scan_id"]),
         )
 
 

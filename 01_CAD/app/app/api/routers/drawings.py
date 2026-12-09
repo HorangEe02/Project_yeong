@@ -10,6 +10,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
+from loguru import logger
 
 from app.api.dependencies import get_pipeline
 from app.api.schemas import (
@@ -30,6 +31,8 @@ from app.api.utils import (
     validate_file_extension,
     validate_magic_bytes,
 )
+from config.settings import settings
+from core import scan_store
 
 router = APIRouter(prefix="/api/v1", tags=["drawings"])
 
@@ -205,9 +208,17 @@ async def search_by_part_number(req: PartNumberSearchRequest, pipeline=Depends(g
 @router.delete("/drawings/{drawing_id}")
 async def delete_drawing(drawing_id: str, pipeline=Depends(get_pipeline)):
     """도면을 삭제한다."""
+    record = pipeline.get_record(drawing_id)  # 지우기 전에 스캔 ID를 읽어 둔다
+    meta = getattr(record, "metadata", None)
+    scan_id = meta.get("scan_id") if isinstance(meta, dict) else None
     success = pipeline.delete_drawing(drawing_id)
     if not success:
         raise HTTPException(status_code=404, detail="도면을 찾을 수 없습니다.")
+    if isinstance(scan_id, str):
+        try:
+            scan_store.delete_scan(Path(settings.scan_dir).resolve(), scan_id)
+        except Exception as e:  # 도면은 이미 지웠다. 폴더는 청소가 치운다
+            logger.warning(f"스캔 폴더 지우기 실패: {type(e).__name__}")
     return {"status": "deleted", "drawing_id": drawing_id}
 
 
@@ -266,6 +277,23 @@ async def get_drawing_image(drawing_id: str, pipeline=Depends(get_pipeline)):
 
     media = "image/png" if file_path.suffix.lower() == ".png" else "image/jpeg"
     return FileResponse(str(file_path), media_type=media)
+
+
+@router.get("/drawings/{drawing_id}/original")
+async def get_drawing_original(drawing_id: str, pipeline=Depends(get_pipeline)):
+    """정리본으로 등록한 도면의 원본 사진을 반환한다."""
+    record = pipeline.get_record(drawing_id)
+    meta = getattr(record, "metadata", None)
+    scan_id = meta.get("scan_id") if isinstance(meta, dict) else None
+    if not isinstance(scan_id, str):
+        raise HTTPException(status_code=404, detail="원본 사진을 찾을 수 없습니다.")
+    try:
+        path = scan_store.scan_path(Path(settings.scan_dir).resolve(), scan_id) / scan_store.ORIGINAL_NAME
+    except scan_store.ScanNotFound:
+        raise HTTPException(status_code=404, detail="원본 사진을 찾을 수 없습니다.")
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="원본 사진을 찾을 수 없습니다.")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/drawings/{drawing_id}/thumbnail")

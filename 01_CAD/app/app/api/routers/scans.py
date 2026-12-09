@@ -6,13 +6,17 @@ CAD Vision API — 사진 스캔 라우터.
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from loguru import logger
 
-from app.api.schemas import ScanCornersRequest, ScanResponse
+from app.api.dependencies import get_pipeline
+from app.api.schemas import DrawingRecordResponse, ScanCornersRequest, ScanResponse
 from app.api.utils import safe_error, save_upload, validate_file_extension
 from config.settings import settings
 from core import scan_store
@@ -96,6 +100,66 @@ async def set_scan_corners(scan_id: str, req: ScanCornersRequest):
         raise HTTPException(status_code=422, detail="모서리 네 점이 올바르지 않습니다.")
     except Exception as e:
         raise safe_error(e, "모서리 고치기")
+
+
+@router.post("/scans/{scan_id}/register", response_model=DrawingRecordResponse)
+async def register_scan(
+    scan_id: str,
+    display: Literal["original", "clean"] = Query("original", description="대표 그림: 원본 또는 정리본"),
+    category: str = Query("", description="카테고리 지정 (빈 문자열이면 YOLO 자동 분류)"),
+    use_llm: bool = Query(False, description="LLM 메타데이터 생성 여부"),
+    pipeline=Depends(get_pipeline),
+):
+    """스캔을 도면으로 등록한다. 같은 스캔은 한 번만 등록된다."""
+    root = _root()
+    try:
+        meta = scan_store.read_meta(root, scan_id)
+    except scan_store.ScanNotFound:
+        raise _not_found()
+    except Exception as e:
+        raise safe_error(e, "사진 도면 등록")
+    if meta.get("status") != "cleaned":
+        raise HTTPException(status_code=409, detail="이미 등록했거나 등록 중인 스캔입니다.")
+    # 위 확인과 아래 상태 바꾸기 사이에 await를 두지 않는다. 이벤트 루프에서 차례로 돌아 두 요청이 겹치지 못한다
+    try:
+        scan_store.set_status(root, scan_id, "registering")
+    except Exception as e:
+        raise safe_error(e, "사진 도면 등록")
+
+    stem = str(meta.get("file_stem", ""))
+    if not stem.lower().startswith(("photo_", "photo-")):
+        stem = f"photo_{stem}"  # 파일 이름이 부품 번호로 들어가지 않게 한다(ocr.py)
+    src_name, ext = (scan_store.ORIGINAL_NAME, ".jpg") if display == "original" else (scan_store.CLEAN_NAME, ".png")
+    extra = {"source_kind": "photo", "display_kind": display}
+    if display == "clean":
+        extra["scan_id"] = scan_id
+
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            image_path = Path(tmp) / f"{stem}{ext}"
+            shutil.copyfile(scan_store.scan_path(root, scan_id) / src_name, image_path)
+            record = pipeline.register_drawing(
+                image_path=image_path, category=category, use_llm=use_llm,
+                copy_to_store=True, extra_metadata=extra,
+            )
+    except Exception as e:
+        try:
+            scan_store.set_status(root, scan_id, "cleaned")  # 색인에 들어가지 않았으니 되돌린다
+        except Exception as e2:
+            logger.error(f"등록 실패 뒤 상태 되돌리기 실패: {type(e2).__name__}: {e2}")
+        raise safe_error(e, "사진 도면 등록")
+
+    # 도면은 이미 색인에 들어갔다. 뒷정리가 실패해도 상태를 되돌리지 않고 로그만 남긴다
+    try:
+        scan_store.set_status(root, scan_id, "registered", drawing_id=record.drawing_id)
+    except Exception as e:
+        logger.error(f"등록 표시 실패: {type(e).__name__}: {e}")
+    if display == "original":
+        try:
+            scan_store.drop_images(root, scan_id)
+        except Exception as e:
+            logger.warning(f"스캔 그림 지우기 실패: {type(e).__name__}: {e}")
+    return DrawingRecordResponse.from_record(record)
 
 
 @router.delete("/scans/{scan_id}")
