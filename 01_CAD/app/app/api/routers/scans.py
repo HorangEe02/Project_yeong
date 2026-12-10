@@ -203,6 +203,7 @@ async def register_scan(
     if display == "vector" and vector_state != "ready":
         raise HTTPException(status_code=409, detail=_VECTOR_NOT_READY)
     # 위 확인과 아래 상태 바꾸기 사이에 await를 두지 않는다. 이벤트 루프에서 차례로 돌아 두 요청이 겹치지 못한다
+    # 그 아래 등록을 기다리는 동안에는 다른 요청이 돈다. 그동안 registering이라 다른 처리기는 409로 거절한다
     try:
         extra = _register_metadata(meta, scan_id, display)  # 상태를 바꾸기 전에 만든다(실패해도 registering에 남지 않게)
         scan_store.set_status(root, scan_id, "registering")
@@ -219,7 +220,7 @@ async def register_scan(
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             image_path = Path(tmp) / f"{stem}{ext}"
             shutil.copyfile(scan_store.scan_path(root, scan_id) / src_name, image_path)
-            record = pipeline.register_drawing(
+            record = await pipeline.register_drawing_async(
                 image_path=image_path, category=category, use_llm=use_llm,
                 copy_to_store=True, extra_metadata=extra,
             )

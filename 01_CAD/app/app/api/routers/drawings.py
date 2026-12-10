@@ -53,7 +53,7 @@ async def register_drawing(
     tmp_path = save_upload(file)
     try:
         validate_magic_bytes(tmp_path, ext)
-        record = pipeline.register_drawing(
+        record = await pipeline.register_drawing_async(
             image_path=tmp_path,
             category=category,
             use_llm=use_llm,
@@ -355,7 +355,7 @@ async def register_batch(
                 continue
 
             reg_path = Path(cad_result.png_path) if cad_result.png_path else tmp_path
-            record = pipeline.register_drawing(
+            record = await pipeline.register_drawing_async(
                 image_path=reg_path, category=category,
                 use_llm=False, copy_to_store=True,
             )

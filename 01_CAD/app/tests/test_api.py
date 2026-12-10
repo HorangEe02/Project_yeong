@@ -7,7 +7,7 @@ Pipeline은 mock으로 대체하여 ML 모델 로딩 없이 빠르게 실행.
 
 import io
 from dataclasses import dataclass, field
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,7 +60,7 @@ class _MockSearchResult:
 def mock_pipeline():
     """Pipeline mock."""
     pipeline = MagicMock()
-    pipeline.register_drawing.return_value = _MockRecord()
+    pipeline.register_drawing_async = AsyncMock(return_value=_MockRecord())
     pipeline.search_by_text.return_value = [_MockSearchResult()]
     pipeline.search_by_image.return_value = [_MockSearchResult()]
     pipeline.search_by_dxf.return_value = [_MockSearchResult()]
@@ -116,15 +116,15 @@ class TestRegister:
         assert data["similar_drawings"][0]["score"] == 0.92
 
     def test_register_with_category(self, client, mock_pipeline):
-        mock_pipeline.register_drawing.reset_mock()
+        mock_pipeline.register_drawing_async.reset_mock()
         response = client.post(
             "/api/v1/drawings/register",
             files={"file": ("test.png", io.BytesIO(b"\x89PNG" + b"\x00" * 100), "image/png")},
             params={"category": "Gears"},
         )
         assert response.status_code == 200
-        mock_pipeline.register_drawing.assert_called_once()
-        call_kwargs = mock_pipeline.register_drawing.call_args
+        mock_pipeline.register_drawing_async.assert_called_once()
+        call_kwargs = mock_pipeline.register_drawing_async.call_args
         assert call_kwargs.kwargs.get("category") == "Gears" or call_kwargs[1].get("category") == "Gears"
 
 
