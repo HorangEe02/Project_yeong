@@ -302,6 +302,8 @@ class BOMExtractor:
                     "model": self._ollama_model,
                     "prompt": prompt,
                     "stream": False,
+                    # 생각이 토큰 한도를 다 쓰면 본문이 비어 BOM이 0행이 되므로 끈다
+                    "think": False,
                     "options": {
                         "temperature": 0.1,
                         "num_predict": 2048,

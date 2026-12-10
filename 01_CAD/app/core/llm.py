@@ -555,6 +555,18 @@ class DrawingLLM:
         except OSError as e:
             raise FileNotFoundError(f"이미지 파일 읽기 실패 ({image_path}): {e}") from e
 
+    @staticmethod
+    def _answer_text(data: dict) -> str:
+        """Ollama 응답에서 본문(response)만 꺼낸다. 생각 글(thinking)은 답이 아니다."""
+        result = data.get("response", "")
+        if not result and data.get("thinking"):
+            logger.warning(
+                f"LLM이 본문 없이 생각 글만 냈다 (done_reason={data.get('done_reason')}, "
+                f"eval_count={data.get('eval_count')}, 생각 글 {len(data['thinking'])}자)"
+            )
+            return "[오류] 모델이 생각만 하다 멈춰 답을 내지 못했습니다. 다시 시도하세요."
+        return result
+
     def _generate(
         self,
         prompt: str,
@@ -579,6 +591,8 @@ class DrawingLLM:
             "model": self.model,
             "prompt": prompt,
             "stream": False,
+            # 생각이 컨텍스트를 다 쓰면 본문이 비거나 중간에 끊기므로 끈다
+            "think": False,
             "options": {
                 "temperature": 0.3,
                 "num_predict": num_predict or 2048,
@@ -607,11 +621,7 @@ class DrawingLLM:
                     except (ValueError, KeyError) as e:
                         logger.error(f"Ollama 응답 JSON 파싱 실패: {e}")
                         return "[오류] 모델 응답을 파싱할 수 없습니다."
-                    result = data.get("response", "")
-                    # thinking 모델(qwen3 등)은 response가 짧고 thinking에 분석이 담길 수 있음
-                    if not result and data.get("thinking"):
-                        result = data["thinking"]
-                    return result
+                    return self._answer_text(data)
 
                 # 서버 에러 (500 등) — 상세 메시지 추출
                 error_detail = self._extract_ollama_error(response)
@@ -779,6 +789,8 @@ class DrawingLLM:
             "model": self.model,
             "prompt": prompt,
             "stream": False,
+            # 생각이 컨텍스트를 다 쓰면 본문이 비거나 중간에 끊기므로 끈다
+            "think": False,
             "options": {
                 "temperature": 0.3,
                 "num_predict": num_predict or 2048,
@@ -806,10 +818,7 @@ class DrawingLLM:
                         except (ValueError, KeyError) as e:
                             logger.error(f"Ollama 비동기 응답 JSON 파싱 실패: {e}")
                             return "[오류] 모델 응답을 파싱할 수 없습니다."
-                        result = data.get("response", "")
-                        if not result and data.get("thinking"):
-                            result = data["thinking"]
-                        return result
+                        return self._answer_text(data)
 
                     error_detail = self._extract_ollama_error(response)
                     last_error = f"HTTP {response.status_code}: {error_detail}"
