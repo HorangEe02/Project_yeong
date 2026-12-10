@@ -128,6 +128,17 @@ class TestRegister:
         assert call_kwargs.kwargs.get("category") == "Gears" or call_kwargs[1].get("category") == "Gears"
 
 
+    def test_register_batch_awaits_each_file(self, client, mock_pipeline):
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
+        response = client.post(
+            "/api/v1/drawings/register-batch",
+            files=[("files", ("a.png", io.BytesIO(png), "image/png")), ("files", ("b.png", io.BytesIO(png), "image/png"))],
+        )
+        assert response.status_code == 200
+        assert response.json()["success"] == 2
+        assert mock_pipeline.register_drawing_async.await_count == 2
+
+
 # ── 검색 테스트 ──
 
 

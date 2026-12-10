@@ -573,3 +573,13 @@ def test_registering_scan_refuses_other_changes(vclient, scan_root, call):
     meta = scan_store.read_meta(scan_root, sid)
     assert (meta["status"], scan_store.vector_state(meta)) == ("registering", "ready")
     assert (scan_root / sid / "vector" / "vector.svg").is_file()
+
+
+def test_cancelled_register_restores_cleaned(client, pipeline, scan_root):
+    from app.api.routers.scans import register_scan
+
+    sid = upload(client).json()["scan_id"]
+    pipeline.register_drawing_async.side_effect = asyncio.CancelledError
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(register_scan(sid, display="original", category="", use_llm=False, pipeline=pipeline))
+    assert scan_store.read_meta(scan_root, sid)["status"] == "cleaned"

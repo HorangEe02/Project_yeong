@@ -496,11 +496,11 @@ class DrawingPipeline:
             job = next(steps)
             while True:
                 try:
-                    result = job()
+                    result, error = job(), None
                 except Exception as e:
-                    job = steps.throw(e)
-                else:
-                    job = steps.send(result)
+                    result, error = None, e
+                # except 블록 밖에서 넣는다. 안에서 넣으면 본문이 뒤에 낸 예외에 이 예외가 __context__로 붙는다
+                job = steps.send(result) if error is None else steps.throw(error)
         except StopIteration as done:
             return done.value
         finally:
@@ -524,13 +524,12 @@ class DrawingPipeline:
             job = next(steps)
             while True:
                 try:
-                    result = await asyncio.to_thread(job)
+                    result, error = await asyncio.to_thread(job), None
                 except BrokenProcessPool:
                     raise  # 워커가 죽었는데 "OCR 실패 (계속 진행)"으로 넘어가 글 없는 도면을 등록하면 안 된다
                 except Exception as e:
-                    job = steps.throw(e)
-                else:
-                    job = steps.send(result)
+                    result, error = None, e
+                job = steps.send(result) if error is None else steps.throw(error)  # except 블록 밖에서 넣는다(위와 같은 까닭)
         except StopIteration as done:
             return done.value
         finally:
@@ -539,7 +538,7 @@ class DrawingPipeline:
     def _register_steps(
         self, image_path, category, use_llm, copy_to_store, dxf_path, extra_metadata, strict, ocr
     ):
-        """등록 본문을 돌리는 제너레이터. 이벤트 루프 밖에서 돌려도 되는 일(글자 인식, LLM 설명)을 인자 없는 호출로 내놓고 그 결과를 받는다."""
+        """등록 본문을 돌리는 제너레이터. 이벤트 루프 밖에서 돌려도 되는 일(글자 인식, LLM 설명)을 인자 없는 호출로 내놓고 그 결과를 받는다. 내놓은 일을 기다리는 동안 색인과 기록에는 이 도면이 없다."""
         extra_metadata = extra_metadata or {}
         clash = sorted(
             set(extra_metadata) & {"file_path", "file_name", "category", "ocr_text", "part_numbers"}
@@ -734,16 +733,8 @@ class DrawingPipeline:
             **extra_metadata,
         }
 
-        # 6. 벡터 DB 저장
-        self._vector_store.add_drawing(
-            drawing_id=drawing_id,
-            image_embedding=image_embedding,
-            text_embedding=text_embedding,
-            gnn_embedding=gnn_embedding,
-            metadata=metadata,
-        )
-
-        # 7. LLM 메타데이터 (선택, Phase 4: 컨텍스트 주입)
+        # 6. LLM 메타데이터 (선택, Phase 4: 컨텍스트 주입)
+        # 색인 쓰기보다 먼저 한다. 기다리는 동안 다른 요청이 돌고 요청이 취소될 수 있어, 그때 색인과 기록에 아무것도 없어야 한다
         description = ""
         if use_llm:
             try:
@@ -756,6 +747,15 @@ class DrawingPipeline:
                 )
             except Exception as e:
                 logger.warning(f"LLM 설명 생성 실패 (계속 진행): {e}")
+
+        # 7. 벡터 DB 저장
+        self._vector_store.add_drawing(
+            drawing_id=drawing_id,
+            image_embedding=image_embedding,
+            text_embedding=text_embedding,
+            gnn_embedding=gnn_embedding,
+            metadata=metadata,
+        )
 
         # 레코드 저장
         import datetime as _dt

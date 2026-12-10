@@ -224,11 +224,13 @@ async def register_scan(
                 image_path=image_path, category=category, use_llm=use_llm,
                 copy_to_store=True, extra_metadata=extra,
             )
-    except Exception as e:
+    except BaseException as e:  # 취소도 받는다. 등록이 기다리는 동안에는 색인에 아무것도 없어 되돌려도 된다
         try:
             scan_store.set_status(root, scan_id, "cleaned")  # 색인에 들어가지 않았으니 되돌린다
         except Exception as e2:
             logger.error(f"등록 실패 뒤 상태 되돌리기 실패: {type(e2).__name__}: {e2}")
+        if not isinstance(e, Exception):
+            raise
         raise safe_error(e, "사진 도면 등록")
 
     # 도면은 이미 색인에 들어갔다. 뒷정리가 실패해도 상태를 되돌리지 않고 로그만 남긴다

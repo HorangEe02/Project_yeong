@@ -1256,3 +1256,74 @@ def test_overlapping_async_registers_get_different_ids(async_pipeline, sample_im
         first, second = asyncio.run(main())
     assert {first.drawing_id, second.drawing_id} == {"10000000", "20000000"}
     assert async_pipeline._pending_ids == set()
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_llm_runs_before_anything_is_indexed(async_pipeline, sample_image, use_async):
+    import asyncio
+
+    p, seen = async_pipeline, []
+
+    def describe(*a, **k):
+        seen.append((p._vector_store.add_drawing.call_count, len(p._records)))
+        return "설명"
+
+    p._llm.describe_drawing.side_effect = describe
+    if use_async:
+        record = asyncio.run(p.register_drawing_async(sample_image, use_llm=True))
+    else:
+        record = p.register_drawing(sample_image, use_llm=True)
+    assert seen == [(0, 0)]  # 기다리는 동안 색인과 기록에는 이 도면이 없다
+    assert record.description == "설명"
+    p._vector_store.add_drawing.assert_called_once()
+
+
+@pytest.mark.parametrize("stage", ["ocr", "llm"])
+def test_cancelled_async_register_leaves_nothing(async_pipeline, sample_image, stage):
+    import asyncio
+    import threading
+
+    p = async_pipeline
+    started, release = threading.Event(), threading.Event()
+    target = p._ocr_worker.extract if stage == "ocr" else p._llm.describe_drawing
+    rv = target.return_value
+
+    def hold(*a, **k):
+        started.set()
+        assert release.wait(5)
+        return rv
+
+    target.side_effect = hold
+
+    async def main():
+        task = asyncio.create_task(p.register_drawing_async(sample_image, use_llm=True))
+        assert await asyncio.to_thread(started.wait, 5)
+        task.cancel()
+        try:
+            await task
+        finally:
+            release.set()  # 기다리던 스레드를 풀어 루프가 닫히게 한다
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(main())
+    p._vector_store.add_drawing.assert_not_called()
+    assert p.get_all_records() == [] and p._pending_ids == set()
+
+
+def test_swallowed_ocr_error_is_not_chained_to_a_later_error(mock_pipeline, sample_image):
+    mock_pipeline._ocr.extract.side_effect = RuntimeError("인식 실패")  # strict가 아니라 삼켜진다
+    mock_pipeline._image_embedder.embed_image.side_effect = ValueError("임베딩 실패")
+    with pytest.raises(ValueError) as caught:
+        mock_pipeline.register_drawing(sample_image, use_llm=False)
+    assert caught.value.__context__ is None
+
+
+def test_async_register_raises_when_the_worker_breaks_on_a_region(async_pipeline, sample_image):
+    import asyncio
+    from concurrent.futures.process import BrokenProcessPool
+
+    async_pipeline._ocr_worker.extract_region.side_effect = BrokenProcessPool("워커 죽음")
+    with pytest.raises(BrokenProcessPool):
+        asyncio.run(async_pipeline.register_drawing_async(sample_image, use_llm=False))
+    async_pipeline._vector_store.add_drawing.assert_not_called()
+    assert async_pipeline._pending_ids == set()
