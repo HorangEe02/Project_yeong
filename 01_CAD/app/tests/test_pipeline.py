@@ -203,6 +203,13 @@ class TestGetStats:
         assert "vector_store" in stats
         assert "ollama_healthy" in stats
 
+    def test_get_stats_does_not_wait_for_ollama(self, mock_pipeline):
+        """통계는 Ollama의 답을 기다리지 않는 확인을 쓴다"""
+        mock_pipeline._llm.check_health_cached.return_value = False
+
+        assert mock_pipeline.get_stats()["ollama_healthy"] is False
+        mock_pipeline._llm.check_health_sync.assert_not_called()
+
 
 # ─────────────────────────────────────────────
 # Phase 2: 검색 파이프라인 강화 테스트

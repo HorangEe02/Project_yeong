@@ -363,6 +363,11 @@ class DrawingLLM:
         self._call_timestamps: deque[float] = deque()
         self._rate_lock = threading.Lock()
 
+        # check_health_cached가 쓰는 마지막 확인 결과
+        self._health: bool | None = None
+        self._health_at = 0.0
+        self._health_refreshing = False
+
     # 재시도 설정
     MAX_RETRIES = 2
     RETRY_DELAY = 3.0  # 초
@@ -448,6 +453,30 @@ class DrawingLLM:
         except Exception as e:
             logger.error(f"Ollama 서버 연결 실패: {e}")
             return False
+
+    def check_health_cached(self, max_age: float = 5.0) -> bool:
+        """마지막 확인 결과를 바로 돌려준다. max_age초보다 오래됐으면 뒤 스레드에서 다시 확인한다.
+
+        첫 호출만 Ollama의 답을 기다린다. 꺼진 Ollama는 거부를 알리는 데만 2초가 걸려,
+        요청 처리기가 매번 기다리면 그동안 API 전체가 멈춘다.
+        돌려주는 값은 직전 확인의 것이라 한 번 늦고, 오래 부르지 않았다면 그만큼 옛 값이다.
+        """
+        if self._health is None:
+            self._refresh_health()
+        elif not self._health_refreshing and time.monotonic() - self._health_at >= max_age:
+            self._health_refreshing = True
+            try:
+                threading.Thread(target=self._refresh_health, daemon=True).start()
+            except RuntimeError:  # 스레드를 못 띄웠다. 표시를 풀어 다음 호출이 다시 시도하게 한다
+                self._health_refreshing = False
+        return self._health
+
+    def _refresh_health(self) -> None:
+        try:
+            self._health = self.check_health_sync()
+            self._health_at = time.monotonic()
+        finally:
+            self._health_refreshing = False
 
     def _check_model_available(self) -> tuple[bool, str]:
         """모델이 Ollama에 설치되어 있는지 확인한다.

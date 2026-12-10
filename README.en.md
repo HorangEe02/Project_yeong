@@ -52,7 +52,7 @@
 | **Multi-CAD** | DWG (ODA) · STEP (CadQuery) · IGES (OCP) · STL |
 | **Photo drawings · Phone layout** | Registers a photo of a paper drawing: the server flattens it and evens out the lighting into a cleaned copy, which goes through a confirmation dialog before registration (PNG·JPG; the original photo is the default display image) · phones connect through the PC's address. When a worker (WSL and GPU) is configured, the dialog can also make a redraw by Unlimited-SVG ("복원본", SVG) and register it as the display image if the person picks it; indexing and text recognition still use the cleaned copy. The redraw did not clear the measured thresholds, so it is never the default. Not verified on a real phone or camera — [details](./01_CAD/README.md#사진-도면-등록과-폰-화면) (Korean) |
 | **Measurements (v6.0)** | Patent-text search nDCG@10 **0.704** (HUPD, 3,930 documents · 128 queries; text embedding + reranker measured on the text channel alone, not with the app's blended scoring formula; 0.700 with Korean query expansion on) · median text-search response with the reranker on **0.13 s** (2,840-drawing index, 9 queries after one warm-up, this PC's GPU) · measured on synthetic data and patent text; nothing was measured on real drawings — [known limitations](./01_CAD/README.md#알려진-한계) (Korean) |
-| **Deploy · Quality** | Docker Compose 2-service (app·ollama, embedded ChromaDB; its environment variables still point at the old model paths, see known limitations) · pytest: app **1,038** + `training` **964** |
+| **Deploy · Quality** | Docker Compose 2-service (app·ollama, embedded ChromaDB; its environment variables still point at the old model paths, see known limitations) · pytest: app **1,043** + `training` **964** |
 
 *The v5.6 model-performance figures (classification accuracy, GNN recall, detection mAP, etc.) were removed from this table. The data and weights from that time no longer exist, so they cannot be reproduced or compared with v6 figures. v6 measurements and their basis are in [`01_CAD/training/RESULTS.md`](./01_CAD/training/RESULTS.md) (Korean).*
 
@@ -123,7 +123,7 @@
 | **LLM** | Ollama (qwen3.5 · exaone · gemma4) · Vertex AI Gemini · hybrid router · hallucination verification · JSON-constrained reasoning models |
 | **Backend** | FastAPI (REST·SSE·OpenAPI) · Firebase (RTDB·Auth·Functions) · PostgreSQL · Redis · SQLite · Supabase (Postgres·RLS) |
 | **Frontend · Mobile** | Next.js 16 · React 18/19 · Tailwind · Three.js · Vite · Zustand · Leaflet |
-| **Infra · Quality** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest (CAD Vision app 1,038 · training 964) · Vitest · RBAC · Security Rules |
+| **Infra · Quality** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest (CAD Vision app 1,043 · training 964) · Vitest · RBAC · Security Rules |
 
 ---
 

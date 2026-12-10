@@ -41,7 +41,7 @@ def _auto_select_ollama_model() -> str:
     # Ollama에 실제 설치된 모델 확인
     try:
         import httpx
-        resp = httpx.get("http://localhost:11434/api/tags", timeout=3.0)
+        resp = httpx.get("http://127.0.0.1:11434/api/tags", timeout=3.0)
         if resp.status_code == 200:
             installed = {m["name"] for m in resp.json().get("models", [])}
             for model in preference:
@@ -72,7 +72,8 @@ class Settings(BaseSettings):
     chroma_persist_dir: Path = Field(default=Path("./data/vector_store"))
 
     # === Ollama ===
-    ollama_base_url: str = "http://localhost:11434"
+    # localhost가 아니다: Windows는 ::1을 먼저 두드리고, 닫힌 포트의 거부를 2초 뒤에야 알려 준다
+    ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = Field(default_factory=_auto_select_ollama_model)
     ollama_timeout: float = 300.0  # LLM 타임아웃 (초), 이미지 분석 시 충분한 여유
 
