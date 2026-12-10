@@ -197,6 +197,22 @@ class TestHealthCheck:
             time.sleep(0.01)
         assert llm.check_health_cached(max_age=60) is False
 
+    @patch("core.llm.httpx.get")
+    def test_cached_health_retries_after_thread_start_failure(self, mock_get, llm):
+        """뒤 스레드를 못 띄워도 옛 값을 돌려주고, 다음 호출에서 다시 확인한다"""
+        mock_get.return_value = MagicMock(status_code=200)
+        assert llm.check_health_cached() is True
+
+        with patch("core.llm.threading.Thread.start", side_effect=RuntimeError("can't start new thread")):
+            assert llm.check_health_cached(max_age=0) is True
+
+        mock_get.side_effect = ConnectionError("Refused")
+        llm.check_health_cached(max_age=0)  # 표시가 걸린 채였다면 다시 확인하지 않는다
+        deadline = time.monotonic() + 5
+        while llm.check_health_cached(max_age=60) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert llm.check_health_cached(max_age=60) is False
+
 
 class TestDescribeDrawing:
     """도면 설명 생성 테스트"""
