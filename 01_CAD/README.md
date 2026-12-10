@@ -103,7 +103,7 @@ $env:VECTORIZER_CMD = '["wsl.exe", "-d", "Ubuntu-24.04", "--exec", "<WSL 홈>/ca
 
 앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
 
-앱 시험은 1,043개, `training` 시험은 964개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`. 2026-12-10에 돌려 모두 통과한 수다).
+앱 시험은 1,050개, `training` 시험은 964개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`. 2026-12-10에 돌려 모두 통과한 수다).
 
 ## 모델 두기
 
@@ -194,7 +194,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 
 - 리랭커와 텍스트 임베딩 모델은 GPU 없이는 느릴 수 있다(재지 않았다).
 - LLM 모델 자동 선택은 RAM에 맞춘 선호 목록(Gemma 4 · Qwen3.5)에서 Ollama에 설치된 것을 고른다. 꼬리표가 붙은 설치 이름(예 `qwen3.5:9b-q4_K_M`)도 알아보고, 여럿이면 이름이 가장 짧은 것(길이가 같으면 이름순)을 쓴다. 꼬리표의 뜻은 따지지 않는 어림 규칙이고, `qwen3.5:latest`나 `hf.co/…`로 시작하는 이름은 알아보지 못한다. 선호 목록의 모델이 하나도 설치돼 있지 않거나 Ollama에 닿지 못하면 선호 목록의 맨 끝 이름을 돌려주고, 그 모델이 받아져 있지 않으면 LLM 분석이 실패한다. 그때는 그 모델을 받거나 환경 변수 `OLLAMA_MODEL=<설치된 이름>`으로 정한다.
-- 스트리밍 LLM 호출(`POST /drawings/analyze/stream`)은 Ollama의 `response` 토큰만 내보내고 `thinking` 토큰은 버린다. 그래서 요청에 `think: false`를 넣어 생각을 끈다. 끄기 전에는 이 PC의 `qwen3.5:9b-q4_K_M`(컨텍스트 4096)이 도면 설명 요청 하나에서 생각 글 5,169자, 본문 0자, 종료 사유 `length`를 냈다. 생각을 끌 수 없는 모델은 가장 낮은 단계로 생각하므로(Ollama 문서) 본문이 다시 빌 수 있다. 비스트리밍 호출은 생각을 끄지 않고, 본문이 비면 생각 글을 답으로 돌려준다.
+- 스트리밍 LLM 호출(`POST /drawings/analyze/stream`)은 Ollama의 `response` 토큰만 내보내고 `thinking` 토큰은 버린다. 그래서 요청에 `think: false`를 넣어 생각을 끈다. 끄기 전에는 이 PC의 `qwen3.5:9b-q4_K_M`(컨텍스트 4096)이 도면 설명 요청 하나에서 생각 글 5,169자, 본문 0자, 종료 사유 `length`를 냈다. 생각을 끌 수 없는 모델은 가장 낮은 단계로 생각하므로(Ollama 문서) 본문이 다시 빌 수 있다. 비스트리밍 호출(등록할 때의 AI 설명, 분류, 질문 답, 메타데이터)도 2026-12-10부터 생각을 끄고, 본문 없이 생각 글만 온 응답은 `[오류]`로 시작하는 글로 바꿔 돌려준다. 그 전에는 본문이 비면 생각 글을 답으로 돌려줬다. 등록의 설명 요청 하나(글만 보내는 방식)를 다섯 번 보내니 다섯 번 모두 컨텍스트 한도(`length`)에서 멈췄고, 두 번은 본문이 0자라 생각 글(14,116자, 15,049자)이 설명이 됐으며 세 번은 본문이 687~2,303자에서 끊겼다. 생각을 끄고 같은 요청을 다섯 번 보내니 모두 `stop`으로 끝났고 본문은 5,828~7,971자였다.
 - OCR은 CPU에서 돈다. 이 PC의 실측으로 빠른 모드가 장당 약 11~18초였다. `enable_mkldnn=False`라 oneDNN을 쓸 때보다 느릴 수 있다. 이 PC의 paddlepaddle 3.3.1 CPU 빌드가 oneDNN 실행기에서 `predict`를 낼 때 `NotImplementedError`로 죽어서 껐다.
 - GPU판 paddle은 설치해 봤으나 Windows Smart App Control이 그 빌드의 `libpaddle.pyd`를 막아 쓰지 못했다. 우회하지 않고 CPU판으로 되돌렸다.
 - 빠른 OCR 모드는 `lang`이 무엇이든 한국어 인식 모델(`korean_PP-OCRv5_mobile_rec`)과 `PP-OCRv5_mobile_det`를 쓴다.
@@ -224,7 +224,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | **사진 도면** | 사진을 펴고 조명을 고른 정리본을 만들어 확인 창을 거쳐 등록(PNG·JPG). 대표 그림의 기본값은 원본. 워커를 설정하면 Unlimited-SVG가 다시 그린 복원본을 사람이 골라 대표 그림으로 쓸 수 있음(색인은 정리본, 측정 문턱은 못 넘음) |
 | **Frontend** | React (Next.js 16 + Tailwind v4, 980px 아래 폰 배치) + Streamlit (Legacy) |
 | **배포** | Docker Compose (app + ollama, ChromaDB 임베디드). 환경 변수가 옛 값을 덮는 문제는 "알려진 한계" 참조 |
-| **테스트** | 앱 1,043개, `training` 964개 |
+| **테스트** | 앱 1,050개, `training` 964개 |
 
 ## Architecture
 
@@ -297,7 +297,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 │   ├── config/settings.py      # 전역 설정 (Gemma4/Qwen3.5 자동선택)
 │   ├── core/                   # 핵심 엔진 (20+ 모듈)
 │   ├── scripts/                # 유틸리티 스크립트
-│   ├── tests/                  # 앱 테스트 1,043개
+│   ├── tests/                  # 앱 테스트 1,050개
 │   ├── docs/                   # 가이드 문서
 │   ├── CHANGELOG.md            # v4.0 → v6.0 전체 변경 이력
 │   └── README.md               # 상세 README
@@ -330,7 +330,7 @@ v5.6의 모델 성능 수치(분류 정확도, GNN 재현율, 탐지 mAP 등)는
 | Frontend (New) | Next.js 16 + React 19 + Tailwind v4 + Three.js |
 | Frontend (Legacy) | Streamlit (Engineering Terminal theme) |
 | Deploy | Docker Compose (3 services) |
-| Testing | pytest (앱 1,043개, training 964개) |
+| Testing | pytest (앱 1,050개, training 964개) |
 
 ## Quick Start
 
