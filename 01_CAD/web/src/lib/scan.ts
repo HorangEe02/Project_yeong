@@ -14,6 +14,13 @@ export function photoName(d: Date): string {
   return `photo-${date}-${time}.jpg`;
 }
 
+/** 등록 화면 올리기 상자의 안내 글. 복원 도구가 설정된 서버에서만 복원본을 말한다(디자인_양식 14.10). */
+export function photoHint(vectorizerAvailable: boolean | undefined): string {
+  return vectorizerAvailable
+    ? "바랜 종이 도면은 사진으로 올리면 펴서 정리하고, 확인 창에서 SVG 복원본도 만들 수 있습니다."
+    : "종이 도면은 사진으로 올리면 펴서 정리해 등록할 수 있습니다.";
+}
+
 export function isPhotoFile(name: string): boolean {
   return /\.(png|jpe?g)$/i.test(name);
 }
