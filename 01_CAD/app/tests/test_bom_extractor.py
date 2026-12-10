@@ -194,6 +194,20 @@ class TestLLMFallback:
         assert result.entries[1].material == "S45C"
 
     @patch("core.bom_extractor.httpx.post")
+    def test_llm_request_asks_ollama_not_to_think(
+        self, mock_post: MagicMock, extractor_with_llm: BOMExtractor
+    ) -> None:
+        """생각이 토큰 한도를 다 쓰면 본문이 비어 BOM이 0행이 되므로 think를 끈다."""
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"response": '{"entries": []}', "done": True}
+        mock_post.return_value = mock_resp
+
+        extractor_with_llm.extract_from_text("Parts: shaft x2 SUS304", use_llm=True)
+
+        assert mock_post.call_args.kwargs["json"].get("think") is False
+
+    @patch("core.bom_extractor.httpx.post")
     def test_llm_invalid_json(
         self, mock_post: MagicMock, extractor_with_llm: BOMExtractor
     ) -> None:
