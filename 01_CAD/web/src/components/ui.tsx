@@ -43,6 +43,7 @@ export function Seg<T extends string>({
   onChange,
   variant = "seg",
   className = "",
+  disabled,
 }: {
   label: string;
   options: readonly (readonly [T, string])[];
@@ -50,11 +51,13 @@ export function Seg<T extends string>({
   onChange: (value: T) => void;
   variant?: "seg" | "pair";
   className?: string;
+  /** 이 열쇠의 단추는 disabled다 */
+  disabled?: readonly T[];
 }) {
   return (
     <div className={`${variant} ${className}`.trim()} role="group" aria-label={label}>
       {options.map(([key, text]) => (
-        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}>
+        <button key={key} type="button" aria-pressed={key === value} disabled={disabled?.includes(key)} onClick={() => onChange(key)}>
           {text}
         </button>
       ))}

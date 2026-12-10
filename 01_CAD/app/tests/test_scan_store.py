@@ -189,3 +189,89 @@ def test_sweep_removes_only_what_is_safe(root):
     assert sweep(root, now=now) == 2
     assert sorted(p.name for p in root.iterdir()) == sorted([b, c, d, u, "메모", "e" * 32])
     assert sweep(root / "없는 폴더") == 0
+
+
+def test_vector_state_defaults_to_none(root, scan):
+    assert scan_store.vector_state(read_meta(root, scan["scan_id"])) == "none"
+    assert scan_store.vector_state({"vector": "x"}) == "none"
+
+
+def test_set_and_clear_vector(root, scan):
+    sid = scan["scan_id"]
+    assert scan_store.vector_state(scan_store.set_vector(root, sid, {"state": "queued"})) == "queued"
+    d = scan_store.vector_dir(root, sid)
+    d.mkdir()
+    (d / "vector.svg").write_text("<svg/>", encoding="utf-8")
+    meta = scan_store.clear_vector(root, sid)
+    assert "vector" not in meta and not d.exists() and read_meta(root, sid) == meta
+    assert scan_store.clear_vector(root, sid) == meta  # 두 번 불러도 된다
+
+
+@pytest.mark.parametrize("vector", [{}, {"state": "none"}, {"state": "done"}])
+def test_set_vector_rejects_unknown_state(root, scan, vector):
+    with pytest.raises(ValueError):
+        scan_store.set_vector(root, scan["scan_id"], vector)
+
+
+@pytest.mark.parametrize("state", ["queued", "running"])
+def test_reclean_refused_while_vector_is_being_made(root, scan, state):
+    sid = scan["scan_id"]
+    before = (root / sid / "clean.png").read_bytes()
+    scan_store.set_vector(root, sid, {"state": state})
+    with pytest.raises(scan_store.ScanStateError):
+        reclean(root, sid, scan["corners"])
+    assert (root / sid / "clean.png").read_bytes() == before
+
+
+@pytest.mark.parametrize("state", ["ready", "failed"])
+def test_reclean_clears_vector(root, scan, state):
+    sid = scan["scan_id"]
+    scan_store.set_vector(root, sid, {"state": state})
+    scan_store.vector_dir(root, sid).mkdir()
+    meta = reclean(root, sid, scan["corners"])
+    assert "vector" not in meta and not scan_store.vector_dir(root, sid).exists()
+
+
+def test_reclean_with_bad_corners_keeps_vector(root, scan):
+    sid = scan["scan_id"]
+    scan_store.set_vector(root, sid, {"state": "ready"})
+    with pytest.raises(scan_store.InvalidCorners):
+        reclean(root, sid, [[0, 0]] * 4)
+    assert scan_store.vector_state(read_meta(root, sid)) == "ready"
+
+
+def test_drop_images_removes_vector_folder(root, scan):
+    sid = scan["scan_id"]
+    scan_store.vector_dir(root, sid).mkdir()
+    drop_images(root, sid)
+    assert [p.name for p in (root / sid).iterdir()] == ["meta.json"]
+
+
+def test_fail_unfinished(root, tmp_path):
+    ids = []
+    for state in ("queued", "running", "ready"):
+        src = tmp_path / f"{state}.jpg"
+        src.write_bytes(photo_bytes())
+        ids.append(create_scan(root, src, "p.jpg")["scan_id"])
+        scan_store.set_vector(root, ids[-1], {"state": state})
+    (root / ("f" * 32)).mkdir()  # meta가 없는 폴더는 건너뛴다
+    assert scan_store.fail_unfinished(root) == 2
+    assert [read_meta(root, i)["vector"] for i in ids[:2]] == [{"state": "failed", "error": scan_store.RESTART_ERROR}] * 2
+    assert scan_store.vector_state(read_meta(root, ids[2])) == "ready"
+    assert scan_store.fail_unfinished(root / "없는 폴더") == 0
+
+
+def test_settings_for_the_vectorizer(monkeypatch):
+    from config.settings import Settings
+    monkeypatch.delenv("VECTORIZER_CMD", raising=False)
+    s = Settings(_env_file=None)
+    assert (s.vectorizer_cmd, s.vectorizer_timeout_s, s.vectorizer_min_free_mib) == ([], 600, 9500)
+    monkeypatch.setenv("VECTORIZER_CMD", '["wsl.exe", "--exec", "x"]')
+    assert Settings(_env_file=None).vectorizer_cmd == ["wsl.exe", "--exec", "x"]
+    for empty in ("", "  ", "[]"):  # 비우면 기능이 꺼지고 서버는 뜬다
+        monkeypatch.setenv("VECTORIZER_CMD", empty)
+        assert Settings(_env_file=None).vectorizer_cmd == []
+    for bad in ("wsl.exe --exec x", '"wsl.exe"', "[1, 2]", '{"a": 1}'):  # JSON이 아니거나 글 목록이 아니면 뜨지 않는다
+        monkeypatch.setenv("VECTORIZER_CMD", bad)
+        with pytest.raises(ValueError):
+            Settings(_env_file=None)

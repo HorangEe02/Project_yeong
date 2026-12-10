@@ -22,10 +22,14 @@ from PIL import Image
 from core import scan_cleanup
 
 ORIGINAL_NAME, CLEAN_NAME, META_NAME = "original.jpg", "clean.png", "meta.json"
+VECTOR_DIR = "vector"
+VECTOR_SVG_NAME, VECTOR_PNG_NAME, DIFF_NAME = "vector.svg", "vector.png", "diff.png"
+RESTART_ERROR = "서버가 다시 시작되어 멈췄습니다."
 UNREGISTERED_TTL_S = 24 * 3600
 
 _ID_RE = re.compile(r"[0-9a-f]{32}")
 _STATUSES = ("cleaned", "registering", "registered")
+_VECTOR_STATES = ("queued", "running", "ready", "failed")
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
@@ -143,6 +147,8 @@ def reclean(root: Path, scan_id: str, corners: list[list[float]]) -> dict:
     meta = read_meta(root, scan_id)
     if meta.get("status") != "cleaned":
         raise ScanStateError(meta.get("status", ""))
+    if vector_state(meta) in ("queued", "running"):
+        raise ScanStateError("복원본 작업 중")
     if not valid_quad(corners, meta["width"], meta["height"]):
         raise InvalidCorners()
     d = root / scan_id
@@ -159,8 +165,52 @@ def reclean(root: Path, scan_id: str, corners: list[list[float]]) -> dict:
         tmp.unlink(missing_ok=True)
         raise ScanStateError("정리본이 사용 중") from e
     meta.update(_result_fields(res))
+    meta.pop("vector", None)  # 정리본이 바뀌었으니 옛 복원본은 무효다
     _write_meta(d, meta)  # 그림을 바꾼 뒤에 meta를 쓴다
+    shutil.rmtree(d / VECTOR_DIR, ignore_errors=True)
     return meta
+
+
+def vector_state(meta: dict) -> str:
+    v = meta.get("vector")
+    state = v.get("state") if isinstance(v, dict) else None
+    return state if state in _VECTOR_STATES else "none"
+
+
+def vector_dir(root: Path, scan_id: str) -> Path:
+    return scan_path(root, scan_id) / VECTOR_DIR
+
+
+def set_vector(root: Path, scan_id: str, vector: dict) -> dict:
+    if vector.get("state") not in _VECTOR_STATES:
+        raise ValueError(f"알 수 없는 복원본 상태: {vector.get('state')}")
+    meta = read_meta(root, scan_id)
+    meta["vector"] = vector
+    _write_meta(root / scan_id, meta)
+    return meta
+
+
+def clear_vector(root: Path, scan_id: str) -> dict:
+    meta = read_meta(root, scan_id)
+    if meta.pop("vector", None) is not None:
+        _write_meta(root / scan_id, meta)
+    shutil.rmtree(root / scan_id / VECTOR_DIR, ignore_errors=True)
+    return meta
+
+
+def fail_unfinished(root: Path) -> int:
+    """서버가 뜰 때 부른다. 만들던 중이던 복원본을 실패로 돌린다."""
+    if not root.is_dir():
+        return 0
+    n = 0
+    for d in root.iterdir():
+        try:
+            if vector_state(read_meta(root, d.name)) in ("queued", "running"):
+                set_vector(root, d.name, {"state": "failed", "error": RESTART_ERROR})
+                n += 1
+        except (ScanNotFound, OSError):
+            continue
+    return n
 
 
 def set_status(root: Path, scan_id: str, status: str, drawing_id: str = "") -> dict:
@@ -178,6 +228,7 @@ def drop_images(root: Path, scan_id: str) -> None:
     d = scan_path(root, scan_id)
     for name in (ORIGINAL_NAME, CLEAN_NAME):
         (d / name).unlink(missing_ok=True)
+    shutil.rmtree(d / VECTOR_DIR, ignore_errors=True)
 
 
 def delete_scan(root: Path, scan_id: str) -> None:

@@ -126,8 +126,15 @@ export function drawingThumbnailUrl(drawingId: string): string {
 }
 
 /** 사진 스캔의 그림. version은 모서리를 다시 맞춘 뒤 브라우저 캐시를 피하는 값이다. */
-export function scanFileUrl(scanId: string, kind: "original" | "clean", version = 0): string {
+export type ScanFileKind = "original" | "clean" | "vector.svg" | "vector.png" | "diff.png";
+
+export function scanFileUrl(scanId: string, kind: ScanFileKind, version = 0): string {
   return `${API_BASE}/scans/${encodeURIComponent(scanId)}/file/${kind}?v=${version}`;
+}
+
+/** 복원본으로 등록한 도면의 SVG. <img>로만 쓴다. */
+export function drawingSvgUrl(drawingId: string): string {
+  return `${API_BASE}/drawings/${encodeURIComponent(drawingId)}/svg`;
 }
 
 /** 정리본으로 등록한 도면의 원본 사진. */

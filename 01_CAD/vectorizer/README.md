@@ -1,6 +1,6 @@
 # vectorizer: 사진 도면 벡터화 작업자
 
-baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄 도구다. 앱(FastAPI)은 이 워커를 부르지 않는다. 벡터본이 측정에서 문턱을 넘지 못해 앱의 등록 경로에 넣지 않았다(`01_CAD/training/RESULTS.md`의 "사진 도면 정리와 벡터화" 절). 시험을 빼면 부르는 것은 측정 코드(`01_CAD/training/evalkit/scan_runs.py`)뿐이다. 측정 코드는 앱 폴더의 호출 모듈(`01_CAD/app/core/vectorizer_client.py`)을 거쳐 이 폴더의 `vectorize.py`를 하위 프로세스로 부르고 `result.json`만 읽는다. 모델은 WSL Ubuntu-24.04의 별도 가상환경(`<WSL 홈>/cad-vectorizer/venv`)에서만 돈다. 아래의 "호출 모듈"은 그 파일을, "거르기"는 `01_CAD/app/core/svg_sanitize.py`를 뜻하고, 둘 다 API의 어느 경로에서도 불리지 않는다. `vectorize.py`는 모델 없이 도는 부분(`extract_svg`, `render_allowed`)만 모듈 최상위에 두고, torch·transformers·huggingface_hub·resvg는 쓰는 함수 안에서 불러온다(시험이 모델 없이 돈다).
+baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄 도구다. 부르는 쪽은 둘이다. 측정 코드(`01_CAD/training/evalkit/scan_runs.py`)와, 설정 `VECTORIZER_CMD`를 준 앱(FastAPI)이다. 앱은 사진 도면 확인 창의 `복원본 만들기`를 누를 때만 이 워커를 한 장씩 부른다(`01_CAD/app/core/scan_vectorize.py`). 다시 그린 그림(복원본)은 사람이 고를 때만 대표 그림이 되고, 색인과 기록은 정리본으로 만든다. 측정에서 벡터본이 문턱을 넘지 못한 판정(`01_CAD/training/RESULTS.md`의 "사진 도면 정리와 벡터화" 절)은 그대로이고, 앱에서 확인한 결과는 같은 파일의 "앱 경로에서 복원본 확인" 절에 있다. 두 쪽 모두 앱 폴더의 호출 모듈(`01_CAD/app/core/vectorizer_client.py`)을 거쳐 이 폴더의 `vectorize.py`를 하위 프로세스로 부르고 `result.json`만 읽는다. 모델은 WSL Ubuntu-24.04의 별도 가상환경(`<WSL 홈>/cad-vectorizer/venv`)에서만 돈다. 아래의 "호출 모듈"은 그 파일을, "거르기"는 `01_CAD/app/core/svg_sanitize.py`를 뜻한다. `vectorize.py`는 모델 없이 도는 부분(`extract_svg`, `render_allowed`)만 모듈 최상위에 두고, torch·transformers·huggingface_hub·resvg는 쓰는 함수 안에서 불러온다(시험이 모델 없이 돈다).
 
 | 파일 | 하는 일 |
 |---|---|
@@ -97,7 +97,7 @@ baidu/Unlimited-SVG 모델로 도면 그림을 SVG로 다시 그리는 명령줄
 - 4장은 600초 한도에 걸렸다(끝 코드 3, `error`가 `timeout`). 그 구간에 GPU의 다른 작업은 없었다. 네 장을 같은 입력으로 다시 돌려 봤다(판정에 넣지 않는다). 강 단계 3장은 600초 한도에서 다시 시간 초과였다. 그 가운데 마지막 장(`valve_00006`)을 돌릴 때는 시작 7분 뒤부터 다른 프로세스가 GPU 0.6~1.3 GB를 썼고, 그때는 정상 장의 최대 시간(올리기 173초, 생성 72초)을 이미 넘긴 뒤였다. 중 단계 1장(`gear_00002`)은 600초로는 다시 돌리지 않고 한도를 1,800초로 늘려서만 돌렸다. 생성 1,073초에 3만 토큰 상한에 닿았고 닫히지 않았다(`no closed svg`, 끝 코드 2). 출력은 같은 `<use .../>` 한 줄을 683번 되풀이한다. 카드의 생성 설정(`no_repeat_ngram_size=0`, `repetition_penalty=1`)에는 반복을 끊는 장치가 없다. 설정은 바꾸지 않았다.
 - 남은 74장의 루트 태그는 모두 1024×1024에 `viewBox="0 0 1024 1024"`다. 속성 순서는 두 가지로 나온다(`width height viewBox` 60장, `viewBox width height` 14장).
 - 본 측정 때의 거르기는 견본 안에서 다시 `<use>`를 쓰는 참조를 풀지 않고 지웠다. 기어 3장(약 `gear_00002`, `gear_00004`, 강 `gear_00004`)의 거른 그림에서 기어 이가 빠졌다. 브랜치 전체 검토에서 찾아 고쳤다. 남겨 둔 `vector.raw.svg`를 고친 거르기로 다시 걸러 그리면 세 장 모두 거르기 전 그림과 같아진다. `RESULTS.md`의 등록한 수치는 고치기 전 거르기로 잰 값이고, 다시 걸러 잰 값은 그 절의 "고친 뒤" 덧붙임에 있다.
-- 거르기는 `marker`와 `pattern`을 받지 않는다. 성공한 73장 가운데 28장(중 7, 강 21)이 치수선 화살촉을 `marker-start`·`marker-end`로 그리고, 그 가운데 1장(강 `bracket_mount_00028`)은 단면 해칭을 `pattern`으로 칠한다. 이 장들의 거른 그림에는 화살촉과 해칭이 없다. 거르기 전 그림과 다른 화소는 화살촉만 빠진 27장에서 장마다 84~366개, 해칭까지 빠진 1장에서 13,843개다(2048 정사각 그림, 밝기 차 32 초과로 셈). 약 단계에는 `marker`를 쓰는 장이 없다.
+- 측정 때의 거르기는 `marker`와 `pattern`을 받지 않았다. 성공한 73장 가운데 28장(중 7, 강 21)이 치수선 화살촉을 `marker-start`·`marker-end`로 그리고, 그 가운데 1장(강 `bracket_mount_00028`)은 단면 해칭을 `pattern`으로 칠한다. 그때 거른 그림에는 화살촉과 해칭이 없었다. 거르기 전 그림과 다른 화소는 화살촉만 빠진 27장에서 장마다 84~366개, 해칭까지 빠진 1장에서 13,843개다(2048 정사각 그림, 밝기 차 32 초과로 셈). 약 단계에는 `marker`를 쓰는 장이 없다. 지금의 거르기는 `marker`와 그 참조(`marker-start`·`marker-mid`·`marker-end`)를 받아 화살촉이 남고, `pattern`은 여전히 받지 않아 해칭은 빠진다. 측정 수치는 받기 전 거르기로 잰 값 그대로다.
 
 ## 출력 모양
 

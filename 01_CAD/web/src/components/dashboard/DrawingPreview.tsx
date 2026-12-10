@@ -2,14 +2,16 @@
 
 import { useState, type CSSProperties } from "react";
 import { Row } from "@/components/ui";
-import { drawingImageUrl, drawingOriginalUrl } from "@/lib/api";
+import { drawingImageUrl, drawingOriginalUrl, drawingSvgUrl } from "@/lib/api";
 import type { DrawingRecord } from "@/lib/types";
 
 /** 고른 기록의 미리보기 패널. 다른 줄을 고르면 key가 바뀌어 각도가 0으로 돌아간다. */
 export default function DrawingPreview({ rec }: { rec: DrawingRecord }) {
   const [rot, setRot] = useState(0);
   const [failed, setFailed] = useState(false);
-  const src = drawingImageUrl(rec.drawing_id);
+  const [fell, setFell] = useState(false); // 복원본을 못 받아 한 번 물러났다
+  const restored = !!rec.has_svg && !fell;
+  const src = restored ? drawingSvgUrl(rec.drawing_id) : drawingImageUrl(rec.drawing_id);
   const none = (v: string) => v || "없음";
 
   return (
@@ -21,11 +23,12 @@ export default function DrawingPreview({ rec }: { rec: DrawingRecord }) {
           <img
             src={src}
             alt={`${rec.file_name} 도면`}
-            onError={() => setFailed(true)}
+            onError={() => (restored ? setFell(true) : setFailed(true))}
             // 세로로 서면 3:2 상자에 맞게 줄인다
             style={{ "--rot": `${rot}deg`, "--fit": rot % 180 ? 2 / 3 : 1 } as CSSProperties}
           />
         )}
+        {restored && <span className="tag scan-mark">복원본</span>}
       </div>
       <div className="btn-row pv-tools">
         <button className="btn sm" type="button" disabled={failed} onClick={() => setRot((r) => r + 90)}>
@@ -37,6 +40,7 @@ export default function DrawingPreview({ rec }: { rec: DrawingRecord }) {
           </a>
         )}
       </div>
+      {restored && <p className="hint pv-tools">모델이 다시 그린 그림입니다.</p>}
       <dl className="rows">
         <Row label="파일">{none(rec.file_name)}</Row>
         <Row label="도면 ID" mono>{rec.drawing_id}</Row>
