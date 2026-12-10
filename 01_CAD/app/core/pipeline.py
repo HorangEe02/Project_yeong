@@ -13,12 +13,15 @@ import os
 import json
 import uuid
 import shutil
+import asyncio
+from concurrent.futures.process import BrokenProcessPool
+from functools import partial
 from pathlib import Path
 from dataclasses import dataclass, field
 
 from loguru import logger
 
-from core.ocr import DrawingOCR, OCRResult
+from core.ocr import DrawingOCR, OCRResult, OCRWorker
 from core.embeddings import ImageEmbedder, TextEmbedder
 from core.vector_store import VectorStore, SearchResult
 from core.llm import DrawingLLM, AnalysisContext
@@ -109,6 +112,8 @@ class DrawingPipeline:
 
         # 컴포넌트 초기화 (지연 로딩)
         self._ocr = DrawingOCR(lang=ocr_lang, fast_mode=ocr_fast_mode)
+        self._ocr_worker = OCRWorker(lang=ocr_lang, fast_mode=ocr_fast_mode)  # 비동기 등록이 쓴다. 처음 부를 때 프로세스가 뜬다
+        self._pending_ids: set[str] = set()  # 등록 중인 도면 ID. 겹쳐 도는 등록이 같은 ID를 고르지 않게
         self._image_embedder = ImageEmbedder(
             model_name=clip_model,
             pretrained=clip_pretrained,
@@ -484,6 +489,56 @@ class DrawingPipeline:
         Returns:
             DrawingRecord: 등록된 도면 레코드
         """
+        steps = self._register_steps(
+            image_path, category, use_llm, copy_to_store, dxf_path, extra_metadata, strict, self._ocr
+        )
+        try:
+            job = next(steps)
+            while True:
+                try:
+                    result, error = job(), None
+                except Exception as e:
+                    result, error = None, e
+                # except 블록 밖에서 넣는다. 안에서 넣으면 본문이 뒤에 낸 예외에 이 예외가 __context__로 붙는다
+                job = steps.send(result) if error is None else steps.throw(error)
+        except StopIteration as done:
+            return done.value
+        finally:
+            steps.close()
+
+    async def register_drawing_async(
+        self,
+        image_path: str | Path,
+        category: str = "",
+        use_llm: bool = True,
+        copy_to_store: bool = True,
+        dxf_path: str | Path = "",
+        extra_metadata: dict | None = None,
+        strict: bool = False,
+    ) -> DrawingRecord:
+        """register_drawing과 같은 등록. 글자 인식(워커 프로세스)과 LLM 설명만 이벤트 루프 밖에서 기다리고, 모델·색인·기록을 만지는 나머지는 이벤트 루프 스레드에서 한다."""
+        steps = self._register_steps(
+            image_path, category, use_llm, copy_to_store, dxf_path, extra_metadata, strict, self._ocr_worker
+        )
+        try:
+            job = next(steps)
+            while True:
+                try:
+                    result, error = await asyncio.to_thread(job), None
+                except BrokenProcessPool:
+                    raise  # 워커가 죽었는데 "OCR 실패 (계속 진행)"으로 넘어가 글 없는 도면을 등록하면 안 된다
+                except Exception as e:
+                    result, error = None, e
+                job = steps.send(result) if error is None else steps.throw(error)  # except 블록 밖에서 넣는다(위와 같은 까닭)
+        except StopIteration as done:
+            return done.value
+        finally:
+            steps.close()
+
+    def _register_steps(
+        self, image_path, category, use_llm, copy_to_store, dxf_path, extra_metadata, strict, ocr
+    ):
+        """등록 본문을 돌리는 제너레이터. 이벤트 루프 밖에서 돌려도 되는 일(글자 인식, LLM 설명)을 인자 없는 호출로 내놓고 그 결과를 받는다. 내놓은 일을 기다리는 동안 색인과 기록에는 이 도면이 없다."""
         extra_metadata = extra_metadata or {}
         clash = sorted(
             set(extra_metadata) & {"file_path", "file_name", "category", "ocr_text", "part_numbers"}
@@ -493,9 +548,20 @@ class DrawingPipeline:
 
         image_path = Path(image_path)
         drawing_id = str(uuid.uuid4())[:8]
-        while drawing_id in self._records:  # 겹치면 upsert가 앞 레코드를 덮는다
+        while drawing_id in self._records or drawing_id in self._pending_ids:  # 겹치면 upsert가 앞 레코드를 덮는다
             drawing_id = str(uuid.uuid4())[:8]
+        self._pending_ids.add(drawing_id)
+        try:
+            return (yield from self._register_body(
+                image_path, drawing_id, category, use_llm, copy_to_store, dxf_path, extra_metadata, strict, ocr
+            ))
+        finally:
+            self._pending_ids.discard(drawing_id)
 
+    def _register_body(
+        self, image_path, drawing_id, category, use_llm, copy_to_store, dxf_path, extra_metadata, strict, ocr
+    ):
+        """등록 본문. 글자 인식과 LLM 설명은 yield로 내놓는다(_register_steps 참고)."""
         logger.info(f"도면 등록 시작: {image_path.name} (ID: {drawing_id})")
 
         # 1. 파일 복사
@@ -526,7 +592,7 @@ class DrawingPipeline:
 
         # 2. OCR 텍스트 추출
         try:
-            ocr_result: OCRResult = self._ocr.extract(stored_path)
+            ocr_result: OCRResult = yield partial(ocr.extract, stored_path)
         except Exception as e:
             if strict:
                 raise
@@ -546,8 +612,8 @@ class DrawingPipeline:
                     for region in det_result.regions:
                         try:
                             cropped = self._detector.crop_region(stored_path, region)
-                            region_ocr = self._ocr.extract_region(
-                                cropped, region.class_name
+                            region_ocr = yield partial(
+                                ocr.extract_region, cropped, region.class_name
                             )
                             region_ocr.bbox = region.bbox
                             region_ocr_results.append(region_ocr)
@@ -667,16 +733,8 @@ class DrawingPipeline:
             **extra_metadata,
         }
 
-        # 6. 벡터 DB 저장
-        self._vector_store.add_drawing(
-            drawing_id=drawing_id,
-            image_embedding=image_embedding,
-            text_embedding=text_embedding,
-            gnn_embedding=gnn_embedding,
-            metadata=metadata,
-        )
-
-        # 7. LLM 메타데이터 (선택, Phase 4: 컨텍스트 주입)
+        # 6. LLM 메타데이터 (선택, Phase 4: 컨텍스트 주입)
+        # 색인 쓰기보다 먼저 한다. 기다리는 동안 다른 요청이 돌고 요청이 취소될 수 있어, 그때 색인과 기록에 아무것도 없어야 한다
         description = ""
         if use_llm:
             try:
@@ -684,11 +742,20 @@ class DrawingPipeline:
                     ocr_result, category, yolo_confidence, yolo_top_k,
                     detected_regions, title_block_data, parts_table_data,
                 )
-                description = self._llm.describe_drawing(
-                    stored_path, context=analysis_context
+                description = yield partial(
+                    self._llm.describe_drawing, stored_path, context=analysis_context
                 )
             except Exception as e:
                 logger.warning(f"LLM 설명 생성 실패 (계속 진행): {e}")
+
+        # 7. 벡터 DB 저장
+        self._vector_store.add_drawing(
+            drawing_id=drawing_id,
+            image_embedding=image_embedding,
+            text_embedding=text_embedding,
+            gnn_embedding=gnn_embedding,
+            metadata=metadata,
+        )
 
         # 레코드 저장
         import datetime as _dt

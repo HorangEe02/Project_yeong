@@ -13,6 +13,7 @@ import os
 import re
 import threading
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from dataclasses import dataclass, field
 
@@ -62,6 +63,12 @@ def _ocr_worker_extract(image_path: str) -> "OCRResult":
     return _worker_ocr.extract(image_path)
 
 
+def _ocr_worker_extract_region(image: Image.Image, region_class: str) -> "RegionOCRResult":
+    """워커 프로세스에서 영역 OCR 실행."""
+    assert _worker_ocr is not None, "워커 미초기화"
+    return _worker_ocr.extract_region(image, region_class)
+
+
 def _ocr_worker_init_bound(lang: str, use_gpu: bool, fast_mode: bool) -> None:
     """오래 사는 워커의 초기화. 부모 프로세스가 사라지면 워커도 끝난다(부모가 강제로 죽으면 풀이 워커를 거두지 못한다)."""
     _ocr_worker_init(lang, use_gpu, fast_mode)
@@ -78,6 +85,34 @@ def start_ocr_worker(lang: str = "korean", use_gpu: bool = False, fast_mode: boo
 def extract_in_worker(worker: ProcessPoolExecutor, image_path: str | Path) -> OCRResult:
     """워커 프로세스에서 extract를 돌리고 끝날 때까지 기다린다. 이벤트 루프 스레드에서 부르지 않는다."""
     return worker.submit(_ocr_worker_extract, str(image_path)).result()
+
+
+class OCRWorker:
+    """DrawingOCR의 extract·extract_region을 워커 프로세스 하나에서 돌린다. 부른 스레드는 끝날 때까지 기다린다(이벤트 루프 스레드에서 부르지 않는다)."""
+
+    def __init__(self, lang: str = "korean", use_gpu: bool = False, fast_mode: bool = False):
+        self._args = (lang, use_gpu, fast_mode)
+        self._pool: ProcessPoolExecutor | None = None
+        self._lock = threading.Lock()  # 두 스레드가 처음 부를 때 워커를 둘 만들지 않게
+
+    def _run(self, fn, *args):
+        with self._lock:
+            if self._pool is None:
+                self._pool = start_ocr_worker(*self._args)
+            pool = self._pool
+        try:
+            return pool.submit(fn, *args).result()
+        except BrokenProcessPool:
+            with self._lock:
+                if self._pool is pool:  # 그 사이 다른 스레드가 새로 만든 풀은 버리지 않는다
+                    self._pool = None
+            raise
+
+    def extract(self, image_path: str | Path) -> OCRResult:
+        return self._run(_ocr_worker_extract, str(image_path))
+
+    def extract_region(self, image: Image.Image, region_class: str = "") -> RegionOCRResult:
+        return self._run(_ocr_worker_extract_region, image, region_class)
 
 
 class DrawingOCR:
