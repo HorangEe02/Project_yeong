@@ -103,6 +103,7 @@ export interface StatsResponse {
   yolo_cls_enabled: boolean;
   yolo_det_enabled: boolean;
   gnn_enabled: boolean;
+  vectorizer_available?: boolean;  // 옛 서버에는 없는 값
 }
 
 /** Helper: determine if Ollama is connected from stats */

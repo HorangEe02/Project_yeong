@@ -46,7 +46,7 @@ API는 `/api/v1/scans`다(올리기, 조회, 모서리 고치기, 등록, 버리
 
 모델을 돌리는 워커([`vectorizer/`](vectorizer/README.md))와 측정 코드(`training/evalkit/scan_runs.py`)는 저장소에 있다.
 
-**복원본.** 워커를 설정하면 사진 도면 확인 창에 `복원본 만들기`가 나온다. 누르면 서버가 정리본을 워커에 넘겨 다시 그린 SVG(복원본)를 받고, 거르기(`app/core/svg_sanitize.py`)를 거쳐 정리본 자리로 자른 뒤, 정리본과 견준 값(한쪽에만 있는 숫자 토큰, 선 겹침의 재현율과 정밀도)을 함께 보인다(`app/core/scan_vectorize.py`). 사람이 대표 그림으로 `복원본`을 고를 때만 미리보기와 검색 뷰어에 복원본이 나온다. 그때도 분류, 글자 인식, 검색 색인, 기록은 정리본으로 만들고, 복원본의 글자와 숫자는 어디에도 들어가지 않는다. 대표 그림의 기본값은 여전히 원본이고, 복원본이 다 돼도 서버나 화면이 스스로 바꾸지 않는다.
+**복원본.** 워커를 설정하면 사진 도면 확인 창에 `복원본 만들기`가 나온다. 누르면 서버가 정리본을 워커에 넘겨 다시 그린 SVG(복원본)를 받고, 거르기(`app/core/svg_sanitize.py`)를 거쳐 정리본 자리로 자른 뒤, 정리본과 견준 값(한쪽에만 있는 숫자 토큰, 선 겹침의 재현율과 정밀도)을 함께 보인다(`app/core/scan_vectorize.py`). 사람이 대표 그림으로 `복원본`을 고를 때만 미리보기와 검색 뷰어에 복원본이 나온다. 그때도 분류, 글자 인식, 검색 색인, 기록은 정리본으로 만들고, 복원본의 글자와 숫자는 어디에도 들어가지 않는다. 대표 그림의 기본값은 여전히 원본이고, 복원본이 다 돼도 서버나 화면이 스스로 바꾸지 않는다. 등록 화면의 올리기 상자에는 이 길을 알리는 안내 글이 한 줄 있고, 복원 도구를 설정한 서버에서만 복원본을 말한다(`/api/v1/stats`의 `vectorizer_available`).
 
 켜는 법: API를 띄울 때 환경 변수 `VECTORIZER_CMD`에 워커 명령 목록을 JSON 배열 글로 준다. 워커 환경은 [`vectorizer/README.md`](vectorizer/README.md)의 "다시 돌리는 명령"대로 WSL Ubuntu-24.04에 만든다. 끄려면 변수를 주지 않거나, 빈 글(`VECTORIZER_CMD=""`)이나 `[]`를 준다. 그러면 화면에 관련 버튼이 나오지 않는다. JSON 배열 글이 아닌 값을 주면 설정을 읽지 못해 서버가 뜨지 않는다.
 
@@ -103,7 +103,7 @@ $env:VECTORIZER_CMD = '["wsl.exe", "-d", "Ubuntu-24.04", "--exec", "<WSL 홈>/ca
 
 앱은 YOLO 라이브러리(AGPL)를 쓰지 않는다. 설정 키와 필드 이름에 `yolo`가 남은 것은 아래 "알려진 한계"에 목록이 있다.
 
-앱 시험은 1,036개, `training` 시험은 964개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`. 2026-12-10에 돌려 모두 통과한 수다).
+앱 시험은 1,038개, `training` 시험은 964개다(각각 `01_CAD/app`, `01_CAD/training`에서 `../.venv/Scripts/python -m pytest`. 2026-12-10에 돌려 모두 통과한 수다).
 
 ## 모델 두기
 
@@ -224,7 +224,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | **사진 도면** | 사진을 펴고 조명을 고른 정리본을 만들어 확인 창을 거쳐 등록(PNG·JPG). 대표 그림의 기본값은 원본. 워커를 설정하면 Unlimited-SVG가 다시 그린 복원본을 사람이 골라 대표 그림으로 쓸 수 있음(색인은 정리본, 측정 문턱은 못 넘음) |
 | **Frontend** | React (Next.js 16 + Tailwind v4, 980px 아래 폰 배치) + Streamlit (Legacy) |
 | **배포** | Docker Compose (app + ollama, ChromaDB 임베디드). 환경 변수가 옛 값을 덮는 문제는 "알려진 한계" 참조 |
-| **테스트** | 앱 1,036개, `training` 964개 |
+| **테스트** | 앱 1,038개, `training` 964개 |
 
 ## Architecture
 
@@ -297,7 +297,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 │   ├── config/settings.py      # 전역 설정 (Gemma4/Qwen3.5 자동선택)
 │   ├── core/                   # 핵심 엔진 (20+ 모듈)
 │   ├── scripts/                # 유틸리티 스크립트
-│   ├── tests/                  # 앱 테스트 1,036개
+│   ├── tests/                  # 앱 테스트 1,038개
 │   ├── docs/                   # 가이드 문서
 │   ├── CHANGELOG.md            # v4.0 → v6.0 전체 변경 이력
 │   └── README.md               # 상세 README
@@ -330,7 +330,7 @@ v5.6의 모델 성능 수치(분류 정확도, GNN 재현율, 탐지 mAP 등)는
 | Frontend (New) | Next.js 16 + React 19 + Tailwind v4 + Three.js |
 | Frontend (Legacy) | Streamlit (Engineering Terminal theme) |
 | Deploy | Docker Compose (3 services) |
-| Testing | pytest (앱 1,036개, training 964개) |
+| Testing | pytest (앱 1,038개, training 964개) |
 
 ## Quick Start
 

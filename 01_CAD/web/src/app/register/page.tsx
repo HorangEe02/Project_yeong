@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Camera, Upload } from "lucide-react";
 import { apiFetch, apiUpload } from "@/lib/api";
 import { needsPhotoName, uniquePhotoName } from "@/lib/photo-name";
-import { hasCameraApi, isPhotoFile } from "@/lib/scan";
+import { hasCameraApi, isPhotoFile, photoHint } from "@/lib/scan";
 import { STORE_KEY, converting, parseStored, restore, type StoredScan } from "@/lib/scan-restore";
 import { detailOf } from "@/lib/scan-vector";
 import type { DrawingRecord, ScanInfo, StatsResponse } from "@/lib/types";
@@ -300,6 +300,7 @@ export default function RegisterPage() {
                   사진 찍기
                 </button>
               </div>
+              <p className="hint">{photoHint(stats?.vectorizer_available)}</p>
               <input
                 ref={photoInput}
                 type="file"
