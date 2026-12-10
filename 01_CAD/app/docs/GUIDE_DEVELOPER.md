@@ -409,7 +409,10 @@ drawing-llm/
 | `IMAGE_WEIGHT` | `0.15` | 하이브리드 검색 이미지 가중치 (CLIP Fine-tuning 후 활성화) |
 | `TEXT_WEIGHT` | `0.85` | 하이브리드 검색 텍스트 가중치 |
 | `UPLOAD_DIR` | `./data/sample_drawings` | 도면 업로드 디렉토리 |
-| `SCAN_DIR` | `./data/scans` | 사진 스캔 저장 디렉토리 (스캔마다 폴더 하나와 `meta.json`) |
+| `SCAN_DIR` | `./data/scans` | 사진 스캔 저장 디렉토리 (스캔마다 폴더 하나와 `meta.json`, 복원본에 딸린 것은 그 안의 `vector/`) |
+| `VECTORIZER_CMD` | (빈 목록) | 복원본 워커를 부르는 명령 목록(JSON 배열 글). 변수를 주지 않거나, 빈 글(`VECTORIZER_CMD=""`)이나 `[]`를 주면 복원본 기능이 꺼지고 화면에 관련 버튼이 나오지 않는다. JSON 배열 글이 아닌 값을 주면 설정을 읽지 못해 서버가 뜨지 않는다. 꼴은 `01_CAD/vectorizer/README.md`의 "호출 모듈에 넘기는 명령 목록" |
+| `VECTORIZER_TIMEOUT_S` | `600` | 워커 한 번의 한도(초) |
+| `VECTORIZER_MIN_FREE_MIB` | `9500` | 워커를 돌리기 전에 보는 GPU 여유 하한(MiB). 그보다 적으면 돌리지 않고 실패로 끝내며(화면 글 "GPU 메모리가 부족합니다.") 서버 기록에 여유와 하한을 경고로 남긴다. 돌리기 전에 `OLLAMA_BASE_URL`의 Ollama에 올라간 모델을 내린다. API 자신이 등록 때 올린 모델의 메모리(2026-12-10에 약 6.3 GB)도 여유에서 빠지고 내려놓지 않는다. 그날 잰 여유는 9,721 MiB(하한 9,500)였다. 이 실패가 나면 GPU를 쓰는 다른 프로그램을 닫거나 API를 다시 띄운다 |
 | `MAX_FILE_SIZE_MB` | `50` | 최대 파일 크기 (MB) |
 | `SUPPORTED_FORMATS` | `png,jpg,jpeg,pdf,tiff,tif` | 지원 파일 형식 |
 | `DRAWING_PATH_REMAP_FROM` | (빈 문자열) | 도면 경로 치환 원본 접두사 (Docker 경로 매핑용) |
@@ -505,13 +508,17 @@ pytest tests/ --cov=core --cov=config --cov-report=term-missing
 | **도면** | POST | `/api/v1/drawings/register` | 도면 등록 (PNG/DXF) |
 | | GET | `/api/v1/drawings` | 도면 목록 (페이지네이션) |
 | | GET | `/api/v1/drawings/{id}` | 도면 조회 |
-| | DELETE | `/api/v1/drawings/{id}` | 도면 삭제 (정리본으로 등록한 도면이면 스캔 폴더도 지움) |
-| | GET | `/api/v1/drawings/{id}/original` | 정리본으로 등록한 도면의 원본 사진(JPEG). 없으면 404 |
+| | DELETE | `/api/v1/drawings/{id}` | 도면 삭제 (정리본이나 복원본으로 등록한 도면이면 스캔 폴더도 지움) |
+| | GET | `/api/v1/drawings/{id}/original` | 정리본이나 복원본으로 등록한 도면의 원본 사진(JPEG). 없으면 404 |
+| | GET | `/api/v1/drawings/{id}/svg` | 복원본으로 등록한 도면의 거른 SVG(`image/svg+xml`, `Content-Security-Policy: default-src 'none'`). 없으면 404. 이 도면의 썸네일은 복원본 그림(`vector.png`)으로 만든다 |
 | **사진 스캔** | POST | `/api/v1/scans` | 사진(PNG/JPG)을 올려 원본과 정리본 만들기. 못 읽으면 400, 크기 상한(`MAX_FILE_SIZE_MB`, 기본 50MB)을 넘으면 413 |
-| | GET | `/api/v1/scans/{id}` | 스캔 조회. 없으면 404 |
-| | GET | `/api/v1/scans/{id}/file/{kind}` | 그림 받기. `kind`는 `original`(JPEG) 또는 `clean`(PNG), 그 밖은 404 |
-| | PUT | `/api/v1/scans/{id}/corners` | 모서리 네 점을 고쳐 정리본 다시 만들기. 상태가 안 맞으면 409, 점이 틀리면 422 |
-| | POST | `/api/v1/scans/{id}/register` | 스캔을 도면으로 등록 (`display=original` 또는 `clean`, 기본 `original`; `category` 기본 `""`이면 자동 분류; `use_llm` 기본 `false`). 이미 등록했거나 등록 중이면 409 |
+| | GET | `/api/v1/scans/{id}` | 스캔 조회. 없으면 404. 응답에 복원본 묶음 `vector`(상태 `none`·`queued`·`running`·`ready`·`failed`, 걸린 시간, 선 겹침, 한쪽에만 있는 숫자 토큰)와 `vectorizer_available` |
+| | GET | `/api/v1/scans?ids=a,b,…` | 요청한 스캔들을 요청한 순서대로 조회(1~50개, 그 밖은 400). 없거나 깨진 ID는 빠진다. 스캔을 나열하는 경로가 아니다 |
+| | GET | `/api/v1/scans/{id}/file/{kind}` | 그림 받기. `kind`는 `original`(JPEG), `clean`(PNG), 복원본이 `ready`일 때만 `vector.svg`·`vector.png`·`diff.png`. 그 밖은 404 |
+| | POST | `/api/v1/scans/{id}/vectorize` | 복원본 만들기를 대기열에 넣기(202). 서버가 한 장씩 차례로 돌린다. 기능이 꺼졌거나(`VECTORIZER_CMD`가 `[]`), 기다리거나 만드는 중이거나, 등록한 스캔이면 409 |
+| | DELETE | `/api/v1/scans/{id}/vector` | 기다리는 복원본 작업을 빼거나 만든 복원본을 버리기. 만드는 중이거나 등록한 스캔이면 409 |
+| | PUT | `/api/v1/scans/{id}/corners` | 모서리 네 점을 고쳐 정리본 다시 만들기(복원본이 있었으면 지워진다). 상태가 안 맞거나 복원본을 기다리거나 만드는 중이면 409, 점이 틀리면 422 |
+| | POST | `/api/v1/scans/{id}/register` | 스캔을 도면으로 등록 (`display=original`·`clean`·`vector`, 기본 `original`; `vector`여도 색인에 넣는 그림은 정리본; `category` 기본 `""`이면 자동 분류; `use_llm` 기본 `false`). 이미 등록했거나 등록 중이거나 복원본을 기다리거나 만드는 중이면 409, `vector`인데 복원본이 준비되지 않았으면 409 |
 | | DELETE | `/api/v1/scans/{id}` | 등록하지 않은 스캔 버리기. 등록했거나 등록 중이면 409 |
 | **검색** | POST | `/api/v1/drawings/search/text` | 텍스트 검색 |
 | | POST | `/api/v1/drawings/search/image` | 이미지 유사 검색 |
@@ -814,10 +821,10 @@ docker compose up -d --build
 
 # requirements.txt에 pydantic-settings가 포함되어 있는지 확인:
 grep pydantic-settings requirements.txt
-# 출력: pydantic-settings>=2.0.0
+# 출력: pydantic-settings>=2.7.0,<3.0.0
 
 # 없으면 추가 후 Docker 이미지 재빌드:
-echo "pydantic-settings>=2.0.0" >> requirements.txt
+echo "pydantic-settings>=2.7.0,<3.0.0" >> requirements.txt
 docker compose up -d --build
 ```
 

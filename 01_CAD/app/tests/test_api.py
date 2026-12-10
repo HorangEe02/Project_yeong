@@ -12,6 +12,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from config.settings import settings
+from core import scan_store
+from tests.test_scans_api import photo_bytes
+
 
 # ── Pipeline mock을 주입하여 앱을 import ──
 
@@ -265,9 +269,11 @@ def test_health_reports_version_6(client):
 
 
 @pytest.fixture
-def fresh_singleton():
+def fresh_singleton(tmp_path, monkeypatch):
     from core.dependencies import reset_pipeline
 
+    # lifespan이 스캔 폴더의 meta를 고쳐 쓰므로(fail_unfinished) 개발자의 실제 폴더를 건드리지 않게 한다
+    monkeypatch.setattr(settings, "scan_dir", tmp_path / "scans")
     reset_pipeline()
     yield
     reset_pipeline()
@@ -308,3 +314,38 @@ def test_startup_survives_sweep_failure(fresh_singleton, mock_pipeline):
     with patch("core.dependencies.make_pipeline", return_value=mock_pipeline), patch("core.scan_store.sweep", side_effect=OSError("x")):
         with TestClient(app) as client:
             assert client.get("/health").status_code == 200
+
+
+def test_startup_marks_unfinished_vector_jobs_failed(fresh_singleton, mock_pipeline, tmp_path, monkeypatch):
+    from app.api.main import app
+    from app.api.schemas import ScanVectorResponse
+
+    root = tmp_path / "scans"
+    monkeypatch.setattr(settings, "scan_dir", root)
+    src = tmp_path / "p.jpg"
+    src.write_bytes(photo_bytes())                               # test_scans_api의 것을 가져다 쓴다
+    sid = scan_store.create_scan(root, src, "p.jpg")["scan_id"]
+    scan_store.set_vector(root, sid, {"state": "running"})
+    with patch("core.dependencies.make_pipeline", return_value=mock_pipeline):
+        with TestClient(app) as client:
+            assert client.get(f"/api/v1/scans/{sid}").json()["vector"] == {
+                **ScanVectorResponse().model_dump(), "state": "failed", "error": scan_store.RESTART_ERROR}
+
+
+def test_startup_survives_consumer_failure(fresh_singleton, mock_pipeline):
+    from app.api.main import app
+
+    with patch("core.dependencies.make_pipeline", return_value=mock_pipeline), patch("core.scan_vectorize.consume", new=MagicMock(side_effect=RuntimeError("x"))):  # 띄우기 실패
+        with TestClient(app) as client:
+            assert client.get("/health").status_code == 200
+
+
+def test_shutdown_stops_the_consumer(fresh_singleton, mock_pipeline):
+    from app.api.main import app
+    from core import scan_vectorize
+
+    with patch("core.dependencies.make_pipeline", return_value=mock_pipeline):
+        with TestClient(app) as client:
+            assert client.get("/health").status_code == 200
+            assert scan_vectorize._wake is not None   # 작업이 떠서 기다리는 중이다
+    assert scan_vectorize._wake is None               # 내려갈 때 취소되어 끝났다

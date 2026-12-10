@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
-import { drawingImageUrl } from "@/lib/api";
+import { drawingImageUrl, drawingOriginalUrl, drawingSvgUrl } from "@/lib/api";
 import { useGestures } from "@/lib/use-gestures";
 import { Empty } from "@/components/ui";
 
@@ -12,10 +12,12 @@ const MAX = 5;
 const STEP = 1.25;
 
 /** 고른 도면 하나를 보여 주는 가운데 캔버스. 끌어서 옮기고 휠과 도구 막대로 확대·축소한다. 도면이 바뀌면 key로 새로 만든다. */
-export default function DrawingCanvas({ id, name, sub }: { id: string; name: string; sub?: string }) {
+export default function DrawingCanvas({ id, name, sub, restored = false }: { id: string; name: string; sub?: string; restored?: boolean }) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [failed, setFailed] = useState(false);
+  const [fell, setFell] = useState(false); // 복원본을 못 받아 한 번 물러났다
+  const vec = restored && !fell;
 
   const zoomBy = (f: number) => setZoom((z) => Math.min(MAX, Math.max(MIN, z * f)));
   const fit = () => {
@@ -35,6 +37,17 @@ export default function DrawingCanvas({ id, name, sub }: { id: string; name: str
         <Empty title="도면 그림을 불러오지 못했습니다" />
       ) : (
         <>
+          {vec && (
+            <div className="cv-mark">
+              <span className="btn-row">
+                <span className="tag scan-mark">복원본</span>
+                <a className="btn sm" href={drawingOriginalUrl(id)} target="_blank" rel="noreferrer">
+                  원본 사진 보기
+                </a>
+              </span>
+              <p className="hint">모델이 다시 그린 그림입니다.</p>
+            </div>
+          )}
           <div className="cv-view">
             <output className="readout" aria-label="배율">
               {Math.round(zoom * 100)}%
@@ -50,7 +63,12 @@ export default function DrawingCanvas({ id, name, sub }: { id: string; name: str
             onPointerCancel={g.onPointerCancel}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- 백엔드가 내주는 그림이라 next/image의 최적화 대상이 아니다 */}
-            <img src={drawingImageUrl(id)} alt={`${name} 도면`} draggable={false} onError={() => setFailed(true)} />
+            <img
+              src={vec ? drawingSvgUrl(id) : drawingImageUrl(id)}
+              alt={`${name} 도면`}
+              draggable={false}
+              onError={() => (vec ? setFell(true) : setFailed(true))}
+            />
             <i className="hd tl" />
             <i className="hd tr" />
             <i className="hd bl" />

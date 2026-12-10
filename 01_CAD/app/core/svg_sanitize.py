@@ -10,6 +10,10 @@ MAX_BYTES = 5 * 1024 * 1024
 MAX_ELEMENTS = 50_000
 MAX_DEPTH = 100  # 깊게 겹친 글이 복사·재귀에서 프로세스를 죽이지 못하게 한다
 ALLOWED_TAGS = {"svg", "g", "path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text", "tspan"}
+MARKER_ATTRS = {"id", "markerWidth", "markerHeight", "refX", "refY", "orient", "markerUnits", "preserveAspectRatio"}
+MARKER_REFS = {"marker-start", "marker-mid", "marker-end"}
+_MARKER_ID = r"[A-Za-z][A-Za-z0-9_.-]*"
+_MARKER_REF = re.compile(rf"url\(#({_MARKER_ID})\)")
 ALLOWED_ATTRS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height", "dx", "dy", "d", "points",
                  "transform", "viewBox", "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap",
                  "stroke-linejoin", "stroke-miterlimit", "opacity", "fill-opacity", "stroke-opacity", "fill-rule",
@@ -201,30 +205,63 @@ def _add_text(el, text: str) -> None:
         el.text = (el.text or "") + text
 
 
-def _clean(el):
-    """허용 목록의 요소만 새로 만들어 돌려준다. 목록 밖이면 None(자식도 함께 버린다)."""
+def _clean(el, in_marker: bool = False):
+    """허용 목록의 요소만 새로 만들어 돌려준다. 목록 밖이면 None(자식도 함께 버린다).
+    marker-* 값은 모양만 보고 두고, marker의 중복 id와 정의가 있는지는 _resolve_markers가 마지막에 가린다."""
     name = _name(el)
-    if name not in ALLOWED_TAGS:
+    is_marker = name == "marker"
+    if name not in ALLOWED_TAGS and name not in ("marker", "defs"):
         return None
+    if in_marker and name in ("svg", "marker", "defs"):
+        return None
+    if is_marker and not re.fullmatch(_MARKER_ID, el.get("id", "")):
+        return None
+    if is_marker:
+        allowed = ALLOWED_ATTRS | MARKER_ATTRS
+    elif name == "defs":
+        allowed = set()
+    else:
+        allowed = ALLOWED_ATTRS
+    refs = set() if in_marker or is_marker or name == "defs" else MARKER_REFS
     attrs = dict(el.attrib)
     for decl in attrs.pop("style", "").split(";"):
         key, sep, value = decl.partition(":")
-        if sep and key.strip() in ALLOWED_ATTRS:
-            attrs[key.strip()] = value.strip()  # CSS처럼 style이 속성을 이기고, 뒤의 선언이 앞을 이긴다
+        key = key.strip()
+        if sep and key != "id" and key in allowed | refs:  # id는 style로 바꿀 수 없다
+            attrs[key] = value.strip()  # CSS처럼 style이 속성을 이기고, 뒤의 선언이 앞을 이긴다
     out = ET.Element(name, {k: v if _safe_value(v) else "none" for k, v in attrs.items()
-                            if k in ALLOWED_ATTRS and (k in PAINT_ATTRS or _safe_value(v))})
+                            if k in allowed and (k in PAINT_ATTRS or _safe_value(v))})
+    out.attrib.update({k: v.strip() for k, v in attrs.items() if k in refs and _MARKER_REF.fullmatch(v.strip())})
     in_text = name in TEXT_TAGS
     if in_text:
         out.text = el.text
     for child in el:
-        cleaned = _clean(child)
+        cleaned = _clean(child, in_marker or is_marker)
+        if cleaned is not None and name == "defs" and _name(child) != "marker":
+            cleaned = None
         if cleaned is not None:
             out.append(cleaned)
             if in_text:
                 cleaned.tail = child.tail
         elif in_text and child.tail:
             _add_text(out, child.tail)
-    return out
+    return None if name == "defs" and not len(out) else out
+
+
+def _resolve_markers(el, seen: set) -> None:
+    """결과 나무에서 문서 순서로 marker id를 등록한다. 같은 id가 또 나오면 뒤의 것을 버리고, 비게 된 defs도 버린다.
+    이미 버려진 가지는 나무에 없으므로 남은 marker만 등록된다."""
+    for child in list(el):
+        if child.tag == "marker":
+            if child.get("id") in seen:
+                el.remove(child)
+                if el.tag in TEXT_TAGS and child.tail:
+                    _add_text(el, child.tail)
+                continue
+            seen.add(child.get("id"))
+        _resolve_markers(child, seen)
+        if child.tag == "defs" and not len(child):
+            el.remove(child)
 
 
 def sanitize_svg(text: str) -> str:
@@ -249,6 +286,12 @@ def sanitize_svg(text: str) -> str:
         raise SvgRejected("nested too deeply")
     _inline_uses(root, n_read, n_bytes)
     out = _clean(root)
+    seen: set = set()
+    _resolve_markers(out, seen)
+    for el in out.iter():  # 정의가 쓰는 곳보다 뒤에 있어도 되므로 참조는 등록이 다 끝난 뒤에 가린다
+        for attr in MARKER_REFS & set(el.keys()):
+            if _MARKER_REF.fullmatch(el.get(attr)).group(1) not in seen:
+                del el.attrib[attr]
     out.set("xmlns", SVG_NS)
     text = ET.tostring(out, encoding="unicode")
     if len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:  # 위의 어림은 읽은 글자 수라 이스케이프로 늘어난 몫을 모른다

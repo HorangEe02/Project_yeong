@@ -26,6 +26,7 @@ from app.api.utils import (
     ALLOWED_DXF_EXTENSIONS,
     ALLOWED_EXTENSIONS,
     ALLOWED_IMAGE_EXTENSIONS,
+    SVG_HEADERS,
     safe_error,
     save_upload,
     validate_file_extension,
@@ -296,6 +297,15 @@ async def get_drawing_original(drawing_id: str, pipeline=Depends(get_pipeline)):
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
+@router.get("/drawings/{drawing_id}/svg")
+async def get_drawing_svg(drawing_id: str, pipeline=Depends(get_pipeline)):
+    """복원본으로 등록한 도면의 거른 SVG(vector.svg)를 반환한다."""
+    path = _vector_file(pipeline.get_record(drawing_id), scan_store.VECTOR_SVG_NAME)
+    if path is None:
+        raise HTTPException(status_code=404, detail="복원본을 찾을 수 없습니다.")
+    return FileResponse(path, media_type="image/svg+xml", headers=SVG_HEADERS)
+
+
 @router.get("/drawings/{drawing_id}/thumbnail")
 async def get_drawing_thumbnail(drawing_id: str, pipeline=Depends(get_pipeline)):
     """도면 썸네일을 반환한다 (256px 캐시)."""
@@ -303,10 +313,10 @@ async def get_drawing_thumbnail(drawing_id: str, pipeline=Depends(get_pipeline))
     if record is None:
         raise HTTPException(status_code=404, detail="도면을 찾을 수 없습니다.")
 
-    # 리맵된 경로로 썸네일 생성
-    remapped = _remap_path(record.file_path)
+    # 복원본 도면이면 vector.png로, 아니면 리맵된 경로로 썸네일 생성
+    source = _vector_file(record, scan_store.VECTOR_PNG_NAME) or _remap_path(record.file_path)
     try:
-        thumb_path = pipeline.renderer.render_thumbnail(str(remapped))
+        thumb_path = pipeline.renderer.render_thumbnail(str(source))
         if thumb_path and Path(thumb_path).exists():
             return FileResponse(thumb_path, media_type="image/png")
     except Exception:
@@ -374,6 +384,18 @@ async def register_batch(
 
 
 # ── 내부 헬퍼 ──
+
+
+def _vector_file(record, name: str) -> Path | None:
+    """복원본으로 등록한 도면이면 스캔 폴더 vector/ 안의 그 파일. 도면이 아니거나 파일이 없으면 None."""
+    meta = getattr(record, "metadata", None)
+    if not isinstance(meta, dict) or meta.get("display_kind") != "vector" or not isinstance(meta.get("scan_id"), str):
+        return None
+    try:
+        path = scan_store.vector_dir(Path(settings.scan_dir).resolve(), meta["scan_id"]) / name
+    except scan_store.ScanNotFound:
+        return None
+    return path if path.is_file() else None
 
 
 def _remap_path(file_path: str) -> Path:

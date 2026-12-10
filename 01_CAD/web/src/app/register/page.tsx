@@ -6,6 +6,8 @@ import { ArrowRight, Camera, Upload } from "lucide-react";
 import { apiFetch, apiUpload } from "@/lib/api";
 import { needsPhotoName, uniquePhotoName } from "@/lib/photo-name";
 import { hasCameraApi, isPhotoFile } from "@/lib/scan";
+import { STORE_KEY, converting, parseStored, restore, type StoredScan } from "@/lib/scan-restore";
+import { detailOf } from "@/lib/scan-vector";
 import type { DrawingRecord, ScanInfo, StatsResponse } from "@/lib/types";
 import { Row, Seg } from "@/components/ui";
 import CameraDialog from "@/components/register/CameraDialog";
@@ -15,11 +17,30 @@ import ScanReviewDialog from "@/components/register/ScanReviewDialog";
 const ACCEPT = ".png,.jpg,.jpeg,.dxf,.dwg,.stp,.step,.igs,.iges,.stl";
 const EXTS = ACCEPT.split(",");
 
+const POLL_MS = 3000;
+const GONE = "정리본이 서버에서 지워졌습니다.";
+
 // 찍은 시각으로 이름을 붙인다. 겹치면 -2, -3이 붙는다(디자인_양식 13.10절).
 const timeNamed = (f: File, taken: ReadonlySet<string>) =>
   new File([f], uniquePhotoName(new Date(f.lastModified || Date.now()), f, taken), { type: f.type, lastModified: f.lastModified });
 // 폰 사진은 image.jpg로 올 때가 있다. 그런 이름만 바꾼다.
 const photoNamed = (f: File, taken: ReadonlySet<string>) => (needsPhotoName(f.name) ? timeNamed(f, taken) : f);
+
+const readStore = () => {
+  try {
+    return localStorage.getItem(STORE_KEY);
+  } catch {
+    return null;
+  }
+};
+
+const writeStore = (list: StoredScan[]) => {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(list));
+  } catch {
+    // 막힌 저장소에서는 적어 두지 않는다
+  }
+};
 
 export default function RegisterPage() {
   const [items, setItems] = useState<QueueItem[]>([]);
@@ -38,6 +59,9 @@ export default function RegisterPage() {
     queryFn: () => apiFetch<StatsResponse>("/stats"),
   });
 
+  // 되살리기가 끝나기 전에는 적어 두지 않는다(빈 목록이 앞의 것을 지우지 않게). 요청이 실패하면 적어 둔 것을 그대로 잇는다
+  const stored = useRef<{ ready: boolean; carry: StoredScan[] }>({ ready: false, carry: [] });
+
   const patch = (id: string, change: Partial<QueueItem>) =>
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...change } : it)));
 
@@ -48,11 +72,11 @@ export default function RegisterPage() {
     );
     e.target.value = "";
     setItems((prev) => {
-      const taken = new Set(prev.map((it) => it.file.name));
+      const taken = new Set(prev.map((it) => it.name));
       const added = picked.map((f) => {
         const file = photoNamed(f, taken);
         taken.add(file.name);
-        return { id: String(nextId.current++), file, status: "pending" as JobStatus };
+        return { id: String(nextId.current++), name: file.name, size: file.size, file, status: "pending" as JobStatus };
       });
       return [...added, ...prev];
     });
@@ -79,11 +103,11 @@ export default function RegisterPage() {
 
   const addPhoto = (f: File) => {
     const id = String(nextId.current++);
-    const taken = new Set([...items.map((it) => it.file.name), ...fresh.current]);
+    const taken = new Set([...items.map((it) => it.name), ...fresh.current]);
     // 카메라 앱이 넘긴 image.jpg와, 같은 초에 찍혀 이름이 겹친 photo-…에 찍은 시각 이름을 붙인다
     const file = /^photo-/i.test(f.name) && taken.has(f.name) ? timeNamed(f, taken) : photoNamed(f, taken);
     fresh.current.add(file.name);
-    setItems((prev) => [{ id, file, status: "cleaning", photo: true }, ...prev]);
+    setItems((prev) => [{ id, name: file.name, size: file.size, file, status: "cleaning", photo: true }, ...prev]);
     void cleanPhoto(id, file);
   };
 
@@ -106,6 +130,7 @@ export default function RegisterPage() {
           });
           record = await apiFetch<DrawingRecord>(`/scans/${scan.scan_id}/register?${query}`, { method: "POST" });
         } else {
+          if (!item.file) throw new Error("파일이 없습니다.");
           const formData = new FormData();
           formData.append("file", item.file);
           record = await apiUpload<DrawingRecord>("/drawings/register", formData, {
@@ -122,7 +147,7 @@ export default function RegisterPage() {
             status: "failed",
             scan: undefined,
             display: undefined,
-            error: "정리본이 서버에서 지워졌습니다. 다시 시도하면 사진을 다시 정리합니다.",
+            error: item.file ? `${GONE} 다시 시도하면 사진을 다시 정리합니다.` : GONE,
           });
           continue;
         }
@@ -131,6 +156,17 @@ export default function RegisterPage() {
           const now = await apiFetch<ScanInfo>(`/scans/${scan.scan_id}`).catch(() => null);
           if (now?.status === "registered" && now.drawing_id) {
             patch(item.id, { status: "done", drawingId: now.drawing_id });
+            continue;
+          }
+          // 복원본이 준비되지 않았거나 만드는 중이다. 확인 필요로 돌려 다시 고르게 하고, 서버의 글은 확인 창이 보인다
+          if (item.display === "vector") {
+            const next = now ?? scan;
+            patch(item.id, {
+              status: "review",
+              scan: next,
+              display: next.vector.state === "ready" ? "vector" : "original",
+              error: detailOf(error),
+            });
             continue;
           }
         }
@@ -153,8 +189,92 @@ export default function RegisterPage() {
     setReviewId(null);
   };
 
-  const pending = items.filter((it) => it.status === "pending");
+  // 화면이 열릴 때 적어 둔 사진 카드를 서버에서 다시 받아 되살린다. 개발 모드에서는 효과가 두 번 돌아 앞의 것은 버린다
+  useEffect(() => {
+    const list = parseStored(readStore());
+    if (!list.length) {
+      stored.current.ready = true;
+      return;
+    }
+    let live = true;
+    apiFetch<ScanInfo[]>(`/scans?ids=${list.map((s) => s.scan_id).join(",")}`)
+      .then((scans) => {
+        if (!live) return;
+        const keep = restore(list, scans);
+        const byId = new Map(scans.map((s) => [s.scan_id, s]));
+        writeStore(keep);
+        stored.current = { ready: true, carry: [] };
+        setItems((prev) => {
+          const have = new Set(prev.flatMap((it) => (it.scan ? [it.scan.scan_id] : [])));
+          const added = keep
+            .filter((s) => !have.has(s.scan_id))
+            .map((s) => ({
+              id: String(nextId.current++),
+              name: s.name,
+              status: "review" as JobStatus,
+              photo: true,
+              display: "original" as const,
+              scan: byId.get(s.scan_id),
+            }));
+          return [...prev, ...added];
+        });
+      })
+      .catch(() => {
+        if (live) stored.current = { ready: true, carry: list };
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // 등록하지 않은 사진 카드를 적어 둔다
+  useEffect(() => {
+    if (!stored.current.ready) return;
+    const cards = items.flatMap((it) => (it.scan && it.status !== "done" ? [{ scan_id: it.scan.scan_id, name: it.name }] : []));
+    writeStore(parseStored(JSON.stringify([...stored.current.carry, ...cards])));
+  }, [items]);
+
+  // 변환 중인 카드가 있는 동안만 3초마다 그 카드들의 상태를 한 번에 묻는다
+  const waiting = items.flatMap((it) => (it.scan && converting(it.scan.vector) ? [it.scan.scan_id] : [])).join(",");
+  useEffect(() => {
+    if (!waiting) return;
+    const ids = waiting.split(",");
+    let live = true;
+    let inflight = false;
+    const timer = setInterval(() => {
+      if (inflight) return;
+      inflight = true;
+      apiFetch<ScanInfo[]>(`/scans?ids=${waiting}`)
+        .then((scans) => {
+          if (!live) return;
+          const byId = new Map(scans.map((s) => [s.scan_id, s]));
+          setItems((prev) =>
+            prev.flatMap((it) => {
+              const sid = it.scan?.scan_id;
+              // 확인 창이 그 사이에 바꾼 카드(취소 등)는 늦게 온 답으로 되돌리지 않는다
+              if (!sid || !ids.includes(sid) || !converting(it.scan?.vector)) return [it];
+              const scan = byId.get(sid);
+              // 만드는 중이라 거절된 카드는 변환이 끝나면 그 까닭이 더는 맞지 않는다
+              if (scan) return [{ ...it, scan, error: it.status === "review" && !converting(scan.vector) ? undefined : it.error }];
+              if (!it.file) return [];
+              return [{ ...it, status: "failed" as JobStatus, scan: undefined, display: undefined, error: `${GONE} 다시 시도하면 사진을 다시 정리합니다.` }];
+            }),
+          );
+        })
+        .catch(() => {})
+        .finally(() => {
+          inflight = false;
+        });
+    }, POLL_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [waiting]);
+
+  const pending = items.filter((it) => it.status === "pending" && !converting(it.scan?.vector));
   const count = (s: JobStatus) => items.filter((it) => it.status === s).length;
+  const converts = items.filter((it) => converting(it.scan?.vector)).length;
 
   return (
     <div className="view" data-view="register">
@@ -239,9 +359,11 @@ export default function RegisterPage() {
                 type="button"
                 disabled={running || items.length === 0}
                 onClick={() => {
-                  items.forEach(dropScan);
-                  setItems([]);
-                  setReviewId(null);
+                  // 복원본을 기다리거나 만드는 카드는 남긴다(창의 버리기처럼). 서버도 그 스캔은 지우지 않는다
+                  const keep = items.filter((it) => converting(it.scan?.vector));
+                  items.filter((it) => !keep.includes(it)).forEach(dropScan);
+                  setItems(keep);
+                  if (!keep.some((it) => it.id === reviewId)) setReviewId(null);
                 }}
               >
                 비우기
@@ -254,14 +376,15 @@ export default function RegisterPage() {
             busy={running}
             onClean={(id) => {
               const item = items.find((it) => it.id === id);
-              if (item) void cleanPhoto(id, item.file);
+              if (item?.file) void cleanPhoto(id, item.file);
             }}
             onReview={setReviewId}
             onRetry={(id) => {
               const item = items.find((it) => it.id === id);
               if (!item) return;
-              if (item.photo && !item.scan) void cleanPhoto(id, item.file);
-              else void register([item]);
+              if (item.photo && !item.scan) {
+                if (item.file) void cleanPhoto(id, item.file);
+              } else void register([item]);
             }}
           />
         </section>
@@ -280,6 +403,7 @@ export default function RegisterPage() {
               <Row label="완료" mono>{count("done")}</Row>
               <Row label="정리 중" mono>{count("cleaning")}</Row>
               <Row label="확인 필요" mono>{count("review")}</Row>
+              {(converts > 0 || items.some((it) => it.scan?.vectorizer_available)) && <Row label="변환 중" mono>{converts}</Row>}
               <Row label="등록 중" mono>{count("running")}</Row>
               <Row label="대기" mono>{count("pending")}</Row>
               <Row label="실패" mono>{count("failed")}</Row>
