@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { Row } from "@/components/ui";
 import { drawingImageUrl, drawingOriginalUrl, drawingSvgUrl } from "@/lib/api";
+import { restoredNote } from "@/lib/scan-vector";
 import type { DrawingRecord } from "@/lib/types";
 
 /** 고른 기록의 미리보기 패널. 다른 줄을 고르면 key가 바뀌어 각도가 0으로 돌아간다. */
@@ -40,7 +41,7 @@ export default function DrawingPreview({ rec }: { rec: DrawingRecord }) {
           </a>
         )}
       </div>
-      {restored && <p className="hint pv-tools">모델이 다시 그린 그림입니다.</p>}
+      {restored && <p className="hint pv-tools">{restoredNote(rec.text_diff)}</p>}
       <dl className="rows">
         <Row label="파일">{none(rec.file_name)}</Row>
         <Row label="도면 ID" mono>{rec.drawing_id}</Row>

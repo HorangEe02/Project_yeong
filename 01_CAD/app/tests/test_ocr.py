@@ -5,7 +5,13 @@ _extract_part_numbers(), _extract_dimensions(), _extract_materials()는
 정규식 기반 순수 함수이므로 외부 의존성 없이 테스트 가능하다.
 """
 
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import pytest
+from core import ocr
 from core.ocr import DrawingOCR
 
 
@@ -437,3 +443,36 @@ class TestPaddleEngineArgs:
     def test_both_modes_disable_onednn(self, monkeypatch, fast_mode):
         kwargs = self._build(monkeypatch, fast_mode=fast_mode)
         assert kwargs["enable_mkldnn"] is False
+
+
+def test_start_ocr_worker_is_one_process_with_a_bound_engine(monkeypatch):
+    made = Mock()
+    monkeypatch.setattr(ocr, "ProcessPoolExecutor", made)
+    assert ocr.start_ocr_worker(fast_mode=True) is made.return_value
+    made.assert_called_once_with(max_workers=1, initializer=ocr._ocr_worker_init_bound, initargs=("korean", False, True))
+
+
+def test_extract_in_worker_waits_for_the_worker():
+    worker = Mock()
+    assert ocr.extract_in_worker(worker, Path("a b.png")) is worker.submit.return_value.result.return_value
+    worker.submit.assert_called_once_with(ocr._ocr_worker_extract, "a b.png")
+
+
+def test_bound_worker_ends_when_the_parent_is_gone(monkeypatch):
+    gone, done, exits = threading.Event(), threading.Event(), []
+    monkeypatch.setattr(ocr, "_ocr_worker_init", lambda *a: None)
+    monkeypatch.setattr(ocr.multiprocessing, "parent_process", lambda: SimpleNamespace(join=lambda: gone.wait(5)))
+    monkeypatch.setattr(ocr.os, "_exit", lambda code: (exits.append(code), done.set()))
+    ocr._ocr_worker_init_bound("korean", False, True)
+    assert not done.wait(0.2) and exits == []  # 부모가 살아 있으면 그대로 둔다
+    gone.set()
+    assert done.wait(5) and exits == [0]
+
+
+def test_bound_worker_without_a_parent_starts_no_watch(monkeypatch):
+    made = Mock()
+    monkeypatch.setattr(ocr, "_ocr_worker_init", lambda *a: None)
+    monkeypatch.setattr(ocr.multiprocessing, "parent_process", lambda: None)
+    monkeypatch.setattr(ocr.threading, "Thread", made)
+    ocr._ocr_worker_init_bound("korean", False, True)
+    made.assert_not_called()

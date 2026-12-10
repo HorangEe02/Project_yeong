@@ -45,6 +45,7 @@ class DrawingRecordResponse(BaseModel):
     source_kind: str = ""  # 사진으로 등록했으면 "photo"
     has_original: bool = False  # 정리본으로 등록해 원본 사진이 따로 남아 있으면 True
     has_svg: bool = False  # 복원본으로 등록했으면 True(/drawings/{id}/svg)
+    text_diff: int = 0  # 복원본으로 등록할 때 숫자 대조에서 정리본과 복원본 가운데 한쪽에서만 읽힌 토큰 수의 합. 복원본이 아니거나 값이 없으면 0
 
     @classmethod
     def from_record(cls, record) -> DrawingRecordResponse:
@@ -52,6 +53,9 @@ class DrawingRecordResponse(BaseModel):
         meta = getattr(record, "metadata", None)
         if not isinstance(meta, dict):
             meta = {}
+        has_svg = meta.get("display_kind") == "vector" and isinstance(meta.get("scan_id"), str) and bool(meta["scan_id"])
+        diff = meta.get("verify_text_diff")
+        text_diff = diff if has_svg and isinstance(diff, int) and not isinstance(diff, bool) and diff > 0 else 0
         similar = []
         for s in getattr(record, "similar_drawings", []) or []:
             if isinstance(s, dict):
@@ -75,7 +79,8 @@ class DrawingRecordResponse(BaseModel):
             revision=getattr(record, "revision", 1),
             source_kind=str(meta.get("source_kind", "")),
             has_original=isinstance(meta.get("scan_id"), str) and bool(meta["scan_id"]),
-            has_svg=meta.get("display_kind") == "vector" and isinstance(meta.get("scan_id"), str) and bool(meta["scan_id"]),
+            has_svg=has_svg,
+            text_diff=text_diff,
         )
 
 
