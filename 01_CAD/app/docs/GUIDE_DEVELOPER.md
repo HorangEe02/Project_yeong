@@ -399,7 +399,7 @@ drawing-llm/
 
 | 변수명 | 기본값 | 설명 |
 |---|---|---|
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama 서버 주소 (Docker: `http://ollama:11434`) |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama 서버 주소 (Docker: `http://ollama:11434`). `localhost`로 적으면 Windows에서 연결마다 2초쯤 더 걸린다(`::1`을 먼저 시도한다) |
 | `OLLAMA_MODEL` | `qwen3.5:9b` | VLM 모델명 |
 | `CHROMA_PERSIST_DIR` | `./data/vector_store` | ChromaDB 데이터 경로 |
 | `CHROMA_COLLECTION_NAME` | `drawings` | 컬렉션 이름 |

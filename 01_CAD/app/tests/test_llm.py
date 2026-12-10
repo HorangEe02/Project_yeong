@@ -6,6 +6,8 @@ Ollama API mock을 사용하여 LLM 인터페이스를 테스트한다.
 
 import pytest
 import json
+import threading
+import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -162,6 +164,54 @@ class TestHealthCheck:
         """서버 연결 실패"""
         mock_get.side_effect = ConnectionError("Refused")
         assert llm.check_health_sync() is False
+
+    @patch("core.llm.httpx.get")
+    def test_cached_health_reuses_recent_result(self, mock_get, llm):
+        """방금 확인한 결과는 Ollama에 다시 묻지 않고 돌려준다"""
+        mock_get.return_value = MagicMock(status_code=200)
+
+        assert llm.check_health_cached() is True
+        assert llm.check_health_cached() is True
+        assert mock_get.call_count == 1
+
+    @patch("core.llm.httpx.get")
+    def test_cached_health_does_not_wait_for_ollama(self, mock_get, llm):
+        """결과가 오래됐으면 옛 값을 바로 돌려주고 뒤에서 다시 확인한다"""
+        mock_get.return_value = MagicMock(status_code=200)
+        assert llm.check_health_cached() is True  # 첫 호출만 기다린다
+
+        started, release = threading.Event(), threading.Event()
+
+        def slow_refusal(*args, **kwargs):  # 꺼진 Ollama처럼 한참 뒤에 실패한다
+            started.set()
+            release.wait(timeout=5)
+            raise ConnectionError("Refused")
+
+        mock_get.side_effect = slow_refusal
+        assert llm.check_health_cached(max_age=0) is True  # 기다렸다면 False가 온다
+        assert started.wait(timeout=5)  # 뒤에서 확인이 돌고 있다
+
+        release.set()
+        deadline = time.monotonic() + 5
+        while llm.check_health_cached(max_age=60) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert llm.check_health_cached(max_age=60) is False
+
+    @patch("core.llm.httpx.get")
+    def test_cached_health_retries_after_thread_start_failure(self, mock_get, llm):
+        """뒤 스레드를 못 띄워도 옛 값을 돌려주고, 다음 호출에서 다시 확인한다"""
+        mock_get.return_value = MagicMock(status_code=200)
+        assert llm.check_health_cached() is True
+
+        with patch("core.llm.threading.Thread.start", side_effect=RuntimeError("can't start new thread")):
+            assert llm.check_health_cached(max_age=0) is True
+
+        mock_get.side_effect = ConnectionError("Refused")
+        llm.check_health_cached(max_age=0)  # 표시가 걸린 채였다면 다시 확인하지 않는다
+        deadline = time.monotonic() + 5
+        while llm.check_health_cached(max_age=60) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert llm.check_health_cached(max_age=60) is False
 
 
 class TestDescribeDrawing:

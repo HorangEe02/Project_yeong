@@ -4,9 +4,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from config.settings import _auto_select_ollama_model
+from config.settings import Settings, _auto_select_ollama_model
 
 GB = 1024 ** 3
+
+
+def test_default_ollama_address_is_ipv4_loopback(monkeypatch):
+    """localhost는 Windows에서 ::1을 먼저 두드려 연결마다 2초를 더 쓴다. Ollama는 127.0.0.1에서만 듣는다."""
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    seen = []
+    monkeypatch.setattr("httpx.get", lambda url, **kw: seen.append(url) or SimpleNamespace(status_code=503))
+
+    assert Settings(_env_file=None).ollama_base_url == "http://127.0.0.1:11434"
+    assert seen == ["http://127.0.0.1:11434/api/tags"]  # 모델을 고를 때도 같은 주소로 묻는다
 
 
 def _fake_ollama(monkeypatch, names):
