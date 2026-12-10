@@ -45,7 +45,7 @@ class DrawingRecordResponse(BaseModel):
     source_kind: str = ""  # 사진으로 등록했으면 "photo"
     has_original: bool = False  # 정리본으로 등록해 원본 사진이 따로 남아 있으면 True
     has_svg: bool = False  # 복원본으로 등록했으면 True(/drawings/{id}/svg)
-    text_diff: int = 0  # 복원본으로 등록할 때 숫자 대조에서 한쪽에만 있던 토큰 수. 복원본이 아니거나 값이 없으면 0
+    text_diff: int = 0  # 복원본으로 등록할 때 숫자 대조에서 정리본과 복원본 가운데 한쪽에서만 읽힌 토큰 수의 합. 복원본이 아니거나 값이 없으면 0
 
     @classmethod
     def from_record(cls, record) -> DrawingRecordResponse:

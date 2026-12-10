@@ -470,8 +470,9 @@ def test_bound_worker_ends_when_the_parent_is_gone(monkeypatch):
 
 
 def test_bound_worker_without_a_parent_starts_no_watch(monkeypatch):
-    before = threading.active_count()
+    made = Mock()
     monkeypatch.setattr(ocr, "_ocr_worker_init", lambda *a: None)
     monkeypatch.setattr(ocr.multiprocessing, "parent_process", lambda: None)
+    monkeypatch.setattr(ocr.threading, "Thread", made)
     ocr._ocr_worker_init_bound("korean", False, True)
-    assert threading.active_count() == before
+    made.assert_not_called()

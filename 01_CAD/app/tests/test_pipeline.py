@@ -1014,7 +1014,7 @@ def test_record_metadata_survives_restart(mock_pipeline, sample_image):
     from core.record_store import RecordStore
 
     scan_id = "0123456789abcdef0123456789abcdef"
-    extra = {"source_kind": "photo", "display_kind": "clean", "scan_id": scan_id}
+    extra = {"source_kind": "photo", "display_kind": "vector", "scan_id": scan_id, "verify_text_diff": 3}
     rid = mock_pipeline.register_drawing(sample_image, use_llm=False, extra_metadata=extra).drawing_id
     assert mock_pipeline._use_sqlite
 
@@ -1025,6 +1025,7 @@ def test_record_metadata_survives_restart(mock_pipeline, sample_image):
     loaded = reopened._records[rid]
     assert loaded.metadata["scan_id"] == scan_id
     assert DrawingRecordResponse.from_record(loaded).has_original
+    assert DrawingRecordResponse.from_record(loaded).text_diff == 3
 
 
 def test_record_metadata_survives_json_fallback(tmp_path):

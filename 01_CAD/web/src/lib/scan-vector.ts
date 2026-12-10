@@ -9,7 +9,7 @@ export const LOST = "모서리를 바꿔 복원본이 없어졌습니다. 대표
 
 /** 복원본으로 등록한 도면의 안내 줄(디자인_양식 14.5). n은 등록할 때 숫자 대조에서 한쪽에만 있던 토큰 수다. */
 export const restoredNote = (n: unknown): string =>
-  typeof n === "number" && Number.isInteger(n) && n > 0 ? `${RESTORED} 정리본과 다르게 읽힌 숫자가 ${n}개 있습니다.` : RESTORED;
+  typeof n === "number" && Number.isInteger(n) && n > 0 ? `${RESTORED} 정리본과 복원본 가운데 한쪽에서만 읽힌 숫자가 ${n}개 있습니다.` : RESTORED;
 
 /** 상태표. make는 버튼 글(없으면 null), locked는 모서리 적용과 등록 대기에 넣기를 끈다. */
 export function controls(state: VectorState) {
