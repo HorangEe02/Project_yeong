@@ -1203,7 +1203,7 @@ class DrawingPipeline:
         stats = {
             "total_drawings": len(self._records),
             "vector_store": vs_stats,
-            "ollama_healthy": self._llm.check_health_sync(),
+            "ollama_healthy": self._llm.check_health_cached(),
         }
 
         # YOLO-cls 분류기 상태

@@ -124,6 +124,7 @@ def mock_llm():
     llm.classify_drawing.return_value = '{"category": "Gears", "confidence": "high"}'
     llm.answer_question.return_value = "The gear has 20 teeth."
     llm.check_health_sync.return_value = True
+    llm.check_health_cached.return_value = True
     return llm
 
 
