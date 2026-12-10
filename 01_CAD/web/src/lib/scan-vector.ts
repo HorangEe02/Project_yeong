@@ -1,10 +1,15 @@
-// 확인 창의 복원본 규칙(디자인_양식 14.4). 순수 함수라 Node로 시험한다(scripts/check-scan-vector.mjs).
+// 확인 창의 복원본 규칙(디자인_양식 14.4)과 등록된 복원본의 안내 줄(14.5). 순수 함수라 Node로 시험한다(scripts/check-scan-vector.mjs).
 export type VectorState = "none" | "queued" | "running" | "ready" | "failed";
 export type View = "original" | "clean" | "vector";
 
 export const FAIL = "복원본을 만들지 못했습니다.";
 export const READY = "복원본이 준비됐습니다.";
+export const RESTORED = "모델이 다시 그린 그림입니다.";
 export const LOST = "모서리를 바꿔 복원본이 없어졌습니다. 대표 그림은 원본입니다.";
+
+/** 복원본으로 등록한 도면의 안내 줄(디자인_양식 14.5). n은 등록할 때 숫자 대조에서 한쪽에만 있던 토큰 수다. */
+export const restoredNote = (n: unknown): string =>
+  typeof n === "number" && Number.isInteger(n) && n > 0 ? `${RESTORED} 정리본과 다르게 읽힌 숫자가 ${n}개 있습니다.` : RESTORED;
 
 /** 상태표. make는 버튼 글(없으면 null), locked는 모서리 적용과 등록 대기에 넣기를 끈다. */
 export function controls(state: VectorState) {

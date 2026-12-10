@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LOST, READY, announce, bounceNote, controls, detailOf, failLine, fallBack, more, rate } from "../src/lib/scan-vector.ts";
+import { LOST, READY, announce, bounceNote, controls, detailOf, failLine, fallBack, more, rate, restoredNote } from "../src/lib/scan-vector.ts";
 
 test("상태표(양식 14.4)", () => {
   const row = (s) => {
@@ -57,4 +57,9 @@ test("등록 거절 글은 확인 필요 카드에만", () => {
   assert.equal(bounceNote("review", undefined), "");
   assert.equal(bounceNote("review", ""), "");
   for (const s of ["pending", "cleaning", "running", "done", "failed"]) assert.equal(bounceNote(s, "x"), "");
+});
+
+test("등록된 복원본의 안내 줄(양식 14.5)", () => {
+  assert.equal(restoredNote(7), "모델이 다시 그린 그림입니다. 정리본과 다르게 읽힌 숫자가 7개 있습니다.");
+  for (const n of [0, -1, 1.5, "7", null, undefined, NaN]) assert.equal(restoredNote(n), "모델이 다시 그린 그림입니다.");
 });
