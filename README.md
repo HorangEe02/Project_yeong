@@ -52,7 +52,7 @@
 | **Multi-CAD** | DWG(ODA) · STEP(CadQuery) · IGES(OCP) · STL 포맷 지원 |
 | **사진 도면 · 폰 화면** | 종이 도면 사진을 펴고 조명을 고른 정리본을 만들어 확인 창을 거쳐 등록(PNG·JPG, 대표 그림의 기본값은 원본) · 폰은 PC 주소로 접속. 확인 창에서 고르면 Unlimited-SVG가 다시 그린 복원본(SVG)을 대표 그림으로 등록할 수 있음(WSL과 GPU의 워커를 설정했을 때만, 색인과 글자 인식은 정리본으로 함. 측정에서 문턱을 못 넘은 판정은 그대로라 기본값이 아님). 실제 폰·카메라로는 확인하지 않음 — [상세](./01_CAD/README.md#사진-도면-등록과-폰-화면) |
 | **측정 (v6.0)** | 특허 글 검색 nDCG@10 **0.704**(HUPD 3,930건 · 질의 128개. 텍스트 임베딩 + 리랭커를 글 채널만으로 잰 값이고 앱의 혼합 점수식으로 잰 것은 아님. 한국어 질의 확장을 켠 구성은 0.700) · 리랭커 켠 글 검색 응답 중앙값 **0.13초**(색인 2,840장, 예열 뒤 질의 9개, 이 PC의 GPU) · 합성 데이터와 특허 글로 잰 값이고 실제 도면으로 잰 것은 없음 — [알려진 한계](./01_CAD/README.md#알려진-한계) |
-| **배포 · 품질** | Docker Compose 2-서비스(app·ollama, ChromaDB 임베디드. 환경 변수가 옛 모델 경로를 가리키는 문제는 알려진 한계에 있음) · pytest 앱 **1,036개** + `training` **964개** |
+| **배포 · 품질** | Docker Compose 2-서비스(app·ollama, ChromaDB 임베디드. 환경 변수가 옛 모델 경로를 가리키는 문제는 알려진 한계에 있음) · pytest 앱 **1,043개** + `training` **964개** |
 
 *v5.6까지의 모델 성능 수치(분류 정확도, GNN 재현율, 탐지 mAP 등)는 이 표에서 지웠습니다. 그때의 데이터와 가중치가 없어 다시 낼 수 없고 v6 수치와 견줄 수 없습니다. v6의 측정값과 근거는 [`01_CAD/training/RESULTS.md`](./01_CAD/training/RESULTS.md)에 있습니다.*
 
@@ -123,7 +123,7 @@
 | **LLM** | Ollama(qwen3.5 · exaone · gemma4) · Vertex AI Gemini · 하이브리드 라우터 · 환각 검증 · 추론모델 JSON 강제 |
 | **백엔드** | FastAPI(REST·SSE·OpenAPI) · Firebase(RTDB·Auth·Functions) · PostgreSQL · Redis · SQLite · Supabase(Postgres·RLS) |
 | **프론트엔드 · 모바일** | Next.js 16 · React 18/19 · Tailwind · Three.js · Vite · Zustand · Leaflet |
-| **인프라 · 품질** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest(CAD Vision 앱 1,036 · training 964) · Vitest · RBAC · Security Rules |
+| **인프라 · 품질** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest(CAD Vision 앱 1,043 · training 964) · Vitest · RBAC · Security Rules |
 
 ---
 

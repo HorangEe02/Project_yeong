@@ -249,6 +249,14 @@ class TestStats:
         assert data["gnn_enabled"] is True
         assert "Shafts" in data["categories"]
 
+    def test_get_stats_reports_vectorizer_off(self, client, monkeypatch):
+        monkeypatch.setattr(settings, "vectorizer_cmd", [])
+        assert client.get("/api/v1/stats").json()["vectorizer_available"] is False
+
+    def test_get_stats_reports_vectorizer_on(self, client, monkeypatch):
+        monkeypatch.setattr(settings, "vectorizer_cmd", ["x"])
+        assert client.get("/api/v1/stats").json()["vectorizer_available"] is True
+
 
 # ── CORS 테스트 ──
 
