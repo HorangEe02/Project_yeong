@@ -6,9 +6,10 @@ _extract_part_numbers(), _extract_dimensions(), _extract_materials()는
 """
 
 import threading
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from core import ocr
@@ -476,3 +477,35 @@ def test_bound_worker_without_a_parent_starts_no_watch(monkeypatch):
     monkeypatch.setattr(ocr.threading, "Thread", made)
     ocr._ocr_worker_init_bound("korean", False, True)
     made.assert_not_called()
+
+
+def test_ocr_worker_starts_one_pool_on_first_use_and_hands_both_calls(monkeypatch):
+    start = Mock()
+    monkeypatch.setattr(ocr, "start_ocr_worker", start)
+    worker = ocr.OCRWorker(lang="en", fast_mode=True)
+    start.assert_not_called()  # 만들 때는 프로세스를 띄우지 않는다
+    pool, image = start.return_value, object()
+    assert worker.extract(Path("a b.png")) is pool.submit.return_value.result.return_value
+    assert worker.extract_region(image, "title_block") is pool.submit.return_value.result.return_value
+    start.assert_called_once_with("en", False, True)
+    assert pool.submit.call_args_list == [
+        call(ocr._ocr_worker_extract, "a b.png"),
+        call(ocr._ocr_worker_extract_region, image, "title_block"),
+    ]
+
+
+def test_ocr_worker_starts_a_new_pool_after_it_breaks(monkeypatch):
+    broken, fresh = Mock(), Mock()
+    broken.submit.return_value.result.side_effect = BrokenProcessPool("워커 죽음")
+    monkeypatch.setattr(ocr, "start_ocr_worker", Mock(side_effect=[broken, fresh]))
+    worker = ocr.OCRWorker()
+    with pytest.raises(BrokenProcessPool):
+        worker.extract("a.png")
+    assert worker.extract("a.png") is fresh.submit.return_value.result.return_value
+
+
+def test_worker_extract_region_uses_the_worker_engine(monkeypatch):
+    engine = Mock()
+    monkeypatch.setattr(ocr, "_worker_ocr", engine)
+    assert ocr._ocr_worker_extract_region("그림", "parts_table") is engine.extract_region.return_value
+    engine.extract_region.assert_called_once_with("그림", "parts_table")

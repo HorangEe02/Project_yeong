@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import cv2
 import numpy as np
@@ -52,7 +52,7 @@ def pipeline(tmp_path):
             metadata=dict(extra_metadata or {}),
         )
 
-    p.register_drawing = Mock(side_effect=fake_register)
+    p.register_drawing_async = AsyncMock(side_effect=fake_register)
     return p
 
 
@@ -217,14 +217,14 @@ def test_register_original_keeps_images_when_mark_fails(client, pipeline, scan_r
 
 def test_register_original_keeps_images_when_stored_copy_missing(client, pipeline, scan_root):
     sid = upload(client).json()["scan_id"]
-    fake = pipeline.register_drawing.side_effect
+    fake = pipeline.register_drawing_async.side_effect
 
     def register_without_copy(image_path, **kw):
         record = fake(image_path, **kw)
         record.file_path = str(scan_root / "없는 파일.jpg")  # 보관 폴더로 복사가 실패한 경우
         return record
 
-    pipeline.register_drawing.side_effect = register_without_copy
+    pipeline.register_drawing_async.side_effect = register_without_copy
     assert client.post(f"/api/v1/scans/{sid}/register").status_code == 200
     assert len(list((scan_root / sid).iterdir())) == 3   # 서버에 남은 사진이 이것뿐이다
 
@@ -238,7 +238,7 @@ def test_register_bad_display_is_422(client, pipeline):
 
 def test_temp_dir_cleanup_failure_after_register_does_not_revert(client, pipeline, scan_root):
     sid = upload(client).json()["scan_id"]
-    fake = pipeline.register_drawing.side_effect
+    fake = pipeline.register_drawing_async.side_effect
     held = []
 
     def register_and_hold(image_path, **kw):
@@ -246,7 +246,7 @@ def test_temp_dir_cleanup_failure_after_register_does_not_revert(client, pipelin
         held.append(open(image_path, "rb"))  # 열어 둔 파일은 Windows에서 지울 수 없다
         return record
 
-    pipeline.register_drawing.side_effect = register_and_hold
+    pipeline.register_drawing_async.side_effect = register_and_hold
     try:
         r = client.post(f"/api/v1/scans/{sid}/register", params={"use_llm": "false"})
     finally:
@@ -259,7 +259,7 @@ def test_temp_dir_cleanup_failure_after_register_does_not_revert(client, pipelin
 
 def test_register_failure_restores_cleaned(client, pipeline, scan_root):
     sid = upload(client).json()["scan_id"]
-    pipeline.register_drawing.side_effect = RuntimeError("색인 실패")
+    pipeline.register_drawing_async.side_effect = RuntimeError("색인 실패")
     assert client.post(f"/api/v1/scans/{sid}/register").status_code == 500
     assert scan_store.read_meta(scan_root, sid)["status"] == "cleaned"
 
@@ -490,7 +490,7 @@ def test_register_vector_keeps_line_numbers(vclient, pipeline, scan_root):
 def test_register_failure_keeps_the_vector(vclient, pipeline, scan_root):
     sid = upload(vclient).json()["scan_id"]
     make_ready(vclient, scan_root, sid)
-    pipeline.register_drawing.side_effect = RuntimeError("색인 실패")
+    pipeline.register_drawing_async.side_effect = RuntimeError("색인 실패")
     r = vclient.post(f"/api/v1/scans/{sid}/register", params={"display": "vector"})
     assert r.status_code == 500 and "색인 실패" not in r.text
     meta = scan_store.read_meta(scan_root, sid)
@@ -552,3 +552,34 @@ def test_text_diff_counts_only_a_positive_int_of_a_restored_record():
         assert text_diff(**vec, verify_text_diff=bad) == 0
     assert text_diff(**vec) == 0
     assert text_diff(display_kind="clean", scan_id="a" * 32, verify_text_diff=7) == 0
+
+
+@pytest.mark.parametrize("call", ["delete", "vectorize", "cancel", "corners", "register"])
+def test_registering_scan_refuses_other_changes(vclient, scan_root, call):
+    # 등록을 기다리는 동안 다른 요청이 돌 수 있다. registering인 스캔은 아무도 바꾸지 못한다
+    body = upload(vclient).json()
+    sid = body["scan_id"]
+    make_ready(vclient, scan_root, sid)  # 복원본이 있어 cleaned였다면 모두 받아들여질 요청이다
+    scan_store.set_status(scan_root, sid, "registering")
+    base = f"/api/v1/scans/{sid}"
+    r = {
+        "delete": lambda: vclient.delete(base),
+        "vectorize": lambda: vclient.post(f"{base}/vectorize"),
+        "cancel": lambda: vclient.delete(f"{base}/vector"),
+        "corners": lambda: vclient.put(f"{base}/corners", json={"corners": body["corners"]}),
+        "register": lambda: vclient.post(f"{base}/register", params={"display": "clean"}),
+    }[call]()
+    assert r.status_code == 409
+    meta = scan_store.read_meta(scan_root, sid)
+    assert (meta["status"], scan_store.vector_state(meta)) == ("registering", "ready")
+    assert (scan_root / sid / "vector" / "vector.svg").is_file()
+
+
+def test_cancelled_register_restores_cleaned(client, pipeline, scan_root):
+    from app.api.routers.scans import register_scan
+
+    sid = upload(client).json()["scan_id"]
+    pipeline.register_drawing_async.side_effect = asyncio.CancelledError
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(register_scan(sid, display="original", category="", use_llm=False, pipeline=pipeline))
+    assert scan_store.read_meta(scan_root, sid)["status"] == "cleaned"

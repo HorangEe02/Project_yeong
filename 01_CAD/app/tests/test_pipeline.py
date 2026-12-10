@@ -1100,3 +1100,230 @@ def test_register_regenerates_id_on_collision(mock_pipeline, sample_image):
     assert second.drawing_id == "20000000"
     assert mock_pipeline.get_record(first.drawing_id) is first
     assert mock_pipeline.get_record(second.drawing_id) is second
+
+
+# ── 비동기 등록: 글자 인식과 LLM 설명만 이벤트 루프 밖에서 기다린다 ──
+
+
+@pytest.fixture
+def async_pipeline(mock_pipeline, mock_detector):
+    """워커 쪽 가짜 OCR이 프로세스 안 엔진과 같은 값을 낸다."""
+    from core.ocr import RegionOCRResult
+
+    mock_pipeline._detector = mock_detector
+    mock_pipeline._ocr.extract_region.return_value = RegionOCRResult(
+        region_class="title_block", text="도번 TB-001",
+        structured_data={"drawing_number": "TB-001", "material": "SUS304"},
+    )
+    worker = MagicMock()
+    worker.extract.return_value = mock_pipeline._ocr.extract.return_value
+    worker.extract_region.return_value = mock_pipeline._ocr.extract_region.return_value
+    mock_pipeline._ocr_worker = worker
+    return mock_pipeline
+
+
+def _comparable(record):
+    from dataclasses import asdict
+
+    d = asdict(record)
+    for key in ("drawing_id", "registered_at", "file_path"):
+        d.pop(key)
+    d["metadata"].pop("file_path")
+    return d
+
+
+def test_async_register_gives_the_same_record_as_sync(async_pipeline, sample_image):
+    import asyncio
+
+    sync = async_pipeline.register_drawing(sample_image, use_llm=True)
+    async_pipeline.delete_drawing(sync.drawing_id)  # 개정 번호가 같게 지운다
+    result = asyncio.run(async_pipeline.register_drawing_async(sample_image, use_llm=True))
+    assert _comparable(result) == _comparable(sync)
+    assert result.description == "This is a gear drawing."
+    assert result.detection_enhanced is True
+    assert async_pipeline.get_record(result.drawing_id) is result
+
+
+def test_async_register_runs_only_ocr_and_llm_off_the_loop(async_pipeline, sample_image):
+    import asyncio
+    import threading
+
+    seen: dict[str, set[int]] = {}
+
+    def spy(name, fn):
+        def wrapped(*a, **k):
+            seen.setdefault(name, set()).add(threading.get_ident())
+            return fn(*a, **k)
+        return wrapped
+
+    p = async_pipeline
+    for name, obj, attr in [
+        ("extract", p._ocr_worker, "extract"), ("extract_region", p._ocr_worker, "extract_region"),
+        ("describe", p._llm, "describe_drawing"), ("embed_image", p._image_embedder, "embed_image"),
+        ("embed_passage", p._text_embedder, "embed_passage"), ("add_drawing", p._vector_store, "add_drawing"),
+    ]:
+        mock = getattr(obj, attr)
+        mock.side_effect = spy(name, lambda *a, _rv=mock.return_value, **k: _rv)
+    p._save_records = spy("save", p._save_records)
+
+    async def main():
+        loop_thread = threading.get_ident()
+        await p.register_drawing_async(sample_image, use_llm=True)
+        return loop_thread
+
+    loop_thread = asyncio.run(main())
+    for name in ("extract", "extract_region", "describe"):
+        assert seen[name] and loop_thread not in seen[name], name
+    for name in ("embed_image", "embed_passage", "add_drawing", "save"):
+        assert seen[name] == {loop_thread}, name
+    p._ocr.extract.assert_not_called()  # 프로세스 안 엔진은 쓰지 않는다
+    p._ocr.extract_region.assert_not_called()
+
+
+def test_async_register_keeps_the_loop_free_while_ocr_runs(async_pipeline, sample_image):
+    import asyncio
+    import threading
+
+    started, release = threading.Event(), threading.Event()
+    rv = async_pipeline._ocr_worker.extract.return_value
+
+    def slow(path):
+        started.set()
+        assert release.wait(5)  # 루프가 풀어 준다. 글자 인식이 루프 스레드에서 돌면 아무도 풀지 못한다
+        return rv
+
+    async_pipeline._ocr_worker.extract.side_effect = slow
+
+    async def main():
+        task = asyncio.create_task(async_pipeline.register_drawing_async(sample_image, use_llm=False))
+        assert await asyncio.to_thread(started.wait, 5)
+        release.set()
+        return await task
+
+    assert asyncio.run(main()).ocr_text == "SUS304 Ø50mm"
+
+
+def test_async_register_ocr_failure_follows_strict(async_pipeline, sample_image):
+    import asyncio
+
+    async_pipeline._detector = None
+    async_pipeline._ocr_worker.extract.side_effect = RuntimeError("인식 실패")
+    record = asyncio.run(async_pipeline.register_drawing_async(sample_image, use_llm=False))
+    assert record.ocr_text == ""  # 동기 경로처럼 글 없이 이어 간다
+    with pytest.raises(RuntimeError, match="인식 실패"):
+        asyncio.run(async_pipeline.register_drawing_async(sample_image, use_llm=False, strict=True))
+    assert async_pipeline._pending_ids == set()
+
+
+def test_async_register_raises_when_the_worker_is_broken(async_pipeline, sample_image):
+    import asyncio
+    from concurrent.futures.process import BrokenProcessPool
+
+    async_pipeline._ocr_worker.extract.side_effect = BrokenProcessPool("워커 죽음")
+    with pytest.raises(BrokenProcessPool):
+        asyncio.run(async_pipeline.register_drawing_async(sample_image, use_llm=False))
+    async_pipeline._vector_store.add_drawing.assert_not_called()  # 글 없는 도면을 색인에 넣지 않는다
+    assert async_pipeline._pending_ids == set()
+    assert async_pipeline.get_all_records() == []
+
+
+def test_overlapping_async_registers_get_different_ids(async_pipeline, sample_image):
+    import asyncio
+    import threading
+    import uuid
+
+    same, other = uuid.UUID(int=1 << 124), uuid.UUID(int=2 << 124)
+    second_in = threading.Event()
+    rv, calls = async_pipeline._ocr_worker.extract.return_value, []
+
+    def extract(path):
+        calls.append(path)
+        if len(calls) == 1:
+            assert second_in.wait(5)  # 둘째 등록이 ID를 고르고 글자 인식에 들어올 때까지 첫째가 기다린다
+        else:
+            second_in.set()
+        return rv
+
+    async_pipeline._ocr_worker.extract.side_effect = extract
+
+    async def main():
+        return await asyncio.gather(
+            async_pipeline.register_drawing_async(sample_image, use_llm=False),
+            async_pipeline.register_drawing_async(sample_image, use_llm=False),
+        )
+
+    with patch("core.pipeline.uuid.uuid4", side_effect=[same, same, other]):
+        first, second = asyncio.run(main())
+    assert {first.drawing_id, second.drawing_id} == {"10000000", "20000000"}
+    assert async_pipeline._pending_ids == set()
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_llm_runs_before_anything_is_indexed(async_pipeline, sample_image, use_async):
+    import asyncio
+
+    p, seen = async_pipeline, []
+
+    def describe(*a, **k):
+        seen.append((p._vector_store.add_drawing.call_count, len(p._records)))
+        return "설명"
+
+    p._llm.describe_drawing.side_effect = describe
+    if use_async:
+        record = asyncio.run(p.register_drawing_async(sample_image, use_llm=True))
+    else:
+        record = p.register_drawing(sample_image, use_llm=True)
+    assert seen == [(0, 0)]  # 기다리는 동안 색인과 기록에는 이 도면이 없다
+    assert record.description == "설명"
+    p._vector_store.add_drawing.assert_called_once()
+
+
+@pytest.mark.parametrize("stage", ["ocr", "llm"])
+def test_cancelled_async_register_leaves_nothing(async_pipeline, sample_image, stage):
+    import asyncio
+    import threading
+
+    p = async_pipeline
+    started, release = threading.Event(), threading.Event()
+    target = p._ocr_worker.extract if stage == "ocr" else p._llm.describe_drawing
+    rv = target.return_value
+
+    def hold(*a, **k):
+        started.set()
+        assert release.wait(5)
+        return rv
+
+    target.side_effect = hold
+
+    async def main():
+        task = asyncio.create_task(p.register_drawing_async(sample_image, use_llm=True))
+        assert await asyncio.to_thread(started.wait, 5)
+        task.cancel()
+        try:
+            await task
+        finally:
+            release.set()  # 기다리던 스레드를 풀어 루프가 닫히게 한다
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(main())
+    p._vector_store.add_drawing.assert_not_called()
+    assert p.get_all_records() == [] and p._pending_ids == set()
+
+
+def test_swallowed_ocr_error_is_not_chained_to_a_later_error(mock_pipeline, sample_image):
+    mock_pipeline._ocr.extract.side_effect = RuntimeError("인식 실패")  # strict가 아니라 삼켜진다
+    mock_pipeline._image_embedder.embed_image.side_effect = ValueError("임베딩 실패")
+    with pytest.raises(ValueError) as caught:
+        mock_pipeline.register_drawing(sample_image, use_llm=False)
+    assert caught.value.__context__ is None
+
+
+def test_async_register_raises_when_the_worker_breaks_on_a_region(async_pipeline, sample_image):
+    import asyncio
+    from concurrent.futures.process import BrokenProcessPool
+
+    async_pipeline._ocr_worker.extract_region.side_effect = BrokenProcessPool("워커 죽음")
+    with pytest.raises(BrokenProcessPool):
+        asyncio.run(async_pipeline.register_drawing_async(sample_image, use_llm=False))
+    async_pipeline._vector_store.add_drawing.assert_not_called()
+    assert async_pipeline._pending_ids == set()

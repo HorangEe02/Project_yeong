@@ -538,7 +538,7 @@ pytest tests/ --cov=core --cov=config --cov-report=term-missing
 | | PUT | `/api/v1/settings/model` | 모델 변경 |
 | | POST | `/api/v1/feedback` | 피드백 제출 |
 
-> 같은 스캔을 한 번만 등록한다는 보장은 워커가 하나이고, 등록 라우트의 상태 확인과 상태 쓰기(`registering`) 사이에 `await`가 없다는 데 기댄다. 워커를 늘리면 `scan_store`에 잠금이 필요하다.
+> 같은 스캔을 한 번만 등록한다는 보장은 워커가 하나이고, 등록 라우트의 상태 확인과 상태 쓰기(`registering`) 사이에 `await`가 없다는 데 기댄다. 워커를 늘리면 `scan_store`에 잠금이 필요하다. 그 아래 등록을 기다리는 동안에는 다른 요청이 돈다(글자 인식은 워커 프로세스에서, LLM 설명은 스레드에서 기다린다). 그동안 스캔은 `registering`이라 다른 스캔 처리기는 409를 내고, 등록 본문은 기다리는 동안 색인과 기록에 아무것도 쓰지 않는다. 기다리다 취소되면 스캔은 `cleaned`로 돌아간다.
 
 ---
 
