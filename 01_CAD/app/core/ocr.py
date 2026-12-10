@@ -8,7 +8,11 @@ Phase 3에서 영역별 OCR(표제란, 치수, 부품표)을 지원하기 위해
 RegionOCRResult 및 영역 파싱 메서드를 포함한다.
 """
 
+import multiprocessing
+import os
 import re
+import threading
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from dataclasses import dataclass, field
 
@@ -56,6 +60,24 @@ def _ocr_worker_extract(image_path: str) -> "OCRResult":
     """워커 프로세스에서 OCR 실행."""
     assert _worker_ocr is not None, "워커 미초기화"
     return _worker_ocr.extract(image_path)
+
+
+def _ocr_worker_init_bound(lang: str, use_gpu: bool, fast_mode: bool) -> None:
+    """오래 사는 워커의 초기화. 부모 프로세스가 사라지면 워커도 끝난다(부모가 강제로 죽으면 풀이 워커를 거두지 못한다)."""
+    _ocr_worker_init(lang, use_gpu, fast_mode)
+    parent = multiprocessing.parent_process()
+    if parent is not None:
+        threading.Thread(target=lambda: (parent.join(), os._exit(0)), name="parent-watch", daemon=True).start()
+
+
+def start_ocr_worker(lang: str = "korean", use_gpu: bool = False, fast_mode: bool = False) -> ProcessPoolExecutor:
+    """엔진 하나를 가진 워커 프로세스 하나. 프로세스는 처음 일을 줄 때 뜨고, 부모가 사라지면 같이 끝난다."""
+    return ProcessPoolExecutor(max_workers=1, initializer=_ocr_worker_init_bound, initargs=(lang, use_gpu, fast_mode))
+
+
+def extract_in_worker(worker: ProcessPoolExecutor, image_path: str | Path) -> OCRResult:
+    """워커 프로세스에서 extract를 돌리고 끝날 때까지 기다린다. 이벤트 루프 스레드에서 부르지 않는다."""
+    return worker.submit(_ocr_worker_extract, str(image_path)).result()
 
 
 class DrawingOCR:
