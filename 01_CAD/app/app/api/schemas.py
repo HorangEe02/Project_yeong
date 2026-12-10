@@ -134,6 +134,7 @@ class StatsResponse(BaseModel):
     yolo_cls_enabled: bool = False
     yolo_det_enabled: bool = False
     gnn_enabled: bool = False
+    vectorizer_available: bool = False
 
 
 class DescribeResponse(BaseModel):

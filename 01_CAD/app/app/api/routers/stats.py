@@ -17,6 +17,7 @@ from app.api.schemas import (
     StatsResponse,
 )
 from app.api.utils import safe_error
+from core import scan_vectorize
 
 router = APIRouter(prefix="/api/v1", tags=["stats"])
 
@@ -49,6 +50,7 @@ async def get_stats(pipeline=Depends(get_pipeline)):
             yolo_cls_enabled=yolo_cls.get("enabled", False),
             yolo_det_enabled=yolo_det.get("enabled", False),
             gnn_enabled=gnn.get("enabled", False),
+            vectorizer_available=scan_vectorize.available(),
         )
     except Exception as e:
         raise safe_error(e, "통계 조회")
