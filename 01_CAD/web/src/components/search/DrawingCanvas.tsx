@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { drawingImageUrl, drawingOriginalUrl, drawingSvgUrl } from "@/lib/api";
+import { restoredNote } from "@/lib/scan-vector";
 import { useGestures } from "@/lib/use-gestures";
 import { Empty } from "@/components/ui";
 
@@ -12,7 +13,7 @@ const MAX = 5;
 const STEP = 1.25;
 
 /** 고른 도면 하나를 보여 주는 가운데 캔버스. 끌어서 옮기고 휠과 도구 막대로 확대·축소한다. 도면이 바뀌면 key로 새로 만든다. */
-export default function DrawingCanvas({ id, name, sub, restored = false }: { id: string; name: string; sub?: string; restored?: boolean }) {
+export default function DrawingCanvas({ id, name, sub, restored = false, textDiff }: { id: string; name: string; sub?: string; restored?: boolean; textDiff?: unknown }) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [failed, setFailed] = useState(false);
@@ -45,7 +46,7 @@ export default function DrawingCanvas({ id, name, sub, restored = false }: { id:
                   원본 사진 보기
                 </a>
               </span>
-              <p className="hint">모델이 다시 그린 그림입니다.</p>
+              <p className="hint">{restoredNote(textDiff)}</p>
             </div>
           )}
           <div className="cv-view">

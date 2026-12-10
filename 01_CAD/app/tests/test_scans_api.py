@@ -357,6 +357,7 @@ def test_register_vector_indexes_the_clean_image(vclient, pipeline, scan_root, t
     sid = upload(vclient, "도면 A-1.jpg").json()["scan_id"]
     make_ready(vclient, scan_root, sid)
     clean = (scan_root / sid / "clean.png").read_bytes()
+    v = scan_store.read_meta(scan_root, sid)["vector"]
     r = vclient.post(f"/api/v1/scans/{sid}/register", params={"display": "vector", "use_llm": "false"})
     assert r.status_code == 200
     name, extra = pipeline.calls[0]
@@ -366,6 +367,7 @@ def test_register_vector_indexes_the_clean_image(vclient, pipeline, scan_root, t
         "vectorizer": "fake/model@" + scan_store.read_meta(scan_root, sid)["vector"]["revision"][:8], "verify_text_diff": 1}
     assert all(isinstance(v, (str, int, float)) for v in extra.values())
     assert (r.json()["source_kind"], r.json()["has_original"], r.json()["has_svg"]) == ("photo", True, True)
+    assert r.json()["text_diff"] == v["only_clean_total"] + v["only_vector_total"] > 0
     assert (scan_root / sid / "vector" / "vector.svg").is_file()
 
 def test_corners_after_ready_clears_vector(vclient, scan_root):
@@ -453,7 +455,7 @@ def test_register_clean_after_ready_drops_vector(vclient, scan_root):
     sid = upload(vclient).json()["scan_id"]
     make_ready(vclient, scan_root, sid)
     r = vclient.post(f"/api/v1/scans/{sid}/register", params={"display": "clean"})
-    assert (r.status_code, r.json()["has_svg"]) == (200, False)
+    assert (r.status_code, r.json()["has_svg"], r.json()["text_diff"]) == (200, False, 0)
     assert not (scan_root / sid / "vector").exists()
     assert "vector" not in scan_store.read_meta(scan_root, sid)
 
@@ -533,3 +535,20 @@ def test_vector_files_need_ready_even_if_a_stale_file_is_left(vclient, scan_root
     d.mkdir()
     (d / "vector.svg").write_text("<svg/>", encoding="utf-8")   # Windows에서 지우지 못하고 남은 옛 파일
     assert vclient.get(f"/api/v1/scans/{sid}/file/vector.svg").status_code == 404
+
+
+def test_text_diff_counts_only_a_positive_int_of_a_restored_record():
+    from app.api.schemas import DrawingRecordResponse
+
+    def text_diff(**meta):
+        rec = SimpleNamespace(drawing_id="d", file_name="f", file_path="", ocr_text="", part_numbers=[], dimensions=[], materials=[],
+                              category="", description="", yolo_confidence=0.0, yolo_needs_review=False,
+                              detected_regions=[], metadata=meta)
+        return DrawingRecordResponse.from_record(rec).text_diff
+
+    vec = {"display_kind": "vector", "scan_id": "a" * 32}
+    assert text_diff(**vec, verify_text_diff=7) == 7
+    for bad in ("7", True, -1, 0, 1.5):
+        assert text_diff(**vec, verify_text_diff=bad) == 0
+    assert text_diff(**vec) == 0
+    assert text_diff(display_kind="clean", scan_id="a" * 32, verify_text_diff=7) == 0

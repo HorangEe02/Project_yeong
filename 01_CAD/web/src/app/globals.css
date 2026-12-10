@@ -457,7 +457,7 @@ a.btn { text-decoration:none; }                               /* "원본 사진 
 /* 복원본 도면의 표시(양식 14.5): 미리보기 상자 왼쪽 위, 검색 뷰어의 파일 이름 아래 */
 .tag.scan-mark { background:var(--panel); box-shadow:var(--shadow-1); color:var(--txt-1); }   /* 그림 위에 뜨므로 패널 면과 1층 그림자 */
 .preview > .scan-mark { position:absolute; left:8px; top:8px; z-index:10; }
-.cv-mark { position:absolute; left:16px; top:64px; z-index:10; display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.cv-mark { position:absolute; left:16px; top:64px; max-width:calc(100% - 32px); z-index:10; display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
 .cv-mark .btn { background:var(--panel); box-shadow:var(--shadow-1); }
 .cv-mark .hint { padding:2px 8px; border-radius:var(--r-chip); background:var(--panel); box-shadow:var(--shadow-1); color:var(--txt-2); }   /* 폰에서는 도면의 틀 위에 놓이므로 면을 깐다 */
 }

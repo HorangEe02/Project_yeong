@@ -269,6 +269,7 @@ export default function SearchPage() {
           name={nameOf(selected)}
           sub={sub}
           restored={text(selected.metadata?.display_kind) === "vector"}
+          textDiff={selected.metadata?.verify_text_diff}
         />
       ) : (
         // 고른 도면이 없으면 오른쪽 열을 걷고 캔버스가 그 자리까지 쓴다

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import xml.etree.ElementTree as ET
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -460,23 +461,59 @@ def test_compare_blank_images_give_none():
     assert out["line_recall"] is None and out["line_precision"] is None
 
 
-def test_read_clean_uses_a_fast_engine_of_its_own(monkeypatch, tmp_path):
-    made = Mock()
-    made.return_value.extract.return_value = SimpleNamespace(full_text="Ø25", text_blocks=[
+def test_read_clean_asks_one_fast_worker_process(monkeypatch, tmp_path):
+    start = Mock()
+    extract = Mock(return_value=SimpleNamespace(full_text="Ø25", text_blocks=[
         {"text": "Ø25", "confidence": 0.9, "bbox": [[10, 20], [110, 22], [108, 40], [9, 38]]},
         {"text": "x", "confidence": 0.1, "bbox": []},
-    ])
-    monkeypatch.setattr(scan_vectorize, "DrawingOCR", made)
-    monkeypatch.setattr(scan_vectorize, "_ocr", None)
+    ]))
+    monkeypatch.setattr(scan_vectorize, "start_ocr_worker", start)
+    monkeypatch.setattr(scan_vectorize, "extract_in_worker", extract)
+    monkeypatch.setattr(scan_vectorize, "_ocr_worker", None)
     assert scan_vectorize.read_clean(tmp_path / "c.png") == ("Ø25", [(9, 20, 110, 40)])
     scan_vectorize.read_clean(tmp_path / "c.png")
-    made.assert_called_once_with(fast_mode=True)
+    start.assert_called_once_with(fast_mode=True)  # 워커는 하나, 두 번째도 같은 워커에
+    assert [c.args for c in extract.call_args_list] == [(start.return_value, tmp_path / "c.png")] * 2
+
+
+def test_read_clean_drops_a_dead_worker(monkeypatch, tmp_path):
+    start = Mock()
+    extract = Mock(side_effect=[BrokenProcessPool("죽음"), SimpleNamespace(full_text="", text_blocks=[])])
+    monkeypatch.setattr(scan_vectorize, "start_ocr_worker", start)
+    monkeypatch.setattr(scan_vectorize, "extract_in_worker", extract)
+    monkeypatch.setattr(scan_vectorize, "_ocr_worker", None)
+    with pytest.raises(BrokenProcessPool):
+        scan_vectorize.read_clean(tmp_path / "c.png")
+    assert scan_vectorize._ocr_worker is None
+    assert scan_vectorize.read_clean(tmp_path / "c.png") == ("", [])
+    assert start.call_count == 2  # 죽은 워커를 버리고 새로 만들었다
+
+
+def test_loop_stays_free_while_ocr_runs(job, monkeypatch):
+    root, sid = job
+    started, release = threading.Event(), threading.Event()
+
+    def slow(p):
+        started.set()
+        assert release.wait(5)  # 루프가 풀어 준다. 글자 인식이 루프 스레드에서 돌면 아무도 풀지 못한다
+        return "", []
+
+    monkeypatch.setattr(scan_vectorize, "read_clean", slow)
+    scan_vectorize.enqueue(root, sid)
+
+    async def main():
+        task = asyncio.create_task(scan_vectorize.drain(root))
+        assert await asyncio.to_thread(started.wait, 5)
+        release.set()
+        return await task
+
+    assert asyncio.run(main()) == 1
+    assert state(root, sid) == "ready"
 
 
 def test_job_saves_compare_and_diff(job, monkeypatch):
     root, sid = job
-    seen = []
-    monkeypatch.setattr(scan_vectorize, "read_clean", lambda p: (seen.append(threading.get_ident()), ("Ø25 12", []))[1])
+    monkeypatch.setattr(scan_vectorize, "read_clean", lambda p: ("Ø25 12", []))
     scan_vectorize.enqueue(root, sid)
     run(root)
     v = scan_store.read_meta(root, sid)["vector"]
@@ -485,7 +522,6 @@ def test_job_saves_compare_and_diff(job, monkeypatch):
     d = scan_store.vector_dir(root, sid)
     with Image.open(d / "diff.png") as diff, Image.open(d / "vector.png") as png:
         assert diff.size == png.size and diff.mode == "RGB"
-    assert seen == [threading.get_ident()]             # 글자 인식은 drain을 돌린 스레드에서
 
 
 def test_ocr_failure_is_other(job, monkeypatch):

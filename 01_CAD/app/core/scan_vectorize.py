@@ -4,6 +4,7 @@
 기다리는 스캔을 한 장씩 차례로 돌린다: GPU 준비 → 워커 → 거르기 → 그리기 → 자르기.
 meta.json은 이벤트 루프 스레드에서 scan_store로만 쓰고, 스레드로 넘긴 일은 vector/ 안의 파일만 쓴다.
 meta.json에는 REASONS의 글만 남긴다. 예외 글과 경로는 로그에만 둔다.
+정리본의 글자 인식은 따로 띄운 워커 프로세스에서 돈다(엔진이 GIL을 쥐고 돌아 같은 프로세스의 스레드로는 이벤트 루프가 굶는다).
 
 계약: enqueue, cancel, drain은 이벤트 루프 스레드에서 부른다(경로는 async def). 시험에서는 루프가 돌지 않을 때 불러도 된다.
 consume이 도는 동안 다른 스레드에서 부르면 안전하지 않다(상태를 읽고 쓰는 사이에 await가 없다는 보장이 깨진다).
@@ -19,6 +20,8 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from collections import deque
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import Callable
 
@@ -29,7 +32,7 @@ from PIL import Image
 
 from config.settings import settings
 from core import scan_store
-from core.ocr import DrawingOCR
+from core.ocr import extract_in_worker, start_ocr_worker
 from core.scan_cleanup import model_input, pad_box
 from core.scan_store import ScanNotFound, ScanStateError
 from core.scan_verify import binarize, diff_image, line_overlap, number_tokens, svg_texts, token_diff
@@ -48,7 +51,7 @@ RENDER_SIZE = 2048
 TEXT_PAD = 8  # 글 상자를 2048 틀에서 사방으로 넓히는 픽셀
 TOKEN_CAP = 50
 
-_ocr: DrawingOCR | None = None  # read_clean이 처음 부를 때 만드는 fast 엔진
+_ocr_worker: ProcessPoolExecutor | None = None  # read_clean이 처음 부를 때 만드는 fast 엔진 워커 프로세스
 
 _pending: deque[str] = deque()
 _wake: asyncio.Event | None = None  # consume이 도는 동안만 있다
@@ -231,7 +234,7 @@ async def _make(root: Path, scan_id: str) -> dict:
             raise _Failed("unclosed")
         raise _Failed("other")
     await asyncio.to_thread(_finish, cmd, d, work, clean_wh)
-    text, boxes = read_clean(root / scan_id / scan_store.CLEAN_NAME)  # 이벤트 루프 스레드에서
+    text, boxes = await asyncio.to_thread(read_clean, root / scan_id / scan_store.CLEAN_NAME)
     compared = await asyncio.to_thread(_compare_files, d, work, clean_wh, boxes, text)
     return {"state": "ready", "seconds": round(time.monotonic() - t0, 1),
             "model": str(result.get("model", "")), "revision": str(result.get("revision", "")), **compared}
@@ -267,11 +270,15 @@ def _finish(cmd: list[str], d: Path, work: Path, clean_wh: tuple[int, int]) -> N
 
 
 def read_clean(path: Path) -> tuple[str, list[tuple[int, int, int, int]]]:
-    """fast 방식 글자 인식. (전체 글, 글 상자 목록). 상자는 (x1, y1, x2, y2)이고 정리본의 픽셀 좌표다. 이벤트 루프 스레드에서만 부른다."""
-    global _ocr
-    if _ocr is None:
-        _ocr = DrawingOCR(fast_mode=True)
-    result = _ocr.extract(path)
+    """fast 방식 글자 인식을 워커 프로세스에서 돌린다. (전체 글, 글 상자 목록). 상자는 (x1, y1, x2, y2)이고 정리본의 픽셀 좌표다. 끝날 때까지 기다리므로 이벤트 루프 스레드에서 부르지 않는다."""
+    global _ocr_worker
+    if _ocr_worker is None:
+        _ocr_worker = start_ocr_worker(fast_mode=True)
+    try:
+        result = extract_in_worker(_ocr_worker, path)
+    except BrokenProcessPool:
+        _ocr_worker = None  # 죽은 워커는 버린다. 다음 작업이 새로 만든다
+        raise
     boxes = []
     for block in result.text_blocks:
         pts = block.get("bbox")

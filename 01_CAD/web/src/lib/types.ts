@@ -25,6 +25,7 @@ export interface DrawingRecord {
   source_kind?: string;
   has_original?: boolean;
   has_svg?: boolean;
+  text_diff?: number;
 }
 
 export interface ScanVector {
