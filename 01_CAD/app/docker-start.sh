@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================
-#  CAD Vision v4.0 — Docker 시작 스크립트
+#  CAD Vision v6.0 — Docker 시작 스크립트
 #
 #  사용법:
 #    chmod +x docker-start.sh
@@ -21,7 +21,7 @@ NC='\033[0m'
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
-echo -e "${GREEN}=== CAD Vision v4.0 Docker ===${NC}"
+echo -e "${GREEN}=== CAD Vision v6.0 Docker ===${NC}"
 echo ""
 
 # --- 중지 ---
@@ -89,9 +89,9 @@ else
 fi
 
 echo ""
-echo -e "${YELLOW}📌 v4.0 기능:${NC}"
-echo "   • 3채널 검색: Image(CLIP) + Text(E5) + GNN(DXF 구조)"
-echo "   • YOLO-cls 81카테고리 / YOLO-det 영역 탐지"
+echo -e "${YELLOW}📌 v6.0 기능:${NC}"
+echo "   • 3채널 검색: Image(OpenCLIP) + Text(arctic-embed) + GNN(DXF 구조)"
+echo "   • 선형 헤드 분류(합성 9개 카테고리) / D-FINE S 영역 탐지"
 echo "   • Reranker (cross-encoder 2차 정렬)"
 echo "   • REST API (Swagger: http://localhost:8000/docs)"
 echo "   • Ollama 모델 선택 + 스트리밍 응답"
