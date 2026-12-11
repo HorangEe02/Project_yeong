@@ -41,6 +41,9 @@ v6.0에서 모델 구성이 바뀌었다. 아래 v5.6 이하의 수치는 그때
 - **개정 번호**: 도면 자신의 번호(목록 맨 앞)가 이미 등록돼 있을 때만 다음 개정으로 센다. 전에는 목록의 아무 번호나 겹치면 세어, OCR 잡음(`OC0`)이 같은 서로 다른 도면이 한 부품의 개정으로 묶였다.
 - `scripts/reextract_metadata.py`: 이미 만든 색인의 값을 저장된 OCR 글에서 다시 뽑는다(OCR·임베딩은 다시 하지 않는다). `VectorStore.update_metadata`가 임베딩을 두고 메타데이터만 바꾼다.
 
+### Fixed (2026-12-11)
+- **Docker**: `docker-compose.yml`과 `Dockerfile`의 `YOLO_CLS_MODEL_PATH`, `YOLO_DET_MODEL_PATH`가 v5.6의 모델 파일을 가리켜 v6 기본값을 덮던 것을 v6 파일(`cls_head.npz`, `detector.onnx`)로 바꿨다. 컴포즈의 옛 채널 가중치(`GNN_WEIGHT=0.3`, `IMAGE_WEIGHT=0.1`, `TEXT_WEIGHT=0.6`)는 빼서 `config/settings.py`의 기본값을 쓴다. 두 파일과 `docker-start.sh`의 머리말, 안내 글을 v6.0에 맞췄다. 이미지 빌드와 컨테이너 실행은 확인하지 않았다.
+
 ---
 
 ## v5.6 (2026-04-06) — AI 언어 선택 + IGES 지원 개선

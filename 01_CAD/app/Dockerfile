@@ -1,7 +1,7 @@
 # ============================================================
-#  CAD Vision v4.0 — Dockerfile
+#  CAD Vision v6.0 — Dockerfile
 #  Python 3.11 + Streamlit + FastAPI + ML Models
-#  (OpenCLIP ViT-L/14, E5, GNN, PaddleOCR, YOLO, Reranker)
+#  (OpenCLIP ViT-L/14, arctic-embed, GIN, PaddleOCR, D-FINE S ONNX, bge-reranker)
 #
 #  보안 강화:
 #    - 비루트 사용자(appuser)로 실행
@@ -60,8 +60,9 @@ ENV STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
 # 경로를 환경 변수로 설정 (docker-compose.yml에서 오버라이드 가능)
 ENV UPLOAD_DIR=/app/data/sample_drawings
 ENV CHROMA_PERSIST_DIR=/app/data/vector_store
-ENV YOLO_CLS_MODEL_PATH=/app/models/yolo_cls_v2_best.pt
-ENV YOLO_DET_MODEL_PATH=/app/models/yolo_det_best.pt
+# 이름에 YOLO가 남았지만 v6의 분류 헤드와 D-FINE S 탐지기 경로다 (README "알려진 한계")
+ENV YOLO_CLS_MODEL_PATH=/app/models/cls_head.npz
+ENV YOLO_DET_MODEL_PATH=/app/models/detector.onnx
 ENV GNN_MODEL_PATH=/app/models/gnn_encoder.pt
 ENV SQLITE_DB_PATH=/app/data/vector_store/records.db
 ENV FEEDBACK_DB_PATH=/app/data/feedback/feedback.db
