@@ -199,7 +199,8 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 - GPU판 paddle은 설치해 봤으나 Windows Smart App Control이 그 빌드의 `libpaddle.pyd`를 막아 쓰지 못했다. 우회하지 않고 CPU판으로 되돌렸다.
 - 빠른 OCR 모드는 `lang`이 무엇이든 한국어 인식 모델(`korean_PP-OCRv5_mobile_rec`)과 `PP-OCRv5_mobile_det`를 쓴다.
 - 설치: `paddlex`가 `PyYAML==6.0.2`를 요구해 PyYAML이 6.0.2다. `pip check`가 `kubernetes … requires PyYAML>=6.0.3` 한 줄을 낸다(chromadb의 전이 의존성이고 앱은 영향받지 않는다).
-- Docker: `docker-compose.yml`의 `app` 서비스가 옛 모델 경로(`YOLO_CLS_MODEL_PATH=/app/models/yolo_cls_v2_best.pt`, `YOLO_DET_MODEL_PATH=/app/models/yolo_det_best.pt`)와 옛 가중치(`GNN_WEIGHT=0.3`, `IMAGE_WEIGHT=0.1`, `TEXT_WEIGHT=0.6`)를 환경 변수로 정하고, `Dockerfile`도 `ENV`로 같은 두 경로를 정한다. Docker로 띄우면 v6 기본값을 덮는다. 옛 가중치 파일이 그 경로에 있으면 sha256이 맞지 않아 파이프라인이 만들어지지 않고, API 서버는 시작할 때 파이프라인을 만들므로 뜨지 않는다. 코드를 읽은 것이고 실행으로 확인하지 않았다. Docker 파일은 고치지 않았다.
+- Docker: `docker-compose.yml`은 옛 모델 경로(`yolo_cls_v2_best.pt`, `yolo_det_best.pt`)와 옛 채널 가중치(`GNN_WEIGHT=0.3`, `IMAGE_WEIGHT=0.1`, `TEXT_WEIGHT=0.6`)를, `Dockerfile`은 같은 두 경로를 환경 변수로 정해 v6 기본값을 덮었다. 2026-12-11에 고쳤다. 두 경로 변수는 v6 파일(`/app/models/cls_head.npz`, `/app/models/detector.onnx`)을 가리키고, 채널 가중치는 컴포즈에서 빼 `config/settings.py`의 기본값을 쓴다. 파일을 읽어 설정의 기본값과 대조하고 `docker compose config`로 문법을 본 것이다. 이미지를 빌드하거나 컨테이너를 띄워 확인하지는 않았다.
+- Docker로 띄울 때 알아 둘 것(코드를 읽은 것이고 실행으로 확인하지 않았다). 직접 학습한 세 모델과 `detector.json`은 빌드 전에 `01_CAD/app/models/`에 두어야 이미지에 들어간다(위 "모델 두기"). 컴포즈가 띄우는 것은 API와 Streamlit(Legacy), Ollama이고, React 프론트(`web/`)와 복원본 워커는 들어 있지 않다. 컴포즈는 GPU를 컨테이너에 넘기지 않는다. Ollama 컨테이너는 새 볼륨에서 모델 없이 뜨므로 `docker compose exec ollama ollama pull qwen3.5:9b`로 받아야 LLM 분석이 된다. 빌드 때 `scripts/preload_models.py`가 받는 모델은 root의 캐시에 들어가는데 앱은 `appuser`로 돌아서, 컨테이너가 처음 쓸 때 다시 받는다. 옛 이미지로 쓰던 `cad-vision-data` 볼륨에 도면이 남아 있으면 색인의 모델이 설정과 달라 API가 `IndexModelMismatch`로 뜨지 않는다. `./docker-start.sh --reset`이 그 볼륨을 지우고, 그 안의 도면과 기록도 같이 지워진다. `01_CAD/app/`에는 `.dockerignore`가 없어 `COPY . .`가 그 아래의 파일을 모두 이미지에 넣는다(`data/`와, 있다면 `.env`도). 이미지에 들어간 `.env`는 컨테이너에서도 설정으로 읽힌다.
 
 **이름에 `yolo`가 남은 것** (v6에는 YOLO 모델이 없다. 이름은 바꾸지 않았다)
 
@@ -219,11 +220,11 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 | **GNN** | GIN 구조 검색 — DXF 그래프 임베딩 256차원 |
 | **벡터DB** | ChromaDB 3채널 (image / text / gnn), 모델 메타데이터 검사 |
 | **탐지** | D-FINE S ONNX — 표제란, 치수 영역, 부품표 |
-| **분석** | Ollama Gemma 4 / Qwen3.5 (RAM+설치 모델 자동 선택. 꼬리표가 붙은 설치 이름을 알아보지 못한다, "알려진 한계" 참조. 수동 전환 가능) |
-| **Backend** | FastAPI REST API (25+ 엔드포인트, 버전 6.0) |
+| **분석** | Ollama Gemma 4 / Qwen3.5 (RAM+설치 모델 자동 선택. 꼬리표가 붙은 설치 이름은 어림 규칙으로 알아본다, "알려진 한계" 참조. 수동 전환 가능) |
+| **Backend** | FastAPI REST API (9개 라우터, 42개 엔드포인트, 버전 6.0) |
 | **사진 도면** | 사진을 펴고 조명을 고른 정리본을 만들어 확인 창을 거쳐 등록(PNG·JPG). 대표 그림의 기본값은 원본. 워커를 설정하면 Unlimited-SVG가 다시 그린 복원본을 사람이 골라 대표 그림으로 쓸 수 있음(색인은 정리본, 측정 문턱은 못 넘음) |
 | **Frontend** | React (Next.js 16 + Tailwind v4, 980px 아래 폰 배치) + Streamlit (Legacy) |
-| **배포** | Docker Compose (app + ollama, ChromaDB 임베디드). 환경 변수가 옛 값을 덮는 문제는 "알려진 한계" 참조 |
+| **배포** | Docker Compose (app + ollama, ChromaDB 임베디드). 모델 경로를 v6 파일로 바꾸고 옛 채널 가중치를 뺐음. 빌드와 실행은 확인하지 않음("알려진 한계" 참조) |
 | **테스트** | 앱 1,050개, `training` 964개 |
 
 ## Architecture
@@ -248,7 +249,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
                               │                                     │
                               ▼                                     ▼
               Ollama Gemma4/Qwen3.5 LLM  ◄──────── 컨텍스트 주입
-              (스트리밍 응답, 언어 선택)     (YOLO/OCR/탐지 결과)
+              (스트리밍 응답, 언어 선택)     (분류/OCR/탐지 결과)
                               │
               ┌───────────────┼───────────────┐
               ▼               ▼               ▼
@@ -302,7 +303,7 @@ MiSUMi, GrabCAD, NSK 자료는 쓰지 않는다. 특허 말뭉치(HUPD)는 평�
 │   ├── CHANGELOG.md            # v4.0 → v6.0 전체 변경 이력
 │   └── README.md               # 상세 README
 ├── web/                        # React 프론트엔드 (v5.5+)
-│   ├── src/app/                # Next.js 16 App Router (7페이지)
+│   ├── src/app/                # Next.js 16 App Router (6페이지)
 │   ├── src/components/         # UI 컴포넌트 (20+)
 │   └── src/lib/                # API 클라이언트, 타입
 ├── training/                   # 학습·평가 파이프라인 (RESULTS.md, evalkit, baseline)
@@ -326,10 +327,10 @@ v5.6의 모델 성능 수치(분류 정확도, GNN 재현율, 탐지 mAP 등)는
 | OCR | PaddleOCR 3.x |
 | LLM | Ollama + Gemma 4 / Qwen3.5 (auto/manual selection) |
 | Reranker | Cross-encoder (BAAI/bge-reranker-v2-m3) |
-| Backend | FastAPI (25+ endpoints) |
+| Backend | FastAPI (9 routers, 42 endpoints) |
 | Frontend (New) | Next.js 16 + React 19 + Tailwind v4 + Three.js |
 | Frontend (Legacy) | Streamlit (Engineering Terminal theme) |
-| Deploy | Docker Compose (3 services) |
+| Deploy | Docker Compose (2 services: app, ollama) |
 | Testing | pytest (앱 1,050개, training 964개) |
 
 ## Quick Start
