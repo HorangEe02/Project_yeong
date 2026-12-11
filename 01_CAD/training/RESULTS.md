@@ -2173,7 +2173,7 @@ PYTHONUTF8=1 CAD_DATA_ROOT=<Windows 저장소>/01_CAD/datasets ../.venv/Scripts/
 
 - `web/`의 버전 문자열.
 - pydantic `class Config` 경고. 마지막 앱 시험의 경고 9건 가운데 1건이다.
-- Docker 파일. `app/docker-compose.yml`이 옛 모델 경로와 옛 가중치를 환경 변수로 정해 v6 기본값을 덮는다. `app/README.md`의 "알려진 한계"에 있는 그대로다.
+- Docker 파일. `app/docker-compose.yml`이 옛 모델 경로와 옛 가중치를 환경 변수로 정해 v6 기본값을 덮는다. `app/README.md`의 "알려진 한계"에 있는 그대로다. 계획이 끝난 뒤 두 Docker 파일의 모델 경로를 v6 파일로 바꾸고 가중치 변수를 뺐다(2026-12-11, 빌드와 실행은 확인하지 않았다).
 - 유사 도면 알림의 점수 정규화. DXF 없이 등록한 도면은 점수가 0.81을 넘지 못해 문턱 0.85에 닿지 않는다("채널 가중치 (계획 7)" 절의 한계, 합성 데이터만으로 정한 가중치에서 나온 값).
 - `app/README.md` 맨 아래의 "MIT License" 문구. 저장소 루트의 `LICENSE`(All rights reserved, 열람 목적 공개)와 어긋났다. 계획이 끝난 뒤 저장소 주인이 루트 `LICENSE`에 맞추기로 정해 그 문구를 고쳤다(2026-12-07). 결정 23의 괄호 "LICENSE 파일이 없다"는 `01_CAD` 안만 본 것이고, 파일은 저장소 루트에 있다.
 
