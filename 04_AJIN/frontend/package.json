@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.2.2",
+    "@hookform/resolvers": "^7.0.9",
     "@microsoft/fetch-event-source": "^2.0.1",
     "@rhwp/core": "^0.7.7",
     "@tanstack/react-table": "^8.21.3",
