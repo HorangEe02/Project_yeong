@@ -145,7 +145,6 @@
 | **This repo** | Competition and self-directed projects (CAD Vision · MediWay · AJIN) |
 | **KDT Cohort 12 portfolio** | [HorangEe02/KNU_KDT_12th](https://github.com/HorangEe02/KNU_KDT_12th) — 13 course projects |
 | **Notion portfolio** | [Open](https://www.notion.so/31879104c6f38039a53cfaa4b64ef712) |
-| **Email** | admin@example.com |
 
 ---
 

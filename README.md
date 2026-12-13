@@ -145,7 +145,6 @@
 | **이 레포** | 경진대회·자기주도 심화 프로젝트 (CAD Vision · MediWay · AJIN) |
 | **KDT 12기 포트폴리오** | [HorangEe02/KNU_KDT_12th](https://github.com/HorangEe02/KNU_KDT_12th) — 13개 과정 프로젝트 |
 | **Notion 포트폴리오** | [바로가기](https://www.notion.so/31879104c6f38039a53cfaa4b64ef712) |
-| **Email** | admin@example.com |
 
 ---
 
