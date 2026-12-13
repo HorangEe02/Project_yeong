@@ -53,7 +53,7 @@ python-docx>=1.1.0
 fpdf2>=2.8.0
 openpyxl>=3.1.0
 jinja2>=3.1.0  # DocxExporter / PdfExporter / HwpxExporter 템플릿 렌더 의존
-python-hwpx>=2.9.1  # HWPX 생성 (정식 OWPML) — features/draft/hwpx_exporter.py
+python-hwpx>=7.0.2  # HWPX 생성 (정식 OWPML) — features/draft/hwpx_exporter.py
 
 # 파일 파싱
 pypdf>=3.0.0
