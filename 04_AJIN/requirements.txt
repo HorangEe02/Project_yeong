@@ -24,7 +24,7 @@ ezdxf>=1.1.0          # DXF 파싱 + matplotlib 렌더링
 olefile>=0.46         # HWP 5.0 OLE Compound Document
 matplotlib>=3.7.0     # ezdxf.addons.drawing.matplotlib 백엔드
 pyhwp>=0.1b15; sys_platform != 'win32'  # HWP 본문 추출 폴백 (Windows pip 호환성 이슈로 옵션)
-python-hwpx>=2.9.1   # HWPX 생성 — HwpxDocument.new()/add_paragraph()/add_table() (Module B 다운로드)
+python-hwpx>=7.0.2   # HWPX 생성 — HwpxDocument.new()/add_paragraph()/add_table() (Module B 다운로드)
 
 # 시각화 (조직도)
 plotly>=5.18.0
