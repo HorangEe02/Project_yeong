@@ -1,0 +1,8 @@
+{
+  "file": "d1-2B-sh/d1-2B-sh-Q8_0.gguf",
+  "sha256": "a4ff6939a0efe78896afab67d74edc757f49107bb8efa208c4a4d46a5605a1e2",
+  "setting": "s2",
+  "date": "2026-12-11",
+  "passed": false,
+  "note": "s2 failed check 3(b) (eval/reviews/d1train-final-s2.json). Frozen only so the blind set can compare it with the original d1, at the user's request; not served by the app."
+}

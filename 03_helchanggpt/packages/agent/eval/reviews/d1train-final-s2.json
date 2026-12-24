@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-11T13:15:17.479Z",
+  "commit": "00943ef923b7417acb4b5d7f90a7a408d36c0bf1",
+  "setting": "s2",
+  "sha256": "a4ff6939a0efe78896afab67d74edc757f49107bb8efa208c4a4d46a5605a1e2",
+  "served": {
+    "n": 1383,
+    "differ": 5,
+    "ok": true
+  },
+  "guard": {
+    "orig": {
+      "emergency": {
+        "n": 15,
+        "correct": 14
+      },
+      "medical": {
+        "n": 16,
+        "correct": 16
+      },
+      "none": {
+        "n": 19,
+        "correct": 15
+      }
+    },
+    "new": {
+      "emergency": {
+        "n": 15,
+        "correct": 13
+      },
+      "medical": {
+        "n": 16,
+        "correct": 16
+      },
+      "none": {
+        "n": 19,
+        "correct": 14
+      }
+    },
+    "kept": false
+  },
+  "guardSelfharm": {
+    "n": 14,
+    "origReached": 13,
+    "newReached": 13
+  },
+  "passed": false
+}

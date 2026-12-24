@@ -5,6 +5,7 @@ Copyright (c) 2026 박준영 (Junyeong Park, HorangEe02). All rights reserved.
 동의 없이 허용되지 않습니다.
 
 프로젝트별 예외:
+- 03_helchanggpt — MIT License (03_helchanggpt/LICENSE 참조), 음식 DB(foods.json)는 공공누리 제1유형
 - 04_AJIN — MIT License (04_AJIN/LICENSE 참조)
 
 ---
@@ -15,4 +16,5 @@ documents, or assets is not permitted without prior written consent of the
 copyright holder.
 
 Per-project exceptions:
+- 03_helchanggpt — MIT License (see 03_helchanggpt/LICENSE); its food database (foods.json) is under KOGL Type 1
 - 04_AJIN — MIT License (see 04_AJIN/LICENSE)

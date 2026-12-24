@@ -5,7 +5,7 @@
 > **경진대회 · 자기주도로 설계·구현한 실무급 AI 프로젝트 모음**
 >
 > 통계학 기반 데이터 사이언티스트로서, KDT 교육 과정([KNU_KDT_12th](https://github.com/HorangEe02/KNU_KDT_12th))과 별개로
-> **멀티모달 AI 검색 엔진 · 병원 동선 안내 웹앱 · 제조 도메인 AI 어시스턴트**를
+> **멀티모달 AI 검색 엔진 · 병원 동선 안내 웹앱 · 로컬 LLM 건강 코치 · 제조 도메인 AI 어시스턴트**를
 > 기획부터 모델링·백엔드·프론트엔드·배포까지 단독/협업으로 구축했습니다.
 > 모델을 만드는 데 그치지 않고 **실제 동작하는 제품**으로 완성하는 것을 목표로 합니다.
 
@@ -24,6 +24,7 @@
 |---|---------|----------|------|----------|
 | **[01](#-01_cad--cad-vision--ai-산업-도면-검색분류-엔진)** | **CAD Vision** | AI로 산업용 CAD 도면을 분류·검색·분석하는 멀티모달 RAG 풀스택 엔진 | 자기주도 심화 | OpenCLIP · D-FINE · GNN · ChromaDB · Ollama · FastAPI · Next.js |
 | **[02](#-02_mediway--병원-동선-안내--고령자-접근성-웹앱)** | **MediWay** | 병원 내 환자 동선 안내 + 멀티테넌트 SaaS + 고령자 접근성 웹앱 | 자기주도 심화 | React · TypeScript · Firebase · Dijkstra · WAI-ARIA |
+| **[03](#-03_helchanggpt--헬창지피티-v2--로컬-ai-건강-코치)** | **헬창지피티 v2** | 식단 · 근력 운동 · 걷기를 기록하고 그 기록을 보고 답하는 개인 AI 코치 | 개인 프로젝트 | TypeScript · LangGraph.js · 로컬 LLM(llama.cpp · Ollama) · SQLite · Android |
 | **[04](#-04_ajin--ajin-compliance--제조-도메인-ai-통합-어시스턴트)** | **AJIN Compliance** | 제조 대기업 650명의 6개 업무 도메인을 한 화면에서 처리하는 AI 통합 콘솔 · [정적 화면 보기](https://dist-two-omega-62.vercel.app/) | 경진대회 (수상) | FastAPI · React · Ollama/Vertex Gemini · ChromaDB RAG · Redis |
 
 ---
@@ -89,6 +90,29 @@
 
 ---
 
+## 💪 03_helchanggpt — 헬창지피티 v2 · 로컬 AI 건강 코치
+
+> **식단 · 근력 운동 · 걷기를 한 문장으로 기록하고, 그 기록으로 계산한 숫자로 답하는 개인 AI 코치.**
+> *v1은 KDT 12기 팀 과제([헬창지피티](https://github.com/HorangEe02/KNU_KDT_12th/tree/main/Phase11))이고, v2는 그 흐름을 이어받아 혼자 다시 설계했습니다.*
+
+[![헬창지피티 v2 식사 기록 미리보기: 문장이 음식 카드가 됨](./03_helchanggpt/docs/media/meal-text.webp)](./03_helchanggpt/README.md#기능-시연)
+
+| 항목 | 내용 |
+|------|------|
+| **기록** | 한 문장 → 규칙으로 읽기 → 확인 카드 → 저장 (프로필 · 식사(글/음성) · 운동일지) |
+| **추천** | 남은 끼니 식단 짜기(알레르기 · 안 먹는 음식 제외) · 프로필을 반영한 주간 운동 계획과 출처가 붙은 이유 줄 |
+| **안전** | 답하기 전에 자해 · 응급 · 의료를 먼저 판정하고, 위기 문장에는 정해진 안내와 109 연결만 표시 |
+| **모델** | 모두 PC 안에서 실행(외부 AI API 없음) — d1-2B가 안전 판정, LFM3가 자해 후보를 다시 확인. 답변 문장은 아직 템플릿이며 LLM 답변은 다음 단계 |
+| **구조** | LangGraph.js 그래프 · Node `node:http` + SQLite 서버 · 안드로이드 WebView 앱(GPS 산책 · 걸음 센서 · 음성 인식), PC와 짝을 맞춘 뒤 AES-256-GCM으로 통신 |
+| **데이터** | 식약처 · 농진청 공공데이터 음식 23,435건 |
+| **품질** | 테스트 **415개** 통과 · 평가 문장과 실패한 실험 결과까지 [모델 문서](./03_helchanggpt/docs/MODELS.md)에 기록 |
+
+*개인 학습 · 연구용이며 의료 기기가 아닙니다. 진단이나 처방을 하지 않습니다.*
+
+📂 [03_helchanggpt](./03_helchanggpt) · 📄 [상세 README](./03_helchanggpt/README.md) · 📄 [설계](./03_helchanggpt/docs/DESIGN.md) · 📄 [데이터](./03_helchanggpt/docs/DATA.md)
+
+---
+
 ## 🏭 04_AJIN — AJIN Compliance · 제조 도메인 AI 통합 어시스턴트
 
 > **"650명 직원의 모든 업무 흐름 — 직원 검색 / 문서 작성 / 온보딩 / 법규 모니터링 / 인사 관리 / 설비 SPC — 을 한 화면에서 처리하는 AI 통합 콘솔."**
@@ -120,7 +144,7 @@
 | **딥러닝 · CV** | PyTorch · OpenCLIP ViT-L/14 · D-FINE S(ONNX) · PaddleOCR |
 | **GNN** | PyTorch Geometric · GIN (Graph Isomorphism Network) |
 | **검색 · RAG** | ChromaDB(다채널 벡터DB) · snowflake-arctic-embed · Cross-encoder Reranker · 멀티모달 RAG |
-| **LLM** | Ollama(qwen3.5 · exaone · gemma4) · Vertex AI Gemini · 하이브리드 라우터 · 환각 검증 · 추론모델 JSON 강제 |
+| **LLM** | Ollama(qwen3.5 · exaone · gemma4) · llama.cpp · LangGraph.js · Vertex AI Gemini · 하이브리드 라우터 · 환각 검증 · 추론모델 JSON 강제 |
 | **백엔드** | FastAPI(REST·SSE·OpenAPI) · Firebase(RTDB·Auth·Functions) · PostgreSQL · Redis · SQLite · Supabase(Postgres·RLS) |
 | **프론트엔드 · 모바일** | Next.js 16 · React 18/19 · Tailwind · Three.js · Vite · Zustand · Leaflet |
 | **인프라 · 품질** | Docker Compose · Cloud Run · Firebase Hosting · Supabase · pytest(CAD Vision 앱 1,050 · training 964) · Vitest · RBAC · Security Rules |
@@ -131,10 +155,10 @@
 
 | 폴더 | 하위 구조 |
 |------|----------|
-| `01_CAD` · `04_AJIN` | 프로젝트 콘텐츠를 번호 폴더 바로 아래 배치 |
+| `01_CAD` · `03_helchanggpt` · `04_AJIN` | 프로젝트 콘텐츠를 번호 폴더 바로 아래 배치 |
 | `02_MediWay` | 소개 README + 앱 본체 `mediway/` |
 
-**라이선스** — 저장소 전체는 열람용 저작권 고지([LICENSE](./LICENSE)) 적용, `04_AJIN`은 자체 [MIT](./04_AJIN/LICENSE).
+**라이선스** — 저장소 전체는 열람용 저작권 고지([LICENSE](./LICENSE)) 적용, `03_helchanggpt`([MIT](./03_helchanggpt/LICENSE), 음식 DB는 공공누리 제1유형)와 `04_AJIN`([MIT](./04_AJIN/LICENSE))은 자체 라이선스.
 
 ---
 
@@ -142,7 +166,7 @@
 
 | | |
 |------|------|
-| **이 레포** | 경진대회·자기주도 심화 프로젝트 (CAD Vision · MediWay · AJIN) |
+| **이 레포** | 경진대회·자기주도 심화 프로젝트 (CAD Vision · MediWay · 헬창지피티 v2 · AJIN) |
 | **KDT 12기 포트폴리오** | [HorangEe02/KNU_KDT_12th](https://github.com/HorangEe02/KNU_KDT_12th) — 13개 과정 프로젝트 |
 | **Notion 포트폴리오** | [바로가기](https://www.notion.so/31879104c6f38039a53cfaa4b64ef712) |
 
