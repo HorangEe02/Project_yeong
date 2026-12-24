@@ -4,7 +4,7 @@
 # === 슬림 모드 base (변경 없음) ===
 
 # 웹 프레임워크
-fastapi>=0.100.0
+fastapi>=0.165.0
 uvicorn[standard]>=0.20.0
 pydantic>=2.0.0
 sse-starlette>=2.0.0
